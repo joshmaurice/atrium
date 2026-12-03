@@ -9,7 +9,7 @@ Phase 1 of this fork added a user account option; phase 2 added user home worlds
 
 Deployed at [https://ewwb.dev/](https://ewwb.dev/)
 
-[Phase 3](https://github.com/joshmaurice/atrium/blob/main/docs/DESIGN-phase3-placement-scripting.md) step 4 deployed as of 2026-10-31; copy-pasting and grouping deployed as of 11-11
+[Phase 3](https://github.com/joshmaurice/atrium/blob/main/docs/DESIGN-phase3-placement-scripting.md) step 4 deployed as of 2026-10-31; copy-pasting and grouping deployed as of 11-11; touchscreen compatibility deployed 11-13
 _____________________________
 [Phase 2](https://github.com/joshmaurice/atrium/blob/main/devtasks/ADDENDUM-user-accounts-phase2.md) deployed as of 2026-10-1
 _____________________________
