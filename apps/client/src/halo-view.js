@@ -50,21 +50,26 @@ export function createHaloView(deps) {
   const icons = el('div', { id: 'halo-icons' })
   cluster.append(notices, chips, icons)
 
-  const planetBtn = el('button', { id: 'halo-planet', class: 'halo-icon', type: 'button', 'aria-label': 'This world', 'aria-haspopup': 'menu', 'aria-expanded': 'false' })
+  const planetBtn = el('button', { id: 'halo-planet', class: 'halo-icon', type: 'button', 'aria-label': 'This world', 'aria-expanded': 'false' })
   planetBtn.innerHTML = planetSvg()
   const badge = el('span', { class: 'halo-badge', 'data-state': 'off' })
   planetBtn.append(badge)
-  const gearBtn = el('button', { id: 'halo-gear', class: 'halo-icon', type: 'button', title: 'You', 'aria-label': 'Your menu', 'aria-haspopup': 'menu', 'aria-expanded': 'false' })
+  const gearBtn = el('button', { id: 'halo-gear', class: 'halo-icon', type: 'button', title: 'You', 'aria-label': 'Your menu', 'aria-expanded': 'false' })
   gearBtn.innerHTML = gearSvg()
   icons.append(planetBtn, gearBtn)
 
   const scrim = el('div', { id: 'halo-scrim', hidden: '' })
-  const arc = el('div', { id: 'halo-arc', hidden: '', role: 'menu' })
-  const sheet = el('div', { id: 'halo-sheet', hidden: '', role: 'dialog' })
-  const tabs = el('div', { class: 'halo-tabs', role: 'tablist' })
+  const arc = el('div', { id: 'halo-arc', hidden: '', role: 'group' })
+  const sheet = el('div', { id: 'halo-sheet', hidden: '', role: 'region' })
+  const tabs = el('div', { class: 'halo-tabs', role: 'group', 'aria-label': 'Sections' })
   const body = el('div', { class: 'halo-body' })
   sheet.append(tabs, body)
   viewport.append(scrim, arc, sheet, cluster)
+  // The fresh check's M1 — a click on the halos is theirs alone. They live
+  // inside #viewport, whose click asks for the pointer lock when mouse lock is
+  // on ([M]): without this, opening a halo took the lock at once, and so did
+  // the scrim's closing tap and Done.
+  for (const layer of [scrim, arc, sheet, cluster]) layer.addEventListener('click', (e) => e.stopPropagation())
 
   // R9 — the sign-in notice (signin-sync I4), visible without opening anything.
   const authNotice = $('auth-notice')
@@ -104,9 +109,18 @@ export function createHaloView(deps) {
     visibility: section('Public and Delete', [E['wb-visibility-note'], worldActionsEl]),
   }
   for (const s of Object.values(sections)) { s.hidden = true; body.append(s) }
-  // The one error line of the saved worlds goes with whichever of its two
-  // sheets is open (opening a world, creating one; the switch, Delete).
+  // The saved worlds' one error line goes with whichever of its two sheets is
+  // open (opening a world, creating one; the switch, Delete), and otherwise
+  // sits beside the icons: the fresh check's S1, a failed open (or Home)
+  // writes it after the halo has closed. The sign-in notice likewise shows
+  // inside the Account sheet while that is open (its N8), else beside the icons.
   const wbError = $('wb-error')
+  const homeOf = new Map([[wbError, notices], [authNotice, notices]])
+  const visitorsFor = { worlds: [wbError], visibility: [wbError], account: [authNotice] }
+  function sendHome() {
+    for (const [elx, home] of homeOf) if (elx && elx.parentElement !== home) home.prepend(elx)
+  }
+  sendHome()
 
   // ── The chips (R10, R11, and Done) ────────────────────────────────────────
   const clipChip = el('button', { id: 'halo-clip', class: 'halo-chip', type: 'button', hidden: '' })
@@ -137,17 +151,20 @@ export function createHaloView(deps) {
 
   function close({ focusIcon = false } = {}) {
     const was = open
+    // N1 — focus inside what is about to hide goes back to the icon
+    const focusInside = arc.contains(document.activeElement) || sheet.contains(document.activeElement)
     open = null; openItem = null; arcKey = ''; tabsKey = ''
     arc.hidden = true; sheet.hidden = true; scrim.hidden = true
     arc.replaceChildren()
     for (const b of [gearBtn, planetBtn]) { b.setAttribute('aria-expanded', 'false'); b.classList.remove('halo-on') }
     chips.hidden = false
     notices.hidden = false
-    if (focusIcon && was) buttonOf(was).focus({ preventScroll: true })
+    sendHome()
+    if ((focusIcon || focusInside) && was) buttonOf(was).focus({ preventScroll: true })
   }
 
   function openHalo(which) {
-    if (open === which && !openItem) { close({ focusIcon: true }); return }
+    if (open === which) { close({ focusIcon: true }); return }   // the icon again closes it (R2)
     close()
     open = which
     if (document.pointerLockElement) document.exitPointerLock()   // R3
@@ -170,7 +187,8 @@ export function createHaloView(deps) {
     const items = itemsOf(open, s)
     arcKey = keyOf(items)
     const btn = buttonOf(open)
-    const { radius, angles } = arcLayout(items.length, { fromGear: open === 'you' })
+    const { radius: r0, angles } = arcLayout(items.length, { fromGear: open === 'you' })
+    const radius = r0 * scaleK()   // S4 — in screen px at any page zoom
     const b = btn.getBoundingClientRect()
     const v = viewport.getBoundingClientRect()
     const cx = b.left + b.width / 2 - v.left
@@ -180,7 +198,7 @@ export function createHaloView(deps) {
     items.forEach((item, i) => {
       const x = cx + radius * Math.cos(angles[i])
       const y = cy + radius * Math.sin(angles[i])
-      const it = el('button', { class: 'halo-item', type: 'button', role: 'menuitem', 'data-id': item.id, title: item.title, 'aria-label': item.label })
+      const it = el('button', { class: 'halo-item', type: 'button', 'data-id': item.id, title: item.title, 'aria-label': item.label })
       it.style.left = `${x}px`
       it.style.top = `${y}px`
       it.style.transitionDelay = `${i * 25}ms`
@@ -208,7 +226,8 @@ export function createHaloView(deps) {
     tabsKey = keyOf(items) + '#' + id
     tabs.replaceChildren()
     for (const item of items) {
-      const t = el('button', { class: 'halo-tab' + (item.id === id ? ' halo-current' : ''), type: 'button', role: 'tab', 'data-id': item.id, title: item.label, 'aria-label': item.label, 'aria-selected': String(item.id === id) }, item.icon)
+      const t = el('button', { class: 'halo-tab' + (item.id === id ? ' halo-current' : ''), type: 'button', 'data-id': item.id, title: item.label, 'aria-label': item.label }, item.icon)
+      if (item.id === id) t.setAttribute('aria-current', 'true')
       t.addEventListener('click', () => openSheet(item.id))
       tabs.append(t)
     }
@@ -225,8 +244,11 @@ export function createHaloView(deps) {
     arc.hidden = true
     drawTabs(items, id)
     for (const [key, sec] of Object.entries(sections)) sec.hidden = key !== id
-    if (wbError && (id === 'worlds' || id === 'visibility')) sections[id].append(wbError)
+    sendHome()
+    for (const v of visitorsFor[id] ?? []) if (v) sections[id].querySelector('.halo-title').after(v)
+    sheet.setAttribute('aria-label', items.find((i) => i.id === id)?.label ?? 'Halo')
     sheet.hidden = false
+    layout()
     refreshSheet(s)
     // R5 — focus moves into the sheet, onto its tab: not into a text field,
     // which would pop a phone's keyboard up over the view
@@ -267,14 +289,14 @@ export function createHaloView(deps) {
     if (c.done) {
       const label = c.done === 'edit' ? 'Done editing' : 'Done inspecting'
       setIfChanged(doneChip, 'title', label)
-      doneChip.setAttribute('aria-label', label)
+      setAttrIfChanged(doneChip, 'aria-label', label)
     }
     setIfChanged(clipChip, 'hidden', !c.clipboard)
     if (c.clipboard) {
       setIfChanged(clipText, 'textContent', c.clipboard)
       const label = canPaste() ? `Paste “${c.clipboard}” in front of you` : `Holding “${c.clipboard}”`
       setIfChanged(clipChip, 'title', label)
-      clipChip.setAttribute('aria-label', label)
+      setAttrIfChanged(clipChip, 'aria-label', label)
     }
 
     if (open) {
@@ -324,13 +346,58 @@ export function createHaloView(deps) {
   clipChip.addEventListener('click', () => {
     if (canPaste()) { onPaste(); return }
     if (!tip) tip = el('div', { class: 'halo-tip', role: 'status' })
-    tip.textContent = 'Turn on Edit in a world you can change to paste this.'
+    // N3 — in Edit, Paste's own title says why it can't run now
+    const s = getState()
+    const why = s.editOn ? ($('ep-paste')?.title || 'Paste can’t run right now.') : 'Turn on Edit in a world you can change to paste this.'
+    tip.textContent = why
     notices.append(tip)
     clearTimeout(clipChip._t)
     clipChip._t = setTimeout(() => tip.remove(), 2500)
   })
-  addEventListener('resize', () => { if (open && !openItem) drawArc() })
+  // ── S4: screen px at any page zoom, and the room the corner takes ─────────
+  // In Chrome's "desktop site" mode the page is laid out about 980 px wide and
+  // zoomed out (visualViewport.scale about 0.4), which drew the icons and items
+  // about 21 screen px across. As touch-nav does for the stick (N-8), the
+  // corner, the arc's items and the sheet are scaled by 1 / scale and placed
+  // in screen px. The corner's actual size is published as --halo-reserve-w
+  // and --halo-reserve-h, which the Edit and Inspect panels and the hint lines
+  // keep clear of (S2, S3).
+  function scaleK() { return 1 / (window.visualViewport?.scale || 1) }
+  function layout() {
+    const k = scaleK()
+    const t = k === 1 ? '' : `scale(${k})`
+    cluster.style.right = `${14 * k}px`
+    cluster.style.bottom = `calc(${14 * k}px + env(safe-area-inset-bottom, 0px))`
+    cluster.style.transformOrigin = 'right bottom'
+    cluster.style.transform = t
+    arc.style.setProperty('--halo-k', String(k))
+    const vw = (window.visualViewport?.width ?? innerWidth) / k     // screen px
+    const vh = (window.visualViewport?.height ?? innerHeight) / k
+    sheet.style.right = `${12 * k}px`
+    sheet.style.bottom = `calc(${80 * k}px + env(safe-area-inset-bottom, 0px))`
+    sheet.style.transformOrigin = 'right bottom'
+    sheet.style.transform = t
+    sheet.style.width = `${Math.max(200, Math.min(360, vw - 24))}px`
+    sheet.style.maxHeight = `${Math.max(160, vh - 100)}px`
+    reserve()
+  }
+  function reserve() {
+    const r = cluster.getBoundingClientRect()
+    const v = viewport.getBoundingClientRect()
+    if (!r.width || !v.width) return
+    const root = document.documentElement.style
+    const w = `${Math.ceil(v.right - r.left + 8)}px`
+    const h = `${Math.ceil(v.bottom - r.top + 8)}px`
+    if (root.getPropertyValue('--halo-reserve-w') !== w) root.setProperty('--halo-reserve-w', w)
+    if (root.getPropertyValue('--halo-reserve-h') !== h) root.setProperty('--halo-reserve-h', h)
+  }
+  // the chips, the notice and the error line change the corner's size
+  if (typeof ResizeObserver === 'function') new ResizeObserver(reserve).observe(cluster)
+  const onResize = () => { layout(); if (open && !openItem) drawArc() }
+  addEventListener('resize', onResize)
+  window.visualViewport?.addEventListener('resize', onResize)
 
+  layout()
   refresh()
   return {
     refresh,
@@ -358,6 +425,10 @@ export function createHaloView(deps) {
     return w
   }
   function note(text) { return el('div', { class: 'halo-note' }, text) }
+}
+
+function setAttrIfChanged(e, name, value) {
+  if (e.getAttribute(name) !== value) e.setAttribute(name, value)
 }
 
 function el(tag, attrs = {}, text) {

@@ -235,6 +235,49 @@ with sync_playwright() as p:
     check('?bars=classic is the old page: the bars, no halos, Undo still reads Undo', c == {'html': '', 'halos': False, 'cluster': False, 'toolbar': 'flex', 'undoText': 'Undo'}, c)
     check('no page errors (classic)', not cerrs, cerrs)
     cc.close()
+
+    # ── 10. mouse lock ([M]) and the halos (the fresh check's M1) ────────────
+    if SIZE == 'desktop':
+        mc = br.new_context(ignore_https_errors=True, **VIEW)
+        mp = mc.new_page(); merrs = []
+        mp.on('pageerror', lambda e: merrs.append(str(e)))
+        mp.goto(A + '/apps/client/local.html'); mp.wait_for_function('window.__halos', timeout=30000); time.sleep(1)
+        lock = lambda: mp.evaluate("document.pointerLockElement ? (document.pointerLockElement.id || document.pointerLockElement.tagName) : null")
+        mp.evaluate("document.querySelector('#viewport canvas').focus()"); mp.keyboard.press('KeyM'); time.sleep(0.2)
+        b = mp.locator('#viewport canvas').bounding_box()
+        mp.mouse.click(b['x'] + b['width'] * 0.5, b['y'] + b['height'] * 0.4); time.sleep(0.4)
+        check('with mouse lock on, a click on the view still takes the lock', lock() == 'viewport', lock())
+        seen = []
+        for step, sel in [('the gear', '#halo-gear'), ('an arc item', '#halo-arc .halo-item[data-id="goto"]'),
+                          ('the World address', '#wsUrl'), ('the scrim', '#halo-scrim')]:
+            mp.evaluate('document.exitPointerLock()'); time.sleep(0.3)
+            mp.click(sel); time.sleep(0.35)
+            seen.append((step, lock()))
+        check('with mouse lock on, a click on the halos never takes it', all(l is None for _, l in seen), seen)
+        check('no page errors (mouse lock)', not merrs, merrs)
+        mc.close()
+
+    # ── 11. Chrome's "desktop site" mode on a phone (the fresh check's S4) ───
+    if SIZE == 'phone':
+        import re
+        dc = br.new_context(ignore_https_errors=True, viewport={'width': 390, 'height': 760}, device_scale_factor=2, is_mobile=True, has_touch=True)
+        dc.route(re.compile(r'.*/apps/client/local\.html.*'), lambda route: (lambda r: route.fulfill(response=r, body=re.sub(r'<meta name="viewport"[^>]*>', '', r.text())))(route.fetch()))
+        dp = dc.new_page(); derrs = []
+        dp.on('pageerror', lambda e: derrs.append(str(e)))
+        dp.goto(A + '/apps/client/local.html'); dp.wait_for_function('window.__halos', timeout=30000); time.sleep(1.5)
+        sc = dp.evaluate('visualViewport.scale')
+        gw = dp.evaluate("document.getElementById('halo-gear').getBoundingClientRect().width") * sc
+        dp.tap('#halo-gear'); time.sleep(0.4)
+        iw = dp.evaluate("document.querySelector('#halo-arc .halo-item').getBoundingClientRect().width") * sc
+        check(f'desktop-site (page zoom {sc:.2f}): the gear and the items are at least 44 screen px (R4)', gw >= 44 and iw >= 44, (round(gw, 1), round(iw, 1)))
+        dp.tap('#halo-arc .halo-item[data-id="goto"]'); time.sleep(0.3)
+        sr = dp.evaluate("(() => { const r = document.getElementById('halo-sheet').getBoundingClientRect(); return [r.left, r.right, r.top, r.bottom] })()")
+        vv = dp.evaluate('[visualViewport.offsetLeft, visualViewport.width, visualViewport.offsetTop, visualViewport.height]')
+        on_screen = sr[0] >= vv[0] - 1 and sr[1] <= vv[0] + vv[1] + 1 and sr[2] >= vv[2] - 1 and sr[3] <= vv[2] + vv[3] + 1
+        check('desktop-site: the sheet fits on the screen', on_screen, (sr, vv))
+        dp.screenshot(path=f'{SHOTS}/{SIZE}-desktopsite.png')
+        check('no page errors (desktop-site)', not derrs, derrs)
+        dc.close()
     br.close()
 
 print(f'[{SIZE}] {"ALL PASS" if not fails else str(len(fails)) + " FAIL"}')

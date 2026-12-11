@@ -22,3 +22,7 @@ dist/
 
 # OS cruft
 .DS_Store
+
+# python bytecode (harness probes)
+__pycache__/
+*.pyc

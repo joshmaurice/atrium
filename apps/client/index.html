@@ -675,8 +675,12 @@
   #halo-cluster > * { pointer-events: auto; }
   /* R9 — the sign-in notice, clear of the touch stick and First person */
   #halo-notices { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; max-width: min(460px, calc(100vw - 170px)); }
-  #halo-notices:empty, #halo-notices[hidden] { display: none; }
+  #halo-notices[hidden], #halo-notices:not(:has(> :not(:empty))) { display: none; }
   #halo-notices #auth-notice { max-width: none; }
+  /* the saved worlds' error line, when no sheet holding it is open (S1) */
+  #halo-notices #wb-error { margin: 0; font-size: 12px; background: rgba(15,23,42,0.92); border: 1px solid #b91c1c; border-radius: 6px; padding: 4px 8px; }
+  .halo-section #auth-notice { display: block; max-width: none; margin-bottom: 8px; }
+  .halo-section #auth-notice:empty { display: none; }
   .halo-tip { font-size: 12px; color: #e2e8f0; background: rgba(15,23,42,0.92); border: 1px solid #475569; border-radius: 6px; padding: 4px 8px; }
   /* Narrow screens: the chips go up the right side, above the gear */
   #halo-chips { display: flex; flex-direction: column; gap: 8px; align-items: flex-end; margin-right: 5px; }
@@ -715,11 +719,12 @@
     border-radius: 50%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px;
     background: rgba(30,27,46,0.94); border: 1px solid #7c3aed; color: #e2e8f0;
     pointer-events: auto; touch-action: manipulation;
-    transform: scale(0.4); opacity: 0; transition: transform 140ms ease-out, opacity 140ms ease-out;
+    /* --halo-k: 1 / the page zoom (S4), so the items are 54 screen px in desktop-site mode too */
+    transform: scale(calc(0.4 * var(--halo-k, 1))); opacity: 0; transition: transform 140ms ease-out, opacity 140ms ease-out;
   }
   .halo-item:hover:not(:disabled) { background: rgba(46,16,101,0.96); }
   .halo-item:disabled { opacity: 0.45; }
-  #halo-arc.halo-shown .halo-item { transform: scale(1); opacity: 1; }
+  #halo-arc.halo-shown .halo-item { transform: scale(var(--halo-k, 1)); opacity: 1; }
   #halo-arc.halo-shown .halo-item:disabled { opacity: 0.45; }
   .halo-item .halo-glyph { font-size: 20px; line-height: 1; }
   .halo-item .halo-label { font-size: 9px; color: #cbd5e1; max-width: 52px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -753,15 +758,17 @@
   #halo-sheet #auth-error { max-width: none; width: 100%; }
   #halo-sheet #edit-toggle-btn.active, #halo-sheet #inspect-toggle-btn.active { background: #5b21b6; border-color: #7c3aed; }
   /* The Edit and Inspect panels reach the bottom of the view when tall (seen in
-     landscape on a phone, §3.2): they stop short of the corner. */
-  html.halos #edit-panel, html.halos #inspect-panel { max-height: calc(100% - 230px); }
+     landscape on a phone, §3.2): they stop above the corner, by its measured
+     height (halo-view.js publishes it; the chips' column grows with Edit, S2). */
+  html.halos #edit-panel, html.halos #inspect-panel { max-height: calc(100% - 10px - var(--halo-reserve-h, 90px)); }
+  /* The hint and status lines at the bottom left stop short of the corner (S3). */
+  html.halos #hud-hint, html.halos #overlay { max-width: calc(100% - 24px - var(--halo-reserve-w, 150px)); }
   /* Wide screens (a laptop, a phone on its side): the chips in a row beside the
      icons (Done, Undo, Redo, the clipboard, left to right), the notice above. */
   @media (min-width: 600px) {
     #halo-cluster { flex-direction: row; align-items: flex-end; gap: 10px; }
     #halo-chips { flex-direction: row-reverse; align-items: center; margin: 0 0 5px 0; }
     #halo-notices { position: absolute; right: 0; bottom: 64px; }
-    html.halos #edit-panel, html.halos #inspect-panel { max-height: calc(100% - 90px); }
   }
 
   /* Pad label style (T13) */

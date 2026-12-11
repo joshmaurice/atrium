@@ -5535,13 +5535,15 @@ function haloState() {
   }
 }
 
-/** Home's verb (HL-L10 (a)): the home world, by the path a sign-in or a delete takes. */
+/** Home's verb (HL-L10 (a)): the home world, by the path a sign-in reconnect or a delete takes. */
 function goHome() {
   if (!currentUser?.username) return
   const homeUrl = buildWorldWsUrl(accountWsBase || computeWsUrl(window.location), currentUser.username, 'home')
   if (!homeUrl) return
-  if (client.connected) reconnectSignedIn(homeUrl, currentUser)
-  else autoConnectToHomeWorld(currentUser)
+  // One path, connected or not: it shows "Connecting…" and writes a failure
+  // to #wb-error, which the halos show beside the icons (the fresh check's S1;
+  // autoConnectToHomeWorld only logged it).
+  reconnectSignedIn(homeUrl, currentUser)
 }
 
 if (HALOS_ON) {

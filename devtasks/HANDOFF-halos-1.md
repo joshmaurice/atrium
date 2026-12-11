@@ -38,15 +38,55 @@ decisions, §11 the sketch, §12 as built).
   field taking focus on opening a sheet (the phone's keyboard, R5); the arc
   redrawn under a press on every edit tick.
 
+## 2a. The fresh-agent code check (at `03d6aa8e`)
+A fresh Claude agent, given only the contract and the diff, ran the app
+suite (1,934 pass) and its own browser probes. Its report is
+`REVIEW-halos-1-fresh.md`. Verdict: **CHANGES REQUESTED**, one must-fix,
+four should-fix, nine nits. Every finding was reproduced with its own probes
+before the fix, and each probe was rerun after:
+- **M1, mouse lock:** with [M] on, any click on the halos asked for the
+  pointer lock (the view's click listener has no target check, and the halos
+  live inside `#viewport`). Opening a halo locked the cursor at once. **Fixed:**
+  the halos' layers stop their clicks; a click on the view still locks. Probe:
+  every halo click `lock = None`; `h1.py` desktop now checks it (§10).
+- **S1, the error line:** `#wb-error` lived only in its sheets, so a failed
+  open (or Home) after the halo closed showed nothing. **Fixed:** it sits
+  beside the icons when its sheets aren't open; Home now takes
+  `reconnectSignedIn` connected or not (it writes the error; the old
+  not-connected path only logged it).
+- **S2, S3, room for the corner:** on an upright phone the chips covered the
+  Edit panel's bottom (the sketch's 230 px predated Done), and the hint line
+  ran under the icons. **Fixed:** the view publishes the corner's measured
+  size (`--halo-reserve-w`, `--halo-reserve-h`); the panels and the hint
+  lines keep clear of it.
+- **S4, desktop-site mode:** the icons and items were about 21 screen px.
+  **Fixed** as touch-nav does for the stick: the corner, the items and the
+  sheet are scaled by 1 / `visualViewport.scale`; 52 and 54 screen px now.
+  `h1.py` phone checks it (§11), with the sheet fitting on screen.
+- **Nits taken:** focus goes back to the icon whenever what held it hides
+  (N1); the icon again closes the halo even with a sheet open (N2); the
+  clipboard tip gives Paste's own reason in Edit (N3); plainer roles: the arc
+  a group, the sheet a labelled region, the tabs buttons with
+  `aria-current` (N4); `aria-label`s written only on change (N5); the
+  notices' container hides when nothing in it has text (N6); the sign-in
+  notice shows inside the Account sheet while that is open (N8); the stray
+  `.pyc` removed and `__pycache__/` ignored (N9).
+- **Not taken:** N6's "empty `#ep-history`" (Paste is still in that row);
+  N7 (the gear's first item near First person: visual only, under the
+  scrim; left for H2's look at the corner).
+
+After the fixes: the app suite 1,934 pass, 0 fail; `h1.py` all pass at
+phone (with desktop-site), landscape and desktop (with mouse lock).
+
 ## 3. Next
 1. **The operator's look at DEV.** Deploy the tip and try it on the phone,
    in desktop-site mode, and on the laptop. The command (Claude fills in the
    tip and checks it first):
    `atrium-deploy-gate "dev <the 40-character tip SHA>"`
-2. **Reviews (HL-L0, the operator's call):** Claude recommends a fresh-agent
-   code check and one outside review that runs the code, as small-fixes had,
-   before PROD. The diff is small and contained (two new modules, about 120
-   lines of wiring in `app.js`, CSS).
+2. **The outside review** (`OUTSIDE-CODE-REVIEW-PROMPT-halos-1.md`, through
+   ChatGPT; the operator's Pro plan has no Fable credits). Its prompt is
+   pinned to `03d6aa8e`; repin it to the tip with the fresh check's fixes
+   before sending, and add §2a as context.
 3. **Then H2, the object halo:** right-click and long press open an object's
    halo; HL-L9 (double-tap) to decide; the Edit and Inspect panels' verbs move
    into it.
