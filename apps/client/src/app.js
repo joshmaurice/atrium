@@ -2265,6 +2265,9 @@ let inspectOutline = null
 
 /** copy-objects K2/K5 — the clipboard: one snapshot, in memory (CP-L2). */
 let clipboard = null
+// halos-1 sketch (PREBRIEF-halos.md HL-L1) — read-only: the copied object's
+// name, for halo-proto.js's clipboard chip. Nothing else reads it.
+window.__atriumClipboardName = () => clipboard?.descriptor?.name ?? null
 
 function canInspectNow() {
   return !canEditNow() && client.connected === true

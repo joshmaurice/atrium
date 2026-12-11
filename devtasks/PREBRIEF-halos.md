@@ -1,7 +1,8 @@
 # Pre-brief: halos, round 1, the main halo and the world halo (`halos-1`)
 
-Status: **Draft 0.1 (2026-12-10), for the operator's review.** Nothing is
-built. This file records the direction the operator and Claude settled on in
+Status: **Draft 0.2 (2026-12-10, 21:11 PT): HL-L1, HL-L2 and HL-L7
+decided (a) by the operator; the sketch is under way.** Draft 0.1 was the
+first version. Nothing is built for release. This file records the direction the operator and Claude settled on in
 the vision conversation of 2026-12-10, what the code holds today, a first
 round small enough to ship, and the decisions still open (§7).
 
@@ -108,7 +109,11 @@ screen (touch-nav S-10, `overflow-x: auto`):
   First person (142 px from the left).
 - Top right: the Edit panel and the Inspect panel, 250 px wide, scrolling.
 - Bottom centre: the activate notice. Centre: the teleport failure panel.
-- **The bottom-right corner is empty** in every mode.
+- **The bottom-right corner is empty** in every mode, **except when the Edit
+  or Inspect panel is tall:** its `max-height` is the view's height less
+  20 px, so on a phone on its side (or with the Behaviour section open) it
+  runs down the whole right side and over the corner. Found with the sketch
+  (§11); H1 must stop the panels above the corner icons.
 
 ### 3.3 Rules already in force that this round must keep
 - **signin-sync I4:** the sign-in notice is "in the top bar, in plain
@@ -250,12 +255,15 @@ ids, for example Wikidata's).
   branch, the harness checks, a fresh-agent check and an outside review that
   runs the code, then DEV and PROD. (b) The lighter lane: DEV only, one
   review, until the shape settles.
-- **HL-L1. A sketch first.** (a) **Recommended:** before the rules are
+- **HL-L1. A sketch first. Decided (a)** (the operator, 2026-12-10: "that
+  sounds okay"). Before the rules are
   final, a throwaway sketch behind `?halo-proto` on DEV (the icons, the arc,
   empty sheets), for the operator to try on his phone in normal and
   desktop-site mode and on the laptop. Then this brief is revised. (b) Build
   straight from this brief.
-- **HL-L2. The corner.** (a) **Recommended:** bottom right on every screen:
+- **HL-L2. The corner. Decided (a)** (the operator: "that sounds okay, and
+  we want to … make sure to implement it for desktop"): bottom right on
+  every screen, desktop included:
   it is empty in every mode, a right thumb reaches it, and it is clear of
   the Edit panel at the top right and the stick at the bottom left. (b) Top
   right on desktop, bottom right on touch screens. (c) Top right everywhere.
@@ -271,9 +279,11 @@ ids, for example Wikidata's).
   list) straight away. The model doesn't change either way (R1).
 - **HL-L6. What stays visible.** **Decided in principle** (the operator: as
   few as possible; the clipboard and rewind visible). §4's list follows it.
-- **HL-L7. "Rewind" in this round.** (a) **Recommended:** Undo and Redo as
+- **HL-L7. "Rewind" in this round. Decided (a)** (the operator: leaving the
+  richer rewind and forward for a future round "sounds okay"). Undo and Redo as
   chips while Edit is on; the trail (going back through where you've been)
-  is H3 and gets its chip then. (b) H1 also adds a Back to the previous
+  is H3, and its back and forward can share that spot then, perhaps as one
+  control that steps back through edits or through places. (b) H1 also adds a Back to the previous
   world, reusing the teleport failure panel's Go back.
 - **HL-L8. The old bars.** (a) **Recommended:** kept behind `?bars=classic`
   for this round and the next, and used by the harness, so 20-odd checks
@@ -321,3 +331,51 @@ ids, for example Wikidata's).
 - What you've copied shows beside them, and tapping it pastes. Undo and
   Redo sit there while you edit.
 - The view now fills the screen, on phones too.
+
+## 11. The sketch (HL-L1), and what it showed
+
+**Commit:** on `claude/halos-1`. **Files:** `apps/client/src/halo-proto.js`
+(new, throwaway); one `<script>` line in `index.html`; three lines in
+`app.js` exposing the copied object's name read-only
+(`window.__atriumClipboardName`). **Without `?halo-proto` in the address the
+page is unchanged:** checked in the harness (the bars shown, no corner
+icons, no page errors).
+
+**What it does.** With `?halo-proto`: the bars are hidden and their real
+controls are moved into sheets. The gear's arc has Account, My worlds, Go to,
+View and Home; the planet's has This world, Edit and Public. A tap on an arc
+item opens its sheet, with the halo's items as tabs along the sheet's top.
+The planet's dot shows the connection. Undo and Redo show while Edit is on,
+and the clipboard chip shows the copied object's name; tapping it pastes.
+Escape, the icon again, ✕ or a tap on the view closes. Connect, Load, Edit
+and Inspect close the halo once pressed, so the world is in view.
+
+**Checked in the harness** (Chromium, at 390 × 844 portrait and 844 × 390
+landscape with touch, and 1280 × 800): open the gear, Go to, type an
+address, Connect, open the planet, This world, Edit, turn Edit on, select an
+object, Copy. All of it works from the halos, with no page errors.
+
+**What it showed** (and fixed in the sketch):
+- A quarter-circle of five items at 118 px crowded into the planet and
+  overlapped; at about 150 px, starting a little above straight left, they
+  clear it. H1's arc needs the radius to grow with the number of items.
+- On a phone held upright, chips in a row ran into the touch stick and
+  First person at the bottom left; stacked up the right-hand side above the
+  gear they are clear. On wide screens they sit in a row beside the icons.
+- The tall Edit panel covers the corner (§3.2). The sketch stops it 230 px
+  above the bottom on narrow screens and 90 px on wide ones.
+- The sign-in notice overlapped the world halo's items on desktop. The
+  sketch hides it while a halo is open; it comes back on close, so it still
+  never needs anything opened (I4).
+
+**Known shortcuts (not H1's design):** Public and Delete are still in My
+worlds beside the saved-worlds drop-down, because `renderWorldList` rebuilds
+that row as one piece (H1 splits it, §4). Home is a placeholder. The chips
+poll their state three times a second. No unit tests. In the harness the
+sign-in notice always shows "…the page says anonymous", on the normal page
+too: the harness world server has no account service, so that is the
+harness, not the sketch.
+
+**For later:** the clipboard chip could show a small live thumbnail of the
+copied object, not only its name (the operator, on the call).
+
