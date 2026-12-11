@@ -46,6 +46,12 @@ DEV acceptance.
     so start the server with its output there).
   - `checks/scripting-4b-2/`: see its README (it also lists the 28-script
     regression set).
+  - `checks/halos-1/h1.py`: halos-1's browser checks (`PREBRIEF-halos.md`
+    §9), on `checks/signin-sync/authserver.mjs`: run it with `phone`,
+    `landscape` or `desktop`. **Since halos-1 the page opens with the gear and
+    the planet; every other check opens `?bars=classic`** (the old bars), as
+    `h.py`'s `Page` does by default. A harness root set up before halos-1 has
+    the old `h.py`: copy the new one into `$HARNESS_ROOT/harness/`.
   - `checks/undo-hold/h1.py`: the stuck drag-rule hold after an Undo
     (`PREBRIEF-undo-hold.md` §2.3). It runs on `signin-sync/authserver.mjs`
     with `HOOKS=1`, like `checks/scripting-4d/`.

@@ -1,8 +1,10 @@
 # Pre-brief: halos, round 1, the main halo and the world halo (`halos-1`)
 
-Status: **Draft 0.2 (2026-12-10, 21:11 PT): HL-L1, HL-L2 and HL-L7
-decided (a) by the operator; the sketch is under way.** Draft 0.1 was the
-first version. Nothing is built for release. This file records the direction the operator and Claude settled on in
+Status: **Rev 1.0 (2026-12-10, late evening): H1 built on `claude/halos-1`,
+not yet reviewed or released.** The operator, 22:26 PT: "let's start the real
+round". §12 records what was built where it differs from §4–§5, and
+`HANDOFF-halos-1.md` what was checked. Draft 0.2 (21:11 PT) recorded HL-L1,
+HL-L2 and HL-L7; draft 0.1 was the first version. This file records the direction the operator and Claude settled on in
 the vision conversation of 2026-12-10, what the code holds today, a first
 round small enough to ship, and the decisions still open (§7).
 
@@ -271,10 +273,12 @@ ids, for example Wikidata's).
   small ring icon could replace it later, since the halo holds more than
   settings.
 - **HL-L4. The planet,** blue and green with a ring, opens the world halo.
-  **Decided** (the operator). Open: (a) **recommended,** it also shows the
+  **Decided** (the operator). **Built as (a), the recommendation** (the
+  operator may change it): (a) it also shows the
   connection state, and the separate dot goes; (b) the dot stays beside it.
   Later, its colours could come from the world you're in.
-- **HL-L5. The halo's shape on a flat screen.** (a) **Recommended:** an arc
+- **HL-L5. The halo's shape on a flat screen. Built as (a)** (tried on the
+  operator's phone in the sketch): an arc
   unfolding from the corner, each item opening a sheet. (b) A sheet (a
   list) straight away. The model doesn't change either way (R1).
 - **HL-L6. What stays visible.** **Decided in principle** (the operator: as
@@ -285,7 +289,7 @@ ids, for example Wikidata's).
   is H3, and its back and forward can share that spot then, perhaps as one
   control that steps back through edits or through places. (b) H1 also adds a Back to the previous
   world, reusing the teleport failure panel's Go back.
-- **HL-L8. The old bars.** (a) **Recommended:** kept behind `?bars=classic`
+- **HL-L8. The old bars. Built as (a), the recommendation:** kept behind `?bars=classic`
   for this round and the next, and used by the harness, so 20-odd checks
   stand as they are. (b) Removed now, and every check updated to open halos
   first.
@@ -293,16 +297,18 @@ ids, for example Wikidata's).
   becomes a halo verb. (b) Keeps going into a group. Claude leans to (a),
   but it changes released behaviour, so it is the operator's call. No need
   to decide before H2.
-- **HL-L10. A Home item** in the main halo. (a) **Recommended:** yes, it's
+- **HL-L10. A Home item** in the main halo. **Built as (a)** (the operator, 22:26
+  PT, "let's start the real round", answering a description of the round
+  that included making Home work): yes, it's
   small, and today there's no button for it: you get home by
   signing in, or by typing your home world's address. (b) Not in
   this round.
-- **HL-L11. The sky.** (a) **Recommended:** stays in the Edit panel this
+- **HL-L11. The sky. Built as (a), the recommendation:** stays in the Edit panel this
   round (14 checks, and it works). (b) Moves into the world halo now.
 - **HL-L12. The name.** "Halo" is the working name in the code and the
   brief; the operator may find a better word.
 
-## 8. Files (expected)
+## 8. Files (expected; §12 has the files as built)
 - `apps/client/src/halo-model.js` (new), `apps/client/src/halo-view.js`
   (new).
 - `apps/client/index.html`: the icons, the arc, the sheets, the chips, CSS;
@@ -387,4 +393,69 @@ harness, not the sketch.
 
 **For later:** the clipboard chip could show a small live thumbnail of the
 copied object, not only its name (the operator, on the call).
+
+## 12. As built (Rev 1.0)
+
+**Branch:** `claude/halos-1`. **Code** (`git diff --stat 6656e296 <tip> -- .
+':!devtasks'`): `apps/client/src/halo-model.js` (new),
+`apps/client/src/halo-view.js` (new), `apps/client/src/app.js`,
+`apps/client/index.html`, `apps/client/tests/halo-model.test.js` (new), one
+stand-in in `apps/client/tests/copy-objects-wiring.test.js`. The sketch
+(`halo-proto.js`, `?halo-proto`) is removed.
+
+**Where it differs from, or adds to, §4–§5:**
+- **R1.** `halo-model.js` gives `youItems`, `worldItems`, `chipsFor`,
+  `connectionOf`, `planetTitle`, `homeReason` and `arcLayout` (the arc's
+  radius grows with the number of items, so neighbours never overlap; the
+  gear's arc starts a little above straight left to clear the planet).
+  `halo-view.js` draws from it; the app calls `refreshHalos()` when the
+  connection, the sign-in, Edit or Inspect, the saved worlds, the clipboard
+  or the world's name changes, and at the end of `refreshEditActions` (so the
+  clipboard chip says whether a tap pastes). A refresh writes only what
+  changed and redraws an open arc or its sheet's tabs only when their items
+  change, so a press is never lost to a rebuild under it (the app refreshes
+  on every edit tick).
+- **R5.** Opening a sheet puts focus on its tab, not in a text field: on a
+  phone a focused field pops the keyboard up over the view.
+- **R6.** Every control is looked up before any is moved: a section isn't in
+  the document until the view is built, and `getElementById` can't find an
+  element inside one (the visibility note sits inside `#world-browser`). The
+  first browser run found the note missing from the world halo this way.
+- **§4, Public and Delete.** `renderWorldList` still builds the one row; with
+  the halos it then moves the switch and Delete into `#wb-world-actions` (the
+  world halo's sheet), so the drop-down stays in My worlds. The classic layout
+  keeps them in the row. `#wb-error` goes with whichever of the two sheets is
+  open. The world halo's item reads Public or Private and its tab follows the
+  switch.
+- **§4, Home.** `goHome()`: connected, `reconnectSignedIn(home)` (the path a
+  delete of the world you're in takes); not connected,
+  `autoConnectToHomeWorld`. Shown only to a signed-in user; off, with the
+  reason as its title, while you're home or a connect is under way.
+- **R2.** A control that takes you somewhere or into a mode closes the halo
+  once pressed: Connect, Load, Edit, Inspect, and choosing a saved world.
+- **R9.** The sign-in notice hides while a halo is open and comes back on
+  close (§11).
+- **R11 and the DEV finding.** Undo and Redo are the panel's own `#ep-undo`
+  and `#ep-redo`, moved into the chips (shown as ↶ and ↷, labelled for screen
+  readers), shown while Edit is on. Done shows while Edit or Inspect is on and
+  leaves it. Paste stays in the panel too.
+- **R10.** The clipboard chip shows the copied object's name in or out of
+  Edit; a tap pastes when Paste would run, else says how to paste.
+- **R12.** `?bars=classic` is checked in `index.html`'s head, so `html.halos`
+  is set before the first paint and the bars never flash; app.js reads the
+  same test. Every halo style is scoped to `html.halos` or the halo elements.
+- **Wide screens** (600 px and up): the chips sit in a row beside the icons
+  (Done, Undo, Redo, the clipboard), the notice above. **Narrow:** a column up
+  the right side above the gear, clear of the stick and First person. The
+  Edit and Inspect panels stop 90 px (wide) or 230 px (narrow) above the
+  bottom, clear of the corner.
+- **Harness.** Every existing check opens `?bars=classic` (`h.py`'s default
+  page and the 12 scripts that name the page). Note for later sessions:
+  `setup.sh` copies `h.py` into `$HARNESS_ROOT/harness/` at setup, so a
+  harness built before this commit has the old page path until it is set up
+  again or the file is copied.
+
+**Not in H1 (unchanged from §2):** the object halo, the trail, settings,
+related things; the Edit panel, the Inspect panel, the HUD and the hint line
+as they were.
 
