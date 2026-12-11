@@ -1,0 +1,323 @@
+# Pre-brief: halos, round 1, the main halo and the world halo (`halos-1`)
+
+Status: **Draft 0.1 (2026-12-10), for the operator's review.** Nothing is
+built. This file records the direction the operator and Claude settled on in
+the vision conversation of 2026-12-10, what the code holds today, a first
+round small enough to ship, and the decisions still open (§7).
+
+**Where this comes from.** The operator's writing since 2016 describes the
+halo: "Toward the edge(s) of the screen can be what we could call the
+relatively 'meta' items … the 'main halo.' Many objects within the display
+could also sprout halos of their own, containing meta-items specifically
+relevant to the object" ("I can see your halos", 2017-02-03), and
+meta-objects that are "structurally connected to their objects" ("3D
+Internet interfaces & post-verbal ontologies", 2018-04-01). The last
+passdown (2026-11-15 §4) noted that today's panels "may be superseded".
+This round starts superseding them.
+
+**The operator, 2026-12-10:** a gear icon in the corner opens the main halo;
+a little blue and green planet with a ring around it opens the world halo;
+"we're probably going to be thinking in terms of replacing all the current
+options buttons … at the top with this new context menu system"; keep as few
+things on screen as possible, but the clipboard's contents and the rewind
+are worth keeping visible; "let's get started on this".
+
+**Branch (proposed):** `claude/halos-1`, from `main` at `6656e296`. PROD,
+MAIN and DEV are on `e129086f` (small-fixes), state `COMPLETE`; `6656e296`
+adds only README edits and the passdown on top of it.
+
+## 1. The whole idea, in four levels
+
+A halo is a ring of meta-items around the thing they're about. There are
+three nested levels, and they all work the same way:
+
+1. **Your halo (the main halo).** About you, wherever you are: who you are
+   signed in as, your home world, your saved worlds, going to an address,
+   how you look around, and later your trail and your settings. Opened by
+   the gear.
+2. **The world's halo.** About the world you're in: its name and address,
+   Public or private, Delete, Edit or Inspect, and later its sky, who is
+   here, and its defaults. Opened by the ringed planet.
+3. **An object's halo.** About one object: its verbs (move, rotate, scale,
+   duplicate, copy, delete, group, behaviour) and, later, things related to
+   it by meaning, origin, use, likeness or opposition. Opened from the
+   object itself (§6, a later round).
+
+Three principles carry through every round:
+
+- **What's in a halo is separate from how it's laid out.** A halo's content
+  is a list of items in categories. A ring, an arc from a corner, a grid, a
+  tree or a graph are layouts of the same list. A flat screen and a VR
+  headset can lay out the same halo differently.
+- **A halo configures itself.** The settings for a level live in that
+  level's halo (a halo on the halo), so there is never a separate settings
+  screen. Later, settings cascade: yours are the base, a world can adjust
+  them inside itself, an object for itself.
+- **A halo is the viewer's own.** It is page UI, not part of the world: no
+  SOM nodes, nothing sent, nothing another visitor sees. Opening a halo
+  never opens a new world. Stepping into a related thing and making it your
+  focus is navigation, and that is where a new world can open (a later
+  round).
+
+## 2. What this round delivers (H1)
+
+1. **The gear and the planet,** side by side in one corner of the view
+   (where: HL-L2). Nothing else of today's top bars stays on screen.
+2. **The main halo** opens from the gear as an arc of items out of the
+   corner (HL-L5). Each item opens a small sheet beside the arc holding
+   today's controls, moved there unchanged (§4).
+3. **The world halo** opens from the planet the same way, with the controls
+   that act on the world you're in (§4).
+4. **A few things stay visible without opening anything** (§3.3): the
+   sign-in notice (a standing rule), a clipboard chip while something is
+   copied, and Undo and Redo while Edit is on (HL-L7).
+5. **The old bars can be put back** with a page setting for as long as the
+   halos are new (HL-L8), and the harness uses it, so every existing check
+   keeps running unchanged.
+
+**Not in this round:** the object halo and the Edit panel (H2); the trail,
+meaning Back and rewind through where you've been (H3); settings and their
+cascade (H4); related things and concept tags (H5); a VR layout. The Edit
+panel, the Inspect panel, the HUD, the hint line, the touch stick and the
+First person button stay exactly as they are.
+
+## 3. Verified facts (at `6656e296`, read from the code; no probes run yet)
+
+### 3.1 What sits at the top today (`apps/client/index.html`)
+Three bands above the view, each scrolling sideways inside itself on a narrow
+screen (touch-nav S-10, `overflow-x: auto`):
+
+- **`.toolbar`:** the ATRIUM title; File (`#worldUrl`) and `#loadBtn`;
+  World (`#wsUrl`), the status dot (`#statusDot`) and `#connectBtn` (whose
+  right-click is the dev bypass, `app.js` L1657); the Walk/Orbit select
+  (`#mode-switcher`).
+- **`#subbar`:** My Worlds' create row (`#wb-slug`, `#wb-name`,
+  `#wb-create-btn`), shown when signed in; sign-in (`#auth-username`,
+  `#auth-password`, the honeypot `#auth-website`, `#auth-submit-btn`,
+  `#auth-toggle-btn`, `#auth-error`), or the signed-in label and
+  `#auth-logout-btn`; the sign-in notice `#auth-notice`; `#edit-toggle-btn`
+  and `#inspect-toggle-btn`.
+- **`#world-browser`:** the visibility note (`#wb-visibility-note`, copy-objects
+  K9's rule: beside the Public switch), `#wb-error`, and small-fixes' one
+  row in `#wb-list` (`#wb-select`, the Public switch, Delete). Since SF-L5,
+  Public and Delete act **on the world the tab is in**.
+
+### 3.2 What sits over the view
+- Top left: the HUD (`#hud`: world, you, peers). Bottom left: `#overlay`,
+  `#hud-hint`, the touch stick (32 px from the left edge, 60 px up) and
+  First person (142 px from the left).
+- Top right: the Edit panel and the Inspect panel, 250 px wide, scrolling.
+- Bottom centre: the activate notice. Centre: the teleport failure panel.
+- **The bottom-right corner is empty** in every mode.
+
+### 3.3 Rules already in force that this round must keep
+- **signin-sync I4:** the sign-in notice is "in the top bar, in plain
+  words, visible without opening anything". It can't move into a halo; it
+  becomes a line beside the icons (R9).
+- **copy-objects K9:** the visibility note stays beside the Public switch,
+  so both go into the same sheet.
+- **small-fixes R12–R14:** the saved-worlds row's behaviour (choosing opens,
+  Public and Delete act on the world you're in, deleting it sends you home).
+- **The copy clipboard** (`copy-paste.js`) is one snapshot held in page
+  memory. It survives a teleport in the same tab and is gone on reload.
+- **Undo and Redo** (`edit-undo.js`) undo edits to the world, and their
+  stacks clear when the edit session ends (W7). They are not a trail of
+  where you've been: nothing like that exists yet (no `history.pushState`
+  anywhere in the client).
+- **`touch-action: none` on the canvas** means the browser's own double-tap
+  zoom never fires on the view. (This corrects what Claude said on the call:
+  double-tap's real conflict is selection-parts' double-click, §6.)
+
+### 3.4 The harness
+- `devtasks/harness/h.py`'s page opens `/apps/client/local.html` (the
+  harness server's copy of `index.html`), and its `connect()` fills
+  `#wsUrl` and clicks `#connectBtn`; `edit_on()` clicks `#edit-toggle-btn`.
+- Checks and tests that name these ids: `#wsUrl` 22 files, `#connectBtn`
+  20, `#edit-toggle-btn` 14, `#worldUrl` 5, the sign-in fields 3,
+  `#inspect-toggle-btn` 2, `#wb-select` 2. A control inside a closed halo is
+  hidden, and Playwright won't click or fill a hidden element, so moving
+  them would break all of these unless the old layout stays reachable
+  (HL-L8).
+
+## 4. Where every control goes (H1)
+
+All ids stay the same, and every element is **moved, not rebuilt**, so its
+handlers, its checks and its rules come along (small-fixes R14's precedent).
+
+**The main halo (the gear): about you**
+- **Account:** the sign-in form or the signed-in label and Logout, with
+  `#auth-error` in the same sheet.
+- **My worlds:** `#wb-select` (choosing opens, as now) and the create row.
+  The saved-worlds list belongs to you; what it can do to the world you're
+  in moves to the world halo.
+- **Go to:** the World address, `#connectBtn` and its dev bypass; File and
+  Load.
+- **View:** Walk or Orbit (`#mode-switcher`). Later: mouse lock and first or
+  third person, which are keys today ([M], [V]).
+- **Home** (one new item, optional, HL-L10): goes to your home world through
+  the same path login uses.
+
+**The world halo (the planet): about the world you're in**
+- **This world:** its name (as the HUD shows it) and its address.
+- **Edit** or **Inspect** (whichever is offered, as today).
+- **Public** with its note, and **Delete**, from small-fixes' row, with
+  `#wb-error`.
+- **The planet shows the connection state** (HL-L4): grey, amber while
+  connecting, green, red, the colours `#statusDot` uses now.
+
+**Left on screen (R9–R11)**
+- The gear and the planet.
+- The sign-in notice, as a line beside them when it has something to say.
+- A clipboard chip while something is copied: the copied object's name;
+  tapping it is Paste where Paste is allowed, otherwise it says what's held.
+- Undo and Redo while Edit is on (moved out of the Edit panel's history row,
+  ids kept).
+
+**Staying where it is this round:** the sky select and the empty-groups
+select (they're in the Edit panel's World row and named by 14 checks;
+HL-L11), and everything else in the Edit and Inspect panels.
+
+## 5. The rules (draft, for H1)
+
+- **R1. Two modules.** `apps/client/src/halo-model.js` (new, pure: no DOM,
+  no three.js) gives each level's items from plain state: `{ id, label,
+  icon, group, enabled, title }`, in order. `apps/client/src/halo-view.js`
+  (new) lays them out and moves the existing elements into sheets. The
+  model is unit-tested in Node, as `edit-keys.js` and `edit-press.js` are.
+- **R2. One halo open at a time.** Opening one closes the other. Escape, a
+  tap on the icon again, or a tap on the view closes it. A tap on the view
+  that closes a halo does nothing else (no select, no activate, no look).
+- **R3. Pointer lock.** Opening a halo leaves pointer lock, as the Edit and
+  Inspect toggles do now (`app.js` L2284, L2409).
+- **R4. Layout.** An arc of round items out of the icons' corner, each with
+  an icon and a short label, at least 44 px across for a thumb. An item
+  opens its sheet beside the arc; the sheet fits the screen and scrolls
+  inside itself, as the Edit panel does.
+- **R5. Keyboard and screen readers.** The icons and items are buttons with
+  labels; focus moves into an open halo and back to its icon on close.
+- **R6. Moved, not rebuilt.** Every control in §4 keeps its id, its
+  handler and its enable rules. The halo only decides where it is shown.
+- **R7. Enabled items follow the same state as today.** An item whose
+  controls are all hidden today (Account's sign-in form while signed in,
+  say) shows its other state; an item with nothing to offer (Public and
+  Delete in a world that isn't yours) is left out, not greyed.
+- **R8. The view gets the space back.** With the bars gone, `#viewport`
+  fills the page.
+- **R9. The sign-in notice (I4)** shows beside the icons while it has text,
+  in its current colours, and never needs a halo opened.
+- **R10. The clipboard chip** shows while `copy-paste.js` holds a snapshot,
+  with its name; its tap runs the existing Paste handler when Paste is
+  enabled, else shows the chip's own one-line description.
+- **R11. Undo and Redo** show beside the icons while Edit is on, with their
+  current titles and enable rules.
+- **R12. The old bars (HL-L8).** With `?bars=classic` in the page address,
+  the page is exactly today's, and the halos are off. The harness's page
+  helper adds it, so every existing check runs unchanged; new checks run
+  without it.
+
+## 6. Looking ahead: the object halo (H2) and the gesture question
+
+Not built in H1, but it shapes it, so it is recorded here.
+
+- **Opening it.** Right-click on desktop and a long press on a touch screen
+  open an object's halo (the operator, 2026-12-10, remappable later). A
+  short tap or click keeps doing what it does now: outside Edit it is the
+  object's own action (scripting-4c's `activate`; pads teleport), and in
+  Edit or Inspect it selects.
+- **Double-tap (HL-L9).** The operator suggested a double-tap as a quicker
+  touch alternative to the long press. Today a double-click **goes into a
+  group** in Edit and Inspect (selection-parts; the hint line says so). Two
+  ways forward: (a) double-tap opens the halo, and "go inside" becomes one
+  of the halo's verbs, which suits nested halos; or (b) double-tap keeps
+  going into a group, and the halo opens by long press and right-click only.
+- **What it looks like.** A slim ring around the object at first, the
+  object fully visible in the middle. "More" goes deeper: the surroundings
+  dim and the ring grows into categories, with the object still anchored in
+  the centre. The verbs come from the Edit panel for an owner and from the
+  Inspect panel for a visitor, which may make the Edit and Inspect toggles
+  unnecessary (a decision for H2).
+
+Later rounds, in the order Claude suggests: **H3 the trail** (Back and
+rewind through worlds visited and halos opened, kept in your halo, which is
+also where you pick up after time away); **H4 settings** (a halo on each
+halo, cascading from you to the world to the object); **H5 related things**
+(an object's halo as a neighbourhood, starting with language-neutral concept
+ids, for example Wikidata's).
+
+## 7. Decisions (for the operator)
+
+- **HL-L0. Process.** (a) **Recommended:** as small-fixes: built on the
+  branch, the harness checks, a fresh-agent check and an outside review that
+  runs the code, then DEV and PROD. (b) The lighter lane: DEV only, one
+  review, until the shape settles.
+- **HL-L1. A sketch first.** (a) **Recommended:** before the rules are
+  final, a throwaway sketch behind `?halo-proto` on DEV (the icons, the arc,
+  empty sheets), for the operator to try on his phone in normal and
+  desktop-site mode and on the laptop. Then this brief is revised. (b) Build
+  straight from this brief.
+- **HL-L2. The corner.** (a) **Recommended:** bottom right on every screen:
+  it is empty in every mode, a right thumb reaches it, and it is clear of
+  the Edit panel at the top right and the stick at the bottom left. (b) Top
+  right on desktop, bottom right on touch screens. (c) Top right everywhere.
+- **HL-L3. The gear** opens the main halo. **Decided** (the operator). A
+  small ring icon could replace it later, since the halo holds more than
+  settings.
+- **HL-L4. The planet,** blue and green with a ring, opens the world halo.
+  **Decided** (the operator). Open: (a) **recommended,** it also shows the
+  connection state, and the separate dot goes; (b) the dot stays beside it.
+  Later, its colours could come from the world you're in.
+- **HL-L5. The halo's shape on a flat screen.** (a) **Recommended:** an arc
+  unfolding from the corner, each item opening a sheet. (b) A sheet (a
+  list) straight away. The model doesn't change either way (R1).
+- **HL-L6. What stays visible.** **Decided in principle** (the operator: as
+  few as possible; the clipboard and rewind visible). §4's list follows it.
+- **HL-L7. "Rewind" in this round.** (a) **Recommended:** Undo and Redo as
+  chips while Edit is on; the trail (going back through where you've been)
+  is H3 and gets its chip then. (b) H1 also adds a Back to the previous
+  world, reusing the teleport failure panel's Go back.
+- **HL-L8. The old bars.** (a) **Recommended:** kept behind `?bars=classic`
+  for this round and the next, and used by the harness, so 20-odd checks
+  stand as they are. (b) Removed now, and every check updated to open halos
+  first.
+- **HL-L9. Double-tap** (H2, §6). (a) Opens the halo, and going into a group
+  becomes a halo verb. (b) Keeps going into a group. Claude leans to (a),
+  but it changes released behaviour, so it is the operator's call. No need
+  to decide before H2.
+- **HL-L10. A Home item** in the main halo. (a) **Recommended:** yes, it's
+  small, and today there's no button for it: you get home by
+  signing in, or by typing your home world's address. (b) Not in
+  this round.
+- **HL-L11. The sky.** (a) **Recommended:** stays in the Edit panel this
+  round (14 checks, and it works). (b) Moves into the world halo now.
+- **HL-L12. The name.** "Halo" is the working name in the code and the
+  brief; the operator may find a better word.
+
+## 8. Files (expected)
+- `apps/client/src/halo-model.js` (new), `apps/client/src/halo-view.js`
+  (new).
+- `apps/client/index.html`: the icons, the arc, the sheets, the chips, CSS;
+  the bars kept for `?bars=classic`.
+- `apps/client/src/app.js`: wiring (open, close, R2's tap, R3, R9–R11), the
+  page setting, and Home if HL-L10 (a).
+- Tests: `apps/client/tests/halo-model.test.js` (new).
+- Harness: `h.py`'s default page gets `?bars=classic`;
+  `devtasks/harness/checks/halos-1/` for the new checks.
+
+## 9. Checks (expected)
+- **Unit:** the model's items for each state (signed in or out, connected
+  or not, owner or visitor, Edit on or off, something copied or not).
+- **Browser:** every §4 control reachable and working from its halo; R2's
+  closing tap selects nothing; the notice, chip and Undo shown without
+  opening anything; screenshots at 390 × 844 portrait and landscape, in
+  desktop-site mode, and at 1280 × 800; the full existing suite with
+  `?bars=classic` as the regression.
+- Then the fresh-agent check and the outside review (HL-L0).
+
+## 10. Release notes (draft)
+- The buttons along the top are gone. A gear in the corner opens your own
+  menu (signing in, your worlds, going to an address, how you look around),
+  and the little planet beside it opens this world's (Edit, Public, Delete).
+  The planet's colour shows whether you're connected.
+- What you've copied shows beside them, and tapping it pastes. Undo and
+  Redo sit there while you edit.
+- The view now fills the screen, on phones too.
