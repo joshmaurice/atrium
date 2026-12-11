@@ -21,7 +21,7 @@ deployed site.
 
 Repository: https://github.com/joshmaurice/atrium (public)
 Branch: claude/halos-1
-Review commit: 03d6aa8e3838f3ff0b469c483ba4749521991b70
+Review commit: cb3e00b089ade8535d4d62dab5d18eaeb6e817b4
 Base: 6656e2968d60cecb44e90c2e9c7b380313089dec (main; PROD runs e129086f,
 which differs from it only in devtasks/ notes and the README).
 Contract: devtasks/PREBRIEF-halos.md (Rev 1.0): §3.3 the rules already in
@@ -29,18 +29,22 @@ force that must be kept, §4 where every control goes, §5 rules R1–R12, §7
 decisions, §11 what a sketch showed, §12 as built.
 devtasks/HANDOFF-halos-1.md is the implementer's record. Read it, but test its
 claims rather than trusting them.
+A fresh-agent check already ran on the previous commit (03d6aa8e); its report
+is devtasks/REVIEW-halos-1-fresh.md and HANDOFF-halos-1.md §2a says how each
+finding was fixed in this commit. Check those fixes too, and look for what it
+missed.
 
 **Please put the reviewed 40-character SHA in the FIRST LINE of your review,
 and say which model you are.**
 
 STEP 1 — GET THE CODE
   git clone https://github.com/joshmaurice/atrium && cd atrium
-  git fetch origin claude/halos-1 && git checkout 03d6aa8e3838f3ff0b469c483ba4749521991b70
+  git fetch origin claude/halos-1 && git checkout cb3e00b089ade8535d4d62dab5d18eaeb6e817b4
   git diff 6656e2968d60cecb44e90c2e9c7b380313089dec HEAD -- . ':!devtasks'
 Say whether the clone worked. If it didn't, quote the error and read the
 change and the files at the pinned commit instead:
-  https://github.com/joshmaurice/atrium/compare/6656e29...03d6aa8
-  https://raw.githubusercontent.com/joshmaurice/atrium/03d6aa8e3838f3ff0b469c483ba4749521991b70/<path>
+  https://github.com/joshmaurice/atrium/compare/6656e29...cb3e00b
+  https://raw.githubusercontent.com/joshmaurice/atrium/cb3e00b089ade8535d4d62dab5d18eaeb6e817b4/<path>
 A source-only review is still valuable; label it as one.
 
 STEP 2 — IF YOU HAVE A CLONE, RUN IT (Node 22, pnpm 10)

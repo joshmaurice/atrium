@@ -84,9 +84,8 @@ phone (with desktop-site), landscape and desktop (with mouse lock).
    tip and checks it first):
    `atrium-deploy-gate "dev <the 40-character tip SHA>"`
 2. **The outside review** (`OUTSIDE-CODE-REVIEW-PROMPT-halos-1.md`, through
-   ChatGPT; the operator's Pro plan has no Fable credits). Its prompt is
-   pinned to `03d6aa8e`; repin it to the tip with the fresh check's fixes
-   before sending, and add §2a as context.
+   ChatGPT; the operator's Pro plan has no Fable credits), pinned to
+   `cb3e00b0`, the code with the fresh check's fixes, with §2a as context.
 3. **Then H2, the object halo:** right-click and long press open an object's
    halo; HL-L9 (double-tap) to decide; the Edit and Inspect panels' verbs move
    into it.
