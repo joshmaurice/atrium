@@ -108,7 +108,7 @@ BOXPICK = """(name) => { const o = stage.scene.getObjectByName(name); if (!o) re
 
 # ---- the real sign-in (checks/signin-sync/authserver.mjs with HOOKS=1, on :8443/:8444) ----
 PW = 'correct-horse-battery-9'
-PAGE = '/apps/client/local.html'
+PAGE = '/apps/client/local.html?bars=classic'
 HOME = 'wss://127.0.0.1:8443/worlds/alice/home'
 
 

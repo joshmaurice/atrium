@@ -4,6 +4,12 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>Atrium</title>
+<!-- halos-1 (PREBRIEF-halos.md R12) — the gear and the planet replace the bars,
+     unless the address asks for ?bars=classic. Set here, before the first
+     paint, so the bars never flash; app.js reads the same test. -->
+<script>
+  if (new URLSearchParams(location.search).get('bars') !== 'classic') document.documentElement.classList.add('halos')
+</script>
 <style>
   *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 
@@ -656,6 +662,108 @@
   #edit-panel .ep-error { color: #f87171; font-size: 11px; margin-top: 6px; }
   #edit-panel .ep-error:empty { display: none; }
 
+  /* ── halos-1 — the main halo and the world halo (PREBRIEF-halos.md) ─────
+     Everything below applies only with html.halos: ?bars=classic is today's
+     page, unchanged (R12). */
+  html.halos .toolbar, html.halos #subbar { display: none; }
+  html.halos #world-browser { max-height: none; background: none; border: none; padding: 0; }
+  #halo-cluster {
+    position: absolute; right: 14px; bottom: calc(14px + env(safe-area-inset-bottom, 0px));
+    display: flex; flex-direction: column; align-items: flex-end; gap: 8px; z-index: 12;
+    pointer-events: none;
+  }
+  #halo-cluster > * { pointer-events: auto; }
+  /* R9 — the sign-in notice, clear of the touch stick and First person */
+  #halo-notices { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; max-width: min(460px, calc(100vw - 170px)); }
+  #halo-notices:empty, #halo-notices[hidden] { display: none; }
+  #halo-notices #auth-notice { max-width: none; }
+  .halo-tip { font-size: 12px; color: #e2e8f0; background: rgba(15,23,42,0.92); border: 1px solid #475569; border-radius: 6px; padding: 4px 8px; }
+  /* Narrow screens: the chips go up the right side, above the gear */
+  #halo-chips { display: flex; flex-direction: column; gap: 8px; align-items: flex-end; margin-right: 5px; }
+  #halo-chips[hidden] { display: none; }
+  .halo-chip {
+    display: inline-flex; align-items: center; gap: 5px; height: 36px; padding: 0 12px;
+    border-radius: 18px; background: rgba(15,23,42,0.82); border: 1px solid #475569;
+    color: #e2e8f0; font-size: 15px; touch-action: manipulation;
+  }
+  .halo-chip[hidden] { display: none; }
+  .halo-chip:disabled { opacity: 0.45; }
+  .halo-chip-text { font-size: 12px; max-width: 140px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .halo-chip.halo-round { width: 42px; height: 42px; padding: 0; justify-content: center; border-radius: 50%; font-size: 18px; }
+  .halo-chip.halo-done { height: 42px; padding: 0 14px; border-radius: 21px; border-color: #7c3aed; background: rgba(46,16,101,0.9); }
+  #halo-icons { display: flex; gap: 10px; }
+  .halo-icon {
+    position: relative; width: 52px; height: 52px; padding: 0; border-radius: 50%;
+    display: grid; place-items: center;
+    background: rgba(15,23,42,0.82); border: 1px solid #475569;
+    box-shadow: 0 2px 10px rgba(0,0,0,0.45); touch-action: manipulation;
+  }
+  .halo-icon:hover:not(:disabled) { background: rgba(30,41,59,0.92); }
+  .halo-icon.halo-on { border-color: #a78bfa; box-shadow: 0 0 0 3px rgba(167,139,250,0.35); }
+  /* HL-L4 (a) — the planet shows the connection, in #statusDot's colours */
+  .halo-badge { position: absolute; right: 4px; bottom: 4px; width: 11px; height: 11px; border-radius: 50%; border: 2px solid #0f172a; background: #888; }
+  .halo-badge[data-state="connected"]  { background: #5cb85c; }
+  .halo-badge[data-state="connecting"] { background: #f0ad4e; }
+  .halo-badge[data-state="error"]      { background: #d9534f; }
+  /* R2 — a tap on the view while a halo is open only closes it */
+  #halo-scrim { position: absolute; inset: 0; z-index: 11; background: rgba(0,0,0,0.18); }
+  #halo-scrim[hidden], #halo-arc[hidden], #halo-sheet[hidden], .halo-section[hidden] { display: none; }
+  #halo-arc { position: absolute; inset: 0; z-index: 12; pointer-events: none; }
+  /* R4 — the items, 54 px across, fanning up and left from the corner */
+  .halo-item {
+    position: absolute; width: 54px; height: 54px; margin: -27px 0 0 -27px; padding: 0;
+    border-radius: 50%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px;
+    background: rgba(30,27,46,0.94); border: 1px solid #7c3aed; color: #e2e8f0;
+    pointer-events: auto; touch-action: manipulation;
+    transform: scale(0.4); opacity: 0; transition: transform 140ms ease-out, opacity 140ms ease-out;
+  }
+  .halo-item:hover:not(:disabled) { background: rgba(46,16,101,0.96); }
+  .halo-item:disabled { opacity: 0.45; }
+  #halo-arc.halo-shown .halo-item { transform: scale(1); opacity: 1; }
+  #halo-arc.halo-shown .halo-item:disabled { opacity: 0.45; }
+  .halo-item .halo-glyph { font-size: 20px; line-height: 1; }
+  .halo-item .halo-label { font-size: 9px; color: #cbd5e1; max-width: 52px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  @media (prefers-reduced-motion: reduce) { .halo-item { transition: none; } }
+  #halo-sheet {
+    position: absolute; z-index: 12; right: 12px; bottom: calc(80px + env(safe-area-inset-bottom, 0px));
+    width: min(360px, calc(100% - 24px)); max-height: calc(100% - 100px); overflow-y: auto; overscroll-behavior: contain;
+    background: rgba(10,10,14,0.95); border: 1px solid #444; border-radius: 10px; padding: 8px 10px 10px; font-size: 12px;
+  }
+  .halo-tabs { display: flex; gap: 4px; align-items: center; margin-bottom: 8px; position: sticky; top: -8px; background: rgba(10,10,14,0.98); padding: 4px 0; z-index: 1; }
+  .halo-tab { width: 34px; height: 30px; padding: 0; font-size: 15px; border-radius: 6px; }
+  .halo-tab.halo-current { border-color: #a78bfa; background: #2e1065; }
+  .halo-close { margin-left: auto; width: 30px; height: 30px; padding: 0; }
+  .halo-title { color: #a78bfa; font-weight: 600; font-size: 13px; margin-bottom: 8px; }
+  .halo-sub { color: #94a3b8; font-size: 11px; margin: 10px 0 4px; }
+  .halo-row { display: flex; align-items: center; gap: 6px; margin-bottom: 8px; flex-wrap: wrap; }
+  .halo-row > span:first-child { width: 52px; color: #94a3b8; flex-shrink: 0; }
+  .halo-row > span:first-child:empty { display: none; }
+  .halo-note { color: #94a3b8; font-size: 11px; margin: 6px 0; line-height: 1.45; }
+  .halo-info code { font-size: 11px; overflow-wrap: anywhere; color: #cbd5e1; }
+  #halo-sheet input[type="text"], #halo-sheet input[type="password"], #halo-sheet select {
+    flex: 1 1 140px; min-width: 0; background: #111; border: 1px solid #333; border-radius: 4px;
+    color: #e2e8f0; padding: 7px 9px; font-size: 14px;
+  }
+  #halo-sheet input:focus, #halo-sheet select:focus { outline: none; border-color: #a78bfa; }
+  #halo-sheet button:not(.halo-tab):not(.halo-close) { padding: 7px 12px; font-size: 13px; }
+  #halo-sheet #auth-logged-out, #halo-sheet #auth-logged-in, #halo-sheet #subbar-worlds .wb-create { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+  #halo-sheet #subbar-worlds { display: block; }
+  #halo-sheet #subbar-worlds .wb-header { display: none; }
+  #halo-sheet .wb-note { padding: 0 0 6px; }
+  #halo-sheet #auth-error { max-width: none; width: 100%; }
+  #halo-sheet #edit-toggle-btn.active, #halo-sheet #inspect-toggle-btn.active { background: #5b21b6; border-color: #7c3aed; }
+  /* The Edit and Inspect panels reach the bottom of the view when tall (seen in
+     landscape on a phone, §3.2): they stop short of the corner. */
+  html.halos #edit-panel, html.halos #inspect-panel { max-height: calc(100% - 230px); }
+  /* Wide screens (a laptop, a phone on its side): the chips in a row beside the
+     icons (Done, Undo, Redo, the clipboard, left to right), the notice above. */
+  @media (min-width: 600px) {
+    #halo-cluster { flex-direction: row; align-items: flex-end; gap: 10px; }
+    #halo-chips { flex-direction: row-reverse; align-items: center; margin: 0 0 5px 0; }
+    #halo-notices { position: absolute; right: 0; bottom: 64px; }
+    html.halos #edit-panel, html.halos #inspect-panel { max-height: calc(100% - 90px); }
+  }
+
   /* Pad label style (T13) */
   .pad-label {
     border-left: 2px solid #33d9b2 !important;
@@ -1064,7 +1172,5 @@
 </div>
 
 <script type="module" src="src/app.js"></script>
-<!-- halos-1 sketch (PREBRIEF-halos.md HL-L1): does nothing unless the address has ?halo-proto -->
-<script type="module" src="src/halo-proto.js"></script>
 </body>
 </html>

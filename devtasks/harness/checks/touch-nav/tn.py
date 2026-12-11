@@ -376,7 +376,7 @@ with sync_playwright() as pw:
     q.ctx.close()
     # t23 — the operator's landscape report: a long list of saved worlds leaves the view room
     ctx = br.new_context(ignore_https_errors=True, viewport={'width': 800, 'height': 330}, device_scale_factor=2, is_mobile=True, has_touch=True)
-    lp = ctx.new_page(); lp.goto(A + '/apps/client/local.html'); lp.wait_for_function('window.atriumClient && window.stage', timeout=30000)
+    lp = ctx.new_page(); lp.goto(A + '/apps/client/local.html?bars=classic'); lp.wait_for_function('window.atriumClient && window.stage', timeout=30000)
     lp.evaluate("""(() => { const wb = document.getElementById('world-browser'); wb.style.display = '';
       wb.innerHTML = '<div class=wb-header>Your worlds</div>' + Array.from({length: 8}, (_, i) => `<div style="padding:6px 0">World ${i + 1}</div>`).join('') })()""")
     time.sleep(0.4)

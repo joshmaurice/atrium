@@ -16,7 +16,7 @@ ROOT = os.environ.get('HARNESS_ROOT', '/tmp/atrium-harness')
 DB = os.environ.get('AUTH_DB', ROOT + '/auth.db')
 A = 'https://127.0.0.1:8443'
 B = 'https://127.0.0.1:8444'
-PAGE = '/apps/client/local.html'
+PAGE = '/apps/client/local.html?bars=classic'
 PW = 'correct-horse-battery-9'
 fails = []
 

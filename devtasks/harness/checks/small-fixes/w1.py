@@ -95,7 +95,7 @@ with sync_playwright() as pw:
     check('R15 on a phone: one row, the browser well under 40 % of the height', r['rows'] == 1 and r['browserH'] < 0.2 * 844, r)
     shot(p, 'phone-390')
     ds = br.new_context(ignore_https_errors=True, viewport={'width': 390, 'height': 760}, device_scale_factor=2, is_mobile=True, has_touch=True)
-    ds.route('**/apps/client/local.html', lambda route: (lambda r: route.fulfill(response=r, body=re.sub(r'<meta name="viewport"[^>]*>', '', r.text())))(route.fetch()))
+    ds.route('**/apps/client/local.html?bars=classic', lambda route: (lambda r: route.fulfill(response=r, body=re.sub(r'<meta name="viewport"[^>]*>', '', r.text())))(route.fetch()))
     d = Tab(ds, 'desktop-site'); d.login('alice'); d.wait_world(); d.page.wait_for_timeout(1500)
     r = d.ev(ROW); print('desktop-site row:', r, 'scale', d.ev('visualViewport.scale'), 'width', d.ev('innerWidth'))
     check('R15 in desktop-site mode: one row, showing the world the tab is in', r['rows'] == 1 and slug_of(r['chosen'] or '') == 'home', r)

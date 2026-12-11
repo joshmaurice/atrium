@@ -1,0 +1,397 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 Tony Parisi / Metatron Studio. See LICENSE in repo root.
+/**
+ * halo-view.js — the main halo and the world halo on a flat screen
+ * (devtasks/PREBRIEF-halos.md, halos-1). What each halo holds comes from
+ * `halo-model.js`; this module lays it out and puts the page's EXISTING
+ * controls where the halos show them.
+ *
+ * - R6, moved, not rebuilt: every control keeps its element, its id, its
+ *   handlers and its enable rules. The app goes on writing to them exactly as
+ *   before; only where they are shown changes.
+ * - Everything moved stays IN the document (a closed sheet's sections are
+ *   hidden, never detached), so any `getElementById` the app makes later still
+ *   finds its element.
+ * - HL-L2 (a): the gear (your halo) and the ringed planet (the world's halo) sit
+ *   in the bottom-right corner on every screen. HL-L5 (a): an item opens a sheet
+ *   beside the corner, with the halo's items as tabs along its top.
+ * - R2: one halo open at a time; Escape, the icon again, ✕ or a tap on the view
+ *   closes it, and that tap does nothing else (the scrim takes it).
+ * - R3: opening a halo leaves pointer lock.
+ * - R9–R11: the sign-in notice, the clipboard chip, and Undo, Redo and Done stay
+ *   on screen without opening anything. The notice hides while a halo is open
+ *   (it covered the world halo on desktop, §11) and comes back on close.
+ *
+ * The app calls `refresh()` whenever something a halo shows may have changed
+ * (the connection, the sign-in, Edit or Inspect, the saved worlds, the
+ * clipboard). It is cheap and writes only what changed.
+ */
+import { youItems, worldItems, chipsFor, connectionOf, planetTitle, arcLayout } from './halo-model.js'
+import { setIfChanged } from './dom-write.js'
+
+/**
+ * @param {object} deps
+ * @param {HTMLElement} deps.viewport
+ * @param {() => import('./halo-model.js').HaloState} deps.getState
+ * @param {() => void} deps.onHome        Home's verb
+ * @param {(kind: 'edit'|'inspect') => void} deps.onDone   leave Edit or Inspect
+ * @param {() => boolean} deps.canPaste   Paste would run now
+ * @param {() => void} deps.onPaste       run Paste (the panel's own handler)
+ * @param {(id: string) => HTMLElement|null} [deps.byId]
+ */
+export function createHaloView(deps) {
+  const { viewport, getState, onHome, onDone, canPaste, onPaste } = deps
+  const $ = deps.byId ?? ((id) => document.getElementById(id))
+
+  // ── The corner: notices, chips, then the planet and the gear ─────────────
+  const cluster = el('div', { id: 'halo-cluster' })
+  const notices = el('div', { id: 'halo-notices' })
+  const chips = el('div', { id: 'halo-chips' })
+  const icons = el('div', { id: 'halo-icons' })
+  cluster.append(notices, chips, icons)
+
+  const planetBtn = el('button', { id: 'halo-planet', class: 'halo-icon', type: 'button', 'aria-label': 'This world', 'aria-haspopup': 'menu', 'aria-expanded': 'false' })
+  planetBtn.innerHTML = planetSvg()
+  const badge = el('span', { class: 'halo-badge', 'data-state': 'off' })
+  planetBtn.append(badge)
+  const gearBtn = el('button', { id: 'halo-gear', class: 'halo-icon', type: 'button', title: 'You', 'aria-label': 'Your menu', 'aria-haspopup': 'menu', 'aria-expanded': 'false' })
+  gearBtn.innerHTML = gearSvg()
+  icons.append(planetBtn, gearBtn)
+
+  const scrim = el('div', { id: 'halo-scrim', hidden: '' })
+  const arc = el('div', { id: 'halo-arc', hidden: '', role: 'menu' })
+  const sheet = el('div', { id: 'halo-sheet', hidden: '', role: 'dialog' })
+  const tabs = el('div', { class: 'halo-tabs', role: 'tablist' })
+  const body = el('div', { class: 'halo-body' })
+  sheet.append(tabs, body)
+  viewport.append(scrim, arc, sheet, cluster)
+
+  // R9 — the sign-in notice (signin-sync I4), visible without opening anything.
+  const authNotice = $('auth-notice')
+  if (authNotice) notices.append(authNotice)
+
+  // ── The sheets: the page's own controls, moved here once ─────────────────
+  // small-fixes' Public switch and Delete go to the world halo; the app's
+  // `renderWorldList` draws them into this element instead of the row.
+  const worldActionsEl = el('div', { id: 'wb-world-actions', class: 'wb-item wb-row' })
+  const editNote = note('')
+  const hereBox = el('div', { class: 'halo-info' })
+  const hereName = el('b', { id: 'halo-world-name' })
+  const hereAddr = el('code', { id: 'halo-world-address' })
+  const hereState = el('span', { id: 'halo-world-state' })
+  hereBox.append(row('Name', hereName), row('Address', hereAddr), row('State', hereState))
+
+  // Every element is looked up BEFORE any is moved: a section isn't in the
+  // document until the end, and `getElementById` can't find an element inside
+  // one (the visibility note sits inside #world-browser, which My worlds takes).
+  const E = Object.fromEntries([
+    'auth-logged-out', 'auth-logged-in', 'world-browser', 'subbar-worlds', 'wsUrl', 'connectBtn',
+    'worldUrl', 'loadBtn', 'mode-switcher', 'edit-toggle-btn', 'inspect-toggle-btn', 'wb-visibility-note',
+  ].map((id) => [id, $(id)]))
+  const sections = {
+    account: section('Account', [E['auth-logged-out'], E['auth-logged-in']]),
+    worlds: section('My worlds', [E['world-browser'], sub('New world', E['subbar-worlds'])]),
+    goto: section('Go to', [
+      row('World', E.wsUrl, E.connectBtn),
+      row('File', E.worldUrl, E.loadBtn),
+    ]),
+    view: section('View', [
+      row('Look', E['mode-switcher']),
+      note('Mouse lock [M] and first or third person [V] stay on their keys.'),
+    ]),
+    here: section('This world', [hereBox]),
+    edit: section('Edit', [row('', E['edit-toggle-btn'], E['inspect-toggle-btn']), editNote]),
+    visibility: section('Public and Delete', [E['wb-visibility-note'], worldActionsEl]),
+  }
+  for (const s of Object.values(sections)) { s.hidden = true; body.append(s) }
+  // The one error line of the saved worlds goes with whichever of its two
+  // sheets is open (opening a world, creating one; the switch, Delete).
+  const wbError = $('wb-error')
+
+  // ── The chips (R10, R11, and Done) ────────────────────────────────────────
+  const clipChip = el('button', { id: 'halo-clip', class: 'halo-chip', type: 'button', hidden: '' })
+  const clipText = el('span', { class: 'halo-chip-text' })
+  clipChip.append(el('span', { 'aria-hidden': 'true' }, '📋'), clipText)
+  const undoBtn = $('ep-undo')
+  const redoBtn = $('ep-redo')
+  for (const [b, glyph, label] of [[undoBtn, '↶', 'Undo'], [redoBtn, '↷', 'Redo']]) {
+    if (!b) continue
+    b.classList.add('halo-chip', 'halo-round')
+    b.textContent = glyph
+    b.setAttribute('aria-label', label)
+    b.hidden = true
+  }
+  const doneChip = el('button', { id: 'halo-done', class: 'halo-chip halo-done', type: 'button', hidden: '' })
+  doneChip.append(el('span', { 'aria-hidden': 'true' }, '✓'), el('span', {}, 'Done'))
+  // Narrow screens: a column up the right side (clear of the touch stick and
+  // First person); CSS turns it into a row beside the icons on wide screens.
+  chips.append(...[clipChip, redoBtn, undoBtn, doneChip].filter(Boolean))
+
+  let open = null         // 'you' | 'world' | null
+  let openItem = null     // the item whose sheet shows
+  let lastState = null
+  let arcKey = ''         // the drawn arc's items: it is redrawn only when they change
+
+  function itemsOf(which, s) { return which === 'you' ? youItems(s) : worldItems(s) }
+  function buttonOf(which) { return which === 'you' ? gearBtn : planetBtn }
+
+  function close({ focusIcon = false } = {}) {
+    const was = open
+    open = null; openItem = null; arcKey = ''; tabsKey = ''
+    arc.hidden = true; sheet.hidden = true; scrim.hidden = true
+    arc.replaceChildren()
+    for (const b of [gearBtn, planetBtn]) { b.setAttribute('aria-expanded', 'false'); b.classList.remove('halo-on') }
+    chips.hidden = false
+    notices.hidden = false
+    if (focusIcon && was) buttonOf(was).focus({ preventScroll: true })
+  }
+
+  function openHalo(which) {
+    if (open === which && !openItem) { close({ focusIcon: true }); return }
+    close()
+    open = which
+    if (document.pointerLockElement) document.exitPointerLock()   // R3
+    const btn = buttonOf(which)
+    btn.setAttribute('aria-expanded', 'true')
+    btn.classList.add('halo-on')
+    scrim.hidden = false
+    chips.hidden = true
+    notices.hidden = true
+    drawArc()
+    arc.hidden = false
+    arc.querySelector('button:not(:disabled)')?.focus({ preventScroll: true })
+  }
+
+  /** What the arc shows, as one string: a refresh redraws it only when this changes. */
+  const keyOf = (items) => items.map((i) => `${i.id}:${i.label}:${i.enabled}:${i.title}`).join('|')
+
+  function drawArc() {
+    const s = getState()
+    const items = itemsOf(open, s)
+    arcKey = keyOf(items)
+    const btn = buttonOf(open)
+    const { radius, angles } = arcLayout(items.length, { fromGear: open === 'you' })
+    const b = btn.getBoundingClientRect()
+    const v = viewport.getBoundingClientRect()
+    const cx = b.left + b.width / 2 - v.left
+    const cy = b.top + b.height / 2 - v.top
+    arc.replaceChildren()
+    arc.classList.remove('halo-shown')
+    items.forEach((item, i) => {
+      const x = cx + radius * Math.cos(angles[i])
+      const y = cy + radius * Math.sin(angles[i])
+      const it = el('button', { class: 'halo-item', type: 'button', role: 'menuitem', 'data-id': item.id, title: item.title, 'aria-label': item.label })
+      it.style.left = `${x}px`
+      it.style.top = `${y}px`
+      it.style.transitionDelay = `${i * 25}ms`
+      it.disabled = !item.enabled
+      it.append(el('span', { class: 'halo-glyph', 'aria-hidden': 'true' }, item.icon), el('span', { class: 'halo-label' }, item.label))
+      it.addEventListener('click', () => choose(item))
+      arc.append(it)
+    })
+    requestAnimationFrame(() => arc.classList.add('halo-shown'))
+  }
+
+  function choose(item) {
+    if (!item.enabled) return
+    if (item.kind === 'run') {
+      close()
+      if (item.id === 'home') onHome()
+      return
+    }
+    openSheet(item.id)
+  }
+
+  let tabsKey = ''         // the drawn tabs' items, for the same reason as arcKey
+
+  function drawTabs(items, id) {
+    tabsKey = keyOf(items) + '#' + id
+    tabs.replaceChildren()
+    for (const item of items) {
+      const t = el('button', { class: 'halo-tab' + (item.id === id ? ' halo-current' : ''), type: 'button', role: 'tab', 'data-id': item.id, title: item.label, 'aria-label': item.label, 'aria-selected': String(item.id === id) }, item.icon)
+      t.addEventListener('click', () => openSheet(item.id))
+      tabs.append(t)
+    }
+    const x = el('button', { class: 'halo-close', type: 'button', title: 'Close', 'aria-label': 'Close' }, '✕')
+    x.addEventListener('click', () => close({ focusIcon: true }))
+    tabs.append(x)
+  }
+
+  function openSheet(id) {
+    const s = getState()
+    const items = itemsOf(open, s).filter((i) => i.kind === 'sheet')
+    if (!items.some((i) => i.id === id)) { close(); return }
+    openItem = id
+    arc.hidden = true
+    drawTabs(items, id)
+    for (const [key, sec] of Object.entries(sections)) sec.hidden = key !== id
+    if (wbError && (id === 'worlds' || id === 'visibility')) sections[id].append(wbError)
+    sheet.hidden = false
+    refreshSheet(s)
+    // R5 — focus moves into the sheet, onto its tab: not into a text field,
+    // which would pop a phone's keyboard up over the view
+    tabs.querySelector('.halo-current')?.focus({ preventScroll: true })
+  }
+
+  function refreshSheet(s) {
+    if (openItem === 'here') {
+      const connected = connectionOf(s) === 'connected'
+      setIfChanged(hereName, 'textContent', connected ? (s.worldName || '—') : 'Not in a world')
+      setIfChanged(hereAddr, 'textContent', connected ? (s.worldAddress || '—') : '—')
+      setIfChanged(hereState, 'textContent', { off: 'Not connected', connecting: 'Connecting…', connected: 'Connected', error: 'The connection failed' }[connectionOf(s)])
+    }
+    if (openItem === 'edit') {
+      const text = s.editOn
+        ? 'Edit is on. Done, beside the gear, turns it off.'
+        : s.inspectOn
+          ? 'Inspect is on. Done, beside the gear, turns it off.'
+          : s.editAllowed
+            ? 'You can change this world.'
+            : 'You can look at what is in this world and copy it.'
+      setIfChanged(editNote, 'textContent', text)
+    }
+  }
+
+  /** Everything a halo shows, brought up to date (cheap; writes only changes). */
+  function refresh() {
+    const s = getState()
+    lastState = s
+    setIfChanged(badge.dataset, 'state', connectionOf(s))
+    setIfChanged(planetBtn, 'title', planetTitle(s))
+    setIfChanged(gearBtn, 'title', s.signedIn ? `You (${s.userLabel || 'signed in'})` : 'You (not signed in)')
+
+    const c = chipsFor(s)
+    if (undoBtn) setIfChanged(undoBtn, 'hidden', !c.undo)
+    if (redoBtn) setIfChanged(redoBtn, 'hidden', !c.redo)
+    setIfChanged(doneChip, 'hidden', !c.done)
+    if (c.done) {
+      const label = c.done === 'edit' ? 'Done editing' : 'Done inspecting'
+      setIfChanged(doneChip, 'title', label)
+      doneChip.setAttribute('aria-label', label)
+    }
+    setIfChanged(clipChip, 'hidden', !c.clipboard)
+    if (c.clipboard) {
+      setIfChanged(clipText, 'textContent', c.clipboard)
+      const label = canPaste() ? `Paste “${c.clipboard}” in front of you` : `Holding “${c.clipboard}”`
+      setIfChanged(clipChip, 'title', label)
+      clipChip.setAttribute('aria-label', label)
+    }
+
+    if (open) {
+      if (openItem) {
+        // a sheet whose item is gone (signed out on My worlds, say) closes
+        const sheetItems = itemsOf(open, s).filter((i) => i.kind === 'sheet')
+        if (!sheetItems.some((i) => i.id === openItem)) close()
+        else {
+          // the tabs follow (Public becomes Private when the switch flips)
+          if (keyOf(sheetItems) + '#' + openItem !== tabsKey) drawTabs(sheetItems, openItem)
+          refreshSheet(s)
+        }
+      } else if (keyOf(itemsOf(open, s)) !== arcKey) {
+        // the app refreshes often (every edit tick): redraw only on a change,
+        // so a press on an item is never lost to a rebuild under it
+        const focused = arc.contains(document.activeElement) ? document.activeElement.dataset.id : null
+        drawArc()
+        if (focused) arc.querySelector(`[data-id="${focused}"]`)?.focus({ preventScroll: true })
+      }
+    }
+  }
+
+  // ── Events ────────────────────────────────────────────────────────────────
+  gearBtn.addEventListener('click', () => openHalo('you'))
+  planetBtn.addEventListener('click', () => openHalo('world'))
+  scrim.addEventListener('click', () => close())
+  // R2 — Escape closes an open halo and nothing else (not the selection's "up").
+  document.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape' || !open) return
+    e.stopImmediatePropagation()
+    e.preventDefault()
+    close({ focusIcon: true })
+  }, true)
+  // A control that takes you somewhere, or into Edit or Inspect, closes the
+  // halo once pressed, so the world is in view.
+  for (const id of ['connectBtn', 'loadBtn', 'edit-toggle-btn', 'inspect-toggle-btn']) {
+    $(id)?.addEventListener('click', () => queueMicrotask(() => close()))
+  }
+  sections.worlds.addEventListener('change', (e) => {
+    if (e.target?.id === 'wb-select') queueMicrotask(() => close())
+  })
+  doneChip.addEventListener('click', () => {
+    const c = chipsFor(getState())
+    if (c.done) onDone(c.done)
+  })
+  let tip = null
+  clipChip.addEventListener('click', () => {
+    if (canPaste()) { onPaste(); return }
+    if (!tip) tip = el('div', { class: 'halo-tip', role: 'status' })
+    tip.textContent = 'Turn on Edit in a world you can change to paste this.'
+    notices.append(tip)
+    clearTimeout(clipChip._t)
+    clipChip._t = setTimeout(() => tip.remove(), 2500)
+  })
+  addEventListener('resize', () => { if (open && !openItem) drawArc() })
+
+  refresh()
+  return {
+    refresh,
+    close,
+    worldActionsEl,
+    isOpen: () => open !== null,
+    get state() { return lastState },
+  }
+
+  // ── helpers ───────────────────────────────────────────────────────────────
+  function section(title, children) {
+    const s = el('div', { class: 'halo-section' })
+    s.append(el('div', { class: 'halo-title' }, title), ...children.filter(Boolean))
+    return s
+  }
+  function row(label, ...controls) {
+    const r = el('div', { class: 'halo-row' })
+    r.append(el('span', {}, label), ...controls.filter(Boolean))
+    return r
+  }
+  function sub(label, child) {
+    if (!child) return null
+    const w = el('div', {})
+    w.append(el('div', { class: 'halo-sub' }, label), child)
+    return w
+  }
+  function note(text) { return el('div', { class: 'halo-note' }, text) }
+}
+
+function el(tag, attrs = {}, text) {
+  const e = document.createElement(tag)
+  for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v)
+  if (text !== undefined) e.textContent = text
+  return e
+}
+
+function gearSvg() {
+  let teeth = ''
+  for (let i = 0; i < 8; i++) teeth += `<rect x="10.6" y="1.2" width="2.8" height="5" rx="0.8" transform="rotate(${i * 45} 12 12)"/>`
+  return `<svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true" fill="#cbd5e1">${teeth}<circle cx="12" cy="12" r="7.2"/><circle cx="12" cy="12" r="3" fill="#1e1e1e"/></svg>`
+}
+
+/** HL-L4 — the operator's little blue and green planet with a ring around it. */
+function planetSvg() {
+  return `<svg viewBox="0 0 32 32" width="30" height="30" aria-hidden="true">
+  <defs>
+    <radialGradient id="haloOcean" cx="0.38" cy="0.35" r="0.75">
+      <stop offset="0" stop-color="#60a5fa"/><stop offset="1" stop-color="#1d4ed8"/>
+    </radialGradient>
+    <clipPath id="haloGlobe"><circle cx="16" cy="16" r="9"/></clipPath>
+    <clipPath id="haloFront"><rect x="0" y="16" width="32" height="16"/></clipPath>
+  </defs>
+  <g transform="rotate(-20 16 16)">
+    <ellipse cx="16" cy="16" rx="14.5" ry="4.2" fill="none" stroke="#e2e8f0" stroke-width="1.6" opacity="0.85"/>
+    <circle cx="16" cy="16" r="9" fill="url(#haloOcean)"/>
+    <g clip-path="url(#haloGlobe)" fill="#22c55e">
+      <path d="M9 11c2-2 5-2 6 0s-1 3-3 3-2 2-4 1-1-3 1-4z"/>
+      <path d="M17 17c2-1 5 0 6 2s-1 4-3 4-2-1-3-2-2-3 0-4z"/>
+      <path d="M18 9c1-1 3 0 3 1s-2 1-3 1-1-1 0-2z"/>
+    </g>
+    <ellipse cx="16" cy="16" rx="14.5" ry="4.2" fill="none" stroke="#e2e8f0" stroke-width="1.6" clip-path="url(#haloFront)"/>
+  </g>
+</svg>`
+}

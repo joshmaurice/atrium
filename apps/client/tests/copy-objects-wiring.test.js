@@ -115,6 +115,7 @@ function gateHarness(state) {
     const inspectToggleBtn = state.btn
     let avatarReady = state.avatarReady
     function setInspectMode(on) { calls.push(on); if (!on) modes.setInspect(false) }
+    function refreshHalos() {}   // halos-1 — the halos aren't part of this gate
     ${functionText('canEditNow').replace('avatarReady', 'state.avatarReady')}
     ${functionText('canInspectNow')}
     ${functionText('updateInspectControls')}

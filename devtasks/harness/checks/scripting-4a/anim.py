@@ -116,7 +116,7 @@ class SPage(Page):
     # A small viewport by default: SwiftShader renders two skinned models in ~150 ms
     # a frame at 1280 x 800, and a pong queued behind a frame biases the clock
     # estimate by half that wait (a harness artifact, not a code fault).
-    def __init__(self, browser, origin=A, init=(), path='/apps/client/local.html', viewport=(480, 360)):
+    def __init__(self, browser, origin=A, init=(), path='/apps/client/local.html?bars=classic', viewport=(480, 360)):
         self.ctx = browser.new_context(ignore_https_errors=True, viewport={'width': viewport[0], 'height': viewport[1]})
         for script in init:
             self.ctx.add_init_script(script)

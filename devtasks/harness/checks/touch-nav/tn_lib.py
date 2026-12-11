@@ -44,7 +44,7 @@ def phone(br):
     p.ctx = br.new_context(ignore_https_errors=True, viewport={'width': 390, 'height': 844}, device_scale_factor=2, is_mobile=True, has_touch=True)
     p.page = p.ctx.new_page(); p.errors = []; p.console = []; p.failed = []
     p.page.on('pageerror', lambda e: p.errors.append(str(e)))
-    p.page.goto(A + '/apps/client/local.html')
+    p.page.goto(A + '/apps/client/local.html?bars=classic')
     p.page.wait_for_function('window.atriumClient && window.stage && window.__lib', timeout=30000)
     return p
 

@@ -13,7 +13,7 @@ with sync_playwright() as pw:
     br = launch(pw)
     k = 'c1' + key()
     a = Page(br); a.connect(f'wss://127.0.0.1:8443/w/{k}'); a.edit_on(); time.sleep(1)
-    b = Page(br, path='/apps/client/local.html?visitor'); b.connect(f'wss://127.0.0.1:8443/w/{k}'); time.sleep(1.5)
+    b = Page(br, path='/apps/client/local.html?bars=classic&visitor'); b.connect(f'wss://127.0.0.1:8443/w/{k}'); time.sleep(1.5)
     m = a.page.mouse
     w0 = {n: a.ev(WORLDPOS, n) for n in OBJS}
 

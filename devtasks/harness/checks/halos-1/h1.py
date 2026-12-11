@@ -1,0 +1,241 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Tony Parisi / Metatron Studio. See LICENSE in repo root.
+#
+# halos-1 browser checks (devtasks/PREBRIEF-halos.md §9), against
+# ../signin-sync/authserver.mjs (the REAL server, accounts and worlds):
+#   HARNESS_ROOT=/tmp/ah python3 devtasks/harness/checks/halos-1/h1.py [phone|landscape|desktop]
+#
+# A guest and then alice, in one tab: every §4 control reached from its halo,
+# R2's closing tap, R7's left-out items, the chips (R10, R11, Done), Home, the
+# Public switch and Delete in the world halo, and the classic layout (R12).
+# Prints PASS/FAIL per check, saves screenshots to $HARNESS_ROOT/shots/halos-1/,
+# and exits 1 on any FAIL.
+import os, sys, time, json
+from playwright.sync_api import sync_playwright
+
+ROOT = os.environ.get('HARNESS_ROOT', '/tmp/atrium-harness')
+A = 'https://127.0.0.1:8443'
+PW = 'correct-horse-battery-9'
+SIZE = sys.argv[1] if len(sys.argv) > 1 else 'phone'
+SHOTS = f'{ROOT}/shots/halos-1'
+os.makedirs(SHOTS, exist_ok=True)
+VIEW = {
+    'phone': dict(viewport={'width': 390, 'height': 844}, device_scale_factor=2, is_mobile=True, has_touch=True),
+    'landscape': dict(viewport={'width': 844, 'height': 390}, device_scale_factor=2, is_mobile=True, has_touch=True),
+    'desktop': dict(viewport={'width': 1280, 'height': 800}, device_scale_factor=1),
+}[SIZE]
+TOUCH = SIZE != 'desktop'
+fails = []
+n = [0]
+
+def check(label, ok, seen=''):
+    print(f"  {'PASS' if ok else 'FAIL'}  [{SIZE}] {label}" + ('' if ok else f'   (saw: {seen})'))
+    if not ok: fails.append(label)
+
+def shot(pg, name):
+    n[0] += 1
+    pg.screenshot(path=f'{SHOTS}/{SIZE}-{n[0]:02d}-{name}.png')
+
+def press(pg, sel):
+    (pg.tap if TOUCH else pg.click)(sel)
+
+def items(pg):
+    return pg.evaluate("[...document.querySelectorAll('#halo-arc .halo-item')].map(b => b.dataset.id + (b.disabled ? '(off)' : ''))")
+
+def shown(pg, sel):
+    return pg.evaluate("(s) => { const e = document.querySelector(s); return !!e && !e.hidden && getComputedStyle(e).display !== 'none' && e.getClientRects().length > 0 }", sel)
+
+def open_halo(pg, which):
+    press(pg, '#halo-gear' if which == 'you' else '#halo-planet'); time.sleep(0.35)
+
+def open_sheet(pg, which, item):
+    open_halo(pg, which); press(pg, f'#halo-arc .halo-item[data-id="{item}"]'); time.sleep(0.25)
+
+def wait(pg, js, timeout=12000):
+    pg.wait_for_function(js, timeout=timeout)
+
+with sync_playwright() as p:
+    br = p.chromium.launch(args=['--ignore-certificate-errors'])
+
+    # ── setup: alice, with a public world "garden" ───────────────────────────
+    setup = br.new_context(ignore_https_errors=True)
+    sp = setup.new_page(); sp.goto(A + '/apps/client/local.html?bars=classic'); sp.wait_for_function('window.atriumClient', timeout=30000)
+    world = sp.evaluate("""async (pw) => {
+      const j = (r) => r.json().catch(() => ({}))
+      await fetch('/api/auth/register', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ username: 'alice', password: pw }) })
+      await fetch('/api/auth/login', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ username: 'alice', password: pw }) })
+      let w = await j(await fetch('/api/worlds', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ slug: 'garden', name: 'Garden' }) }))
+      if (!w.id) { const all = await j(await fetch('/api/worlds')); w = (all.worlds ?? all).find((x) => x.slug === 'garden') }
+      await fetch('/api/worlds/' + w.id, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ visibility: 'public' }) })
+      await fetch('/api/auth/logout', { method: 'POST' })
+      return w
+    }""", PW)
+    setup.close()
+    print('setup: garden', world.get('id'))
+    GARDEN = 'wss://127.0.0.1:8443/worlds/alice/garden'
+
+    ctx = br.new_context(ignore_https_errors=True, **VIEW)
+    pg = ctx.new_page(); errs = []
+    pg.on('pageerror', lambda e: errs.append(str(e)))
+    pg.on('dialog', lambda d: d.accept())
+    pg.goto(A + '/apps/client/local.html'); pg.wait_for_function('window.atriumClient && window.__halos', timeout=30000); time.sleep(1)
+
+    # ── 1. the layout ────────────────────────────────────────────────────────
+    st = pg.evaluate("""() => ({ html: document.documentElement.className,
+      toolbar: getComputedStyle(document.querySelector('.toolbar')).display,
+      subbar: getComputedStyle(document.getElementById('subbar')).display,
+      vpTop: Math.round(document.getElementById('viewport').getBoundingClientRect().top),
+      gear: document.getElementById('halo-gear').getBoundingClientRect().toJSON(),
+      W: innerWidth, H: innerHeight })""")
+    check('the bars are gone, the view fills the page (R8)', st['toolbar'] == 'none' and st['subbar'] == 'none' and st['vpTop'] == 0, st)
+    g = st['gear']
+    check('the gear is in the bottom-right corner (HL-L2)', g['right'] > st['W'] - 80 and g['bottom'] > st['H'] - 80, g)
+    shot(pg, 'start')
+
+    # ── 2. a guest's halos (R7) ──────────────────────────────────────────────
+    open_halo(pg, 'you')
+    check("a guest's halo: Sign in, Go to, View; no My worlds, no Home", items(pg) == ['account', 'goto', 'view'], items(pg))
+    shot(pg, 'guest-gear')
+    pg.keyboard.press('Escape'); time.sleep(0.2)
+    check('Escape closes the halo', not shown(pg, '#halo-arc'))
+    open_halo(pg, 'world')
+    check('not in a world: the planet holds This world only', items(pg) == ['here'], items(pg))
+    check("the planet's dot is off", pg.evaluate("document.querySelector('.halo-badge').dataset.state") == 'off')
+    press(pg, '#halo-scrim'); time.sleep(0.2)
+    check('a tap on the view closes it (R2)', not shown(pg, '#halo-arc'))
+
+    # ── 3. Go to: connect from the sheet ─────────────────────────────────────
+    open_sheet(pg, 'you', 'goto')
+    check('Go to holds the World address and Connect', shown(pg, '#wsUrl') and shown(pg, '#connectBtn'))
+    pg.fill('#wsUrl', GARDEN); shot(pg, 'goto')
+    press(pg, '#connectBtn')
+    wait(pg, 'window.atriumClient.connected && window.atriumClient.som'); time.sleep(1.2)
+    check('Connect closes the halo, so the world is in view', not shown(pg, '#halo-sheet'))
+    check("the planet's dot is green", pg.evaluate("document.querySelector('.halo-badge').dataset.state") == 'connected')
+    open_halo(pg, 'world')
+    check("a guest in alice's public world: This world, Inspect", items(pg) == ['here', 'edit'] and pg.text_content('#halo-arc .halo-item[data-id="edit"] .halo-label') == 'Inspect', items(pg))
+    press(pg, '#halo-arc .halo-item[data-id="here"]'); time.sleep(0.2)
+    check('This world names the world and its address', 'garden' in pg.text_content('#halo-world-address'), pg.text_content('#halo-world-address'))
+    shot(pg, 'this-world')
+    press(pg, '.halo-tab[data-id="edit"]'); time.sleep(0.2)
+    press(pg, '#inspect-toggle-btn'); time.sleep(0.6)
+    check('Inspect turns on from the world halo', shown(pg, '#inspect-panel'))
+    check('Done shows while Inspect is on (no Escape key on a phone)', shown(pg, '#halo-done'))
+    shot(pg, 'inspect')
+    press(pg, '#halo-done'); time.sleep(0.5)
+    check('Done turns Inspect off and hides itself', not shown(pg, '#inspect-panel') and not shown(pg, '#halo-done'))
+
+    # ── 4. sign in from the Account sheet: the same world, signed in (SF-1) ──
+    open_sheet(pg, 'you', 'account')
+    pg.fill('#auth-username', 'alice'); pg.fill('#auth-password', PW)
+    if pg.text_content('#auth-submit-btn') != 'Login': press(pg, '#auth-toggle-btn')
+    press(pg, '#auth-submit-btn')
+    wait(pg, "getComputedStyle(document.getElementById('auth-logged-in')).display !== 'none'")
+    wait(pg, "window.atriumClient.connected && window.atriumClient.signedIn === true && (window.atriumClient._wsUrl || '').includes('/garden')", 15000); time.sleep(1.5)
+    pg.keyboard.press('Escape'); time.sleep(0.2)
+    open_halo(pg, 'you')
+    check("alice's halo: Account, My worlds, Go to, View, Home", items(pg) == ['account', 'worlds', 'goto', 'view', 'home'], items(pg))
+    pg.keyboard.press('Escape'); time.sleep(0.2)
+    open_halo(pg, 'world')
+    it = items(pg)
+    check('in her own saved world: This world, Edit, Public', it == ['here', 'edit', 'visibility'], it)
+    shot(pg, 'alice-planet')
+    press(pg, '#halo-arc .halo-item[data-id="visibility"]'); time.sleep(0.3)
+    check('the Public switch and Delete are in the world halo, with the note (K9)',
+          pg.evaluate("!!document.querySelector('#wb-world-actions .wb-vis-toggle input') && !!document.querySelector('#wb-world-actions button.danger') && document.getElementById('wb-world-actions').closest('.halo-section').contains(document.getElementById('wb-visibility-note'))"))
+    shot(pg, 'public-sheet')
+    press(pg, '.halo-tab[data-id="visibility"]')
+    pg.keyboard.press('Escape'); time.sleep(0.2)
+    open_sheet(pg, 'you', 'worlds')
+    check('My worlds holds the drop-down, showing garden, and no switch or Delete',
+          pg.evaluate("(() => { const s = document.getElementById('wb-select'); return !!s && s.selectedOptions[0]?.textContent.startsWith('Garden') && !document.querySelector('#wb-list .wb-vis-toggle') && !document.querySelector('#wb-list button.danger') })()"))
+    shot(pg, 'my-worlds')
+    pg.keyboard.press('Escape'); time.sleep(0.2)
+
+    # the switch from the world halo: private, then public again
+    open_sheet(pg, 'world', 'visibility')
+    pg.click('#wb-world-actions .wb-vis-toggle input'); time.sleep(1.2)
+    vis = pg.evaluate("fetch('/api/worlds').then(r => r.json()).then(a => (a.worlds ?? a).find(w => w.slug === 'garden').visibility)")
+    check('the switch in the world halo sets the world private', vis == 'private', vis)
+    lbl = pg.text_content('.halo-tab[data-id="visibility"]')
+    check('the tab follows it (🔒)', lbl == '🔒', lbl)
+    pg.click('#wb-world-actions .wb-vis-toggle input'); time.sleep(1.2)
+    pg.keyboard.press('Escape'); time.sleep(0.2)
+
+    # ── 5. Edit, the chips, the clipboard ────────────────────────────────────
+    open_sheet(pg, 'world', 'edit')
+    press(pg, '#edit-toggle-btn'); time.sleep(0.8)
+    check('Edit turns on from the world halo', shown(pg, '#edit-panel'))
+    check('Undo, Redo and Done show while Edit is on (R11)', shown(pg, '#ep-undo') and shown(pg, '#ep-redo') and shown(pg, '#halo-done'))
+    before = pg.evaluate("window.atriumClient.som.nodes.length")
+    pg.click('#ep-palette button[data-kind="cube"]'); time.sleep(1.2)
+    after_add = pg.evaluate("window.atriumClient.som.nodes.length")
+    check('a cube added from the panel', after_add == before + 1, (before, after_add))
+    check('Undo is enabled after it', not pg.evaluate("document.getElementById('ep-undo').disabled"))
+    press(pg, '#ep-undo'); time.sleep(1.2)
+    check('Undo from its chip removes it', pg.evaluate("window.atriumClient.som.nodes.length") == before)
+    press(pg, '#ep-redo'); time.sleep(1.2)
+    check('Redo from its chip puts it back', pg.evaluate("window.atriumClient.som.nodes.length") == before + 1)
+    # select the newest node through the app's own selection path, then Copy
+    box = pg.locator('#viewport canvas').bounding_box()
+    for dx, dy in [(0, 0.12), (0, 0.18), (0, 0.06), (0.05, 0.12), (-0.05, 0.12), (0, 0.25)]:
+        pg.mouse.click(box['x'] + box['width'] * (0.5 + dx), box['y'] + box['height'] * (0.5 + dy)); time.sleep(0.4)
+        if shown(pg, '#ep-fields'): break
+    if shown(pg, '#ep-fields'):
+        pg.click('#ep-copy'); time.sleep(0.4)
+        name = pg.evaluate("document.getElementById('ep-name').value")
+        check('the clipboard chip shows what was copied (R10)', shown(pg, '#halo-clip') and pg.text_content('#halo-clip .halo-chip-text') == name, (name, pg.text_content('#halo-clip')))
+        n1 = pg.evaluate("window.atriumClient.som.nodes.length")
+        press(pg, '#halo-clip'); time.sleep(1.2)
+        n2 = pg.evaluate("window.atriumClient.som.nodes.length")
+        check('a tap on it pastes', n2 == n1 + 1, (n1, n2))
+    else:
+        check('an object could be selected to copy', False, 'no selection')
+    shot(pg, 'edit-chips')
+    press(pg, '#halo-done'); time.sleep(0.6)
+    check('Done turns Edit off; Undo, Redo and Done hide', not shown(pg, '#edit-panel') and not shown(pg, '#ep-undo') and not shown(pg, '#halo-done'))
+    check('the clipboard chip stays (it survives Edit off)', shown(pg, '#halo-clip'))
+    press(pg, '#halo-clip'); time.sleep(0.4)
+    check('out of Edit, a tap says how to paste instead', shown(pg, '.halo-tip'))
+
+    # ── 6. Home (HL-L10) ─────────────────────────────────────────────────────
+    open_halo(pg, 'you')
+    press(pg, '#halo-arc .halo-item[data-id="home"]')
+    wait(pg, "window.atriumClient.connected && (window.atriumClient._wsUrl || '').endsWith('/alice/home')", 15000); time.sleep(1.2)
+    check('Home goes to her home world', True)
+    open_halo(pg, 'you')
+    check('Home is off while she is home', 'home(off)' in items(pg), items(pg))
+    pg.keyboard.press('Escape'); time.sleep(0.2)
+
+    # ── 7. Delete from the world halo (small-fixes R13): back home ───────────
+    open_sheet(pg, 'you', 'worlds')
+    pg.fill('#wb-slug', 'spare'); pg.fill('#wb-name', 'Spare'); press(pg, '#wb-create-btn'); time.sleep(1.2)
+    pg.select_option('#wb-select', label=pg.evaluate("[...document.getElementById('wb-select').options].find(o => o.textContent.startsWith('Spare')).textContent"))
+    wait(pg, "window.atriumClient.connected && (window.atriumClient._wsUrl || '').endsWith('/alice/spare')", 15000); time.sleep(1.2)
+    check('choosing a world in My worlds opens it and closes the halo', not shown(pg, '#halo-sheet'))
+    open_sheet(pg, 'world', 'visibility')
+    pg.click('#wb-world-actions button.danger')
+    wait(pg, "window.atriumClient.connected && (window.atriumClient._wsUrl || '').endsWith('/alice/home')", 15000); time.sleep(1.0)
+    check('Delete in the world halo deletes the world you are in and takes you home', True)
+
+    # ── 8. the sign-in notice is never inside a halo (I4) ────────────────────
+    check('the sign-in notice lives beside the icons', pg.evaluate("document.getElementById('halo-notices').contains(document.getElementById('auth-notice'))"))
+    check('no page errors', not errs, errs)
+    shot(pg, 'end')
+    ctx.close()
+
+    # ── 9. the classic layout (R12) ──────────────────────────────────────────
+    cc = br.new_context(ignore_https_errors=True, **VIEW)
+    cp = cc.new_page(); cerrs = []
+    cp.on('pageerror', lambda e: cerrs.append(str(e)))
+    cp.goto(A + '/apps/client/local.html?bars=classic'); cp.wait_for_function('window.atriumClient', timeout=30000); time.sleep(1)
+    c = cp.evaluate("""() => ({ html: document.documentElement.className, halos: !!window.__halos,
+      cluster: !!document.getElementById('halo-cluster'), toolbar: getComputedStyle(document.querySelector('.toolbar')).display,
+      undoText: document.getElementById('ep-undo').textContent })""")
+    check('?bars=classic is the old page: the bars, no halos, Undo still reads Undo', c == {'html': '', 'halos': False, 'cluster': False, 'toolbar': 'flex', 'undoText': 'Undo'}, c)
+    check('no page errors (classic)', not cerrs, cerrs)
+    cc.close()
+    br.close()
+
+print(f'[{SIZE}] {"ALL PASS" if not fails else str(len(fails)) + " FAIL"}')
+sys.exit(1 if fails else 0)

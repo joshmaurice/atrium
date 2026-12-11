@@ -65,6 +65,18 @@ import { behaviorAim, activateNoticeText, activateClickTarget, performActivateCl
 import { hostStatusText } from './host-status.js'        // scripting-4b-1 E8
 import { setIfChanged } from './dom-write.js'   // small-fixes R4
 import { createAuthSync, createConnectPath, NOTICE, ownLoginPlan } from './auth-sync.js'   // signin-sync I2–I4, r2 J1/J2; small-fixes R1
+import { createHaloView } from './halo-view.js'   // halos-1
+
+// halos-1 (PREBRIEF-halos.md) — the gear and the planet replace the bars at the
+// top, unless the address asks for the old layout (HL-L8, R12: `?bars=classic`,
+// which the harness uses). The same test sets `html.halos` in index.html's
+// head, before the first paint. `var`: functions above the view's creation (at
+// the end of this file) call `refreshHalos()` and may run first.
+const HALOS_ON = new URLSearchParams(window.location.search).get('bars') !== 'classic'
+var halos = null
+var haloConnection = 'off'   // the last `setConnectionState`, for the planet
+/** halos-1 — bring the halos up to date; nothing in the classic layout. */
+function refreshHalos() { halos?.refresh() }
 
 // ---------------------------------------------------------------------------
 // DOM refs
@@ -163,9 +175,11 @@ function renderAuthState(user) {
     worldBrowser.style.display = 'none'
     subbarWorlds.style.display = 'none'
     wbList.innerHTML = ''
+    halos?.worldActionsEl.replaceChildren()   // halos-1 — the world halo's switch and Delete
     wbSyncChoice = null   // small-fixes R13 — no row, nothing to follow
     wbWorlds = []
   }
+  refreshHalos()
 }
 
 // ---------------------------------------------------------------------------
@@ -381,6 +395,12 @@ function leaveDeletedWorld(w) {
 
 function renderWorldList(worlds) {
   wbList.innerHTML = ''
+  // halos-1 §4 — with the halos, the Public switch and Delete act on the world
+  // you are in, so they are drawn in the world halo; the drop-down stays in
+  // My worlds. Same elements, same handlers (R6); in the classic layout they
+  // stay in the one row (small-fixes R12).
+  const actionsEl = halos ? halos.worldActionsEl : null
+  actionsEl?.replaceChildren()
   wbWorlds = Array.isArray(worlds) ? worlds : []
   wbSyncChoice = null
   if (wbWorlds.length === 0) return
@@ -439,6 +459,7 @@ function renderWorldList(worlds) {
       // copy-objects K9 — C2's note, beside the toggle (and above the list).
       toggleLabel.title = VISIBILITY_NOTE
     }
+    refreshHalos()   // halos-1 — the world halo's Public item follows the world you are in
   }
   showChoice()
 
@@ -588,6 +609,7 @@ function renderWorldList(worlds) {
     }
   })
   item.appendChild(toggleLabel)
+  actionsEl?.appendChild(toggleLabel)   // halos-1 — moved on to the world halo
 
   delBtn.textContent = 'Delete'
   delBtn.className = 'danger'
@@ -613,6 +635,7 @@ function renderWorldList(worlds) {
     }
   })
   item.appendChild(delBtn)
+  actionsEl?.appendChild(delBtn)        // halos-1 — likewise
 
   wbList.appendChild(item)
 }
@@ -867,6 +890,7 @@ function updateHintText() {
 
 function setConnectionState(state) {
   statusDot.className = 'status-dot ' + state
+  haloConnection = state   // halos-1 — the planet's dot
 
   if (state === 'connecting') {
     connectBtn.textContent = 'Connecting...'
@@ -890,6 +914,7 @@ function setConnectionState(state) {
     : 'Load a static file'
 
   updateHud()
+  refreshHalos()
 }
 
 // ---------------------------------------------------------------------------
@@ -955,6 +980,7 @@ const pointerBridge = new PointerInputBridge({
  */
 function showWorldName(name) {
   hudWorldEl.textContent = name ? `World: ${name}` : ''
+  refreshHalos()   // halos-1 — the planet's title and This world
 }
 
 client.on('world:loaded', ({ name, description, author }) => {
@@ -2265,9 +2291,6 @@ let inspectOutline = null
 
 /** copy-objects K2/K5 — the clipboard: one snapshot, in memory (CP-L2). */
 let clipboard = null
-// halos-1 sketch (PREBRIEF-halos.md HL-L1) — read-only: the copied object's
-// name, for halo-proto.js's clipboard chip. Nothing else reads it.
-window.__atriumClipboardName = () => clipboard?.descriptor?.name ?? null
 
 function canInspectNow() {
   return !canEditNow() && client.connected === true
@@ -2277,6 +2300,7 @@ function updateInspectControls() {
   const allowed = canInspectNow()
   if (inspectToggleBtn) inspectToggleBtn.style.display = allowed ? '' : 'none'
   if (!allowed && modes.inspect) setInspectMode(false)
+  refreshHalos()   // halos-1 — Edit or Inspect in the world halo, and the Done chip
 }
 
 function setInspectMode(on) {
@@ -2296,6 +2320,7 @@ function setInspectMode(on) {
   inspectSelect(null)
   ipStatus.textContent = ''
   updateHintText()
+  refreshHalos()
 }
 
 inspectToggleBtn?.addEventListener('click', () => setInspectMode(!modes.inspect))
@@ -2379,7 +2404,7 @@ function copyNode(node) {
   if (!gltfNode) return { ok: false, reason: 'Select an object first' }
   // selection-parts T11 — a part's Copy carries its world placement
   const result = copyObject(gltfNode, { wsUrl: client.wsUrl, world: client.world }, { nameOf: objectNameHere, trees: treesAllowed(), parentWorld: parentWorldOf(node), ...partRules() })
-  if (result.ok) clipboard = result.snapshot
+  if (result.ok) { clipboard = result.snapshot; refreshHalos() }   // halos-1 R10 — the clipboard chip
   return result
 }
 
@@ -3361,6 +3386,7 @@ function refreshEditActions() {
   // tracker's idle never fires for a move), and the Group row follows
   if (compositeHold && !undo.inFlight()) { compositeHold = false; hold.clear() }
   refreshGroupActions()
+  refreshHalos()   // halos-1 — the clipboard chip says whether a tap pastes
 }
 
 // Y5 — the two buttons. A click checks again (Y4): the reason is the tooltip,
@@ -5478,3 +5504,56 @@ loadCatalog().then((loaded) => {
 }, (error) => {
   console.warn('[app] the library catalog could not be read', error)
 })
+
+// ---------------------------------------------------------------------------
+// halos-1 — the main halo and the world halo (PREBRIEF-halos.md §4, §5)
+// ---------------------------------------------------------------------------
+
+/** The plain state the halos are drawn from (`halo-model.js`). */
+function haloState() {
+  const chosen = wbWorlds.find((w) => w.id === wbChosenId) ?? null
+  const base = accountWsBase || computeWsUrl(window.location)
+  const homeUrl = currentUser?.username ? buildWorldWsUrl(base, currentUser.username, 'home') : null
+  const trim = (u) => String(u ?? '').replace(/\/+$/, '')
+  const connection = haloConnection === 'connected' && client.connected ? 'connected'
+    : haloConnection === 'connecting' ? 'connecting'
+      : haloConnection === 'error' ? 'error' : 'off'
+  return {
+    signedIn: !!currentUser,
+    userLabel: currentUser ? (currentUser.displayName || currentUser.username) : null,
+    connection,
+    editAllowed: canEditNow() === true,
+    inspectAllowed: canInspectNow() === true,
+    editOn: modes.edit === true,
+    inspectOn: modes.inspect === true,
+    inOwnWorld: !!chosen,
+    inOwnWorldPublic: chosen?.visibility === 'public',
+    atHome: !!(client.connected && homeUrl && currentWorldUrl && trim(currentWorldUrl) === trim(homeUrl)),
+    clipboardName: clipboard?.descriptor?.name ?? null,
+    worldName: hudWorldEl.textContent.replace(/^World:\s*/, '') || null,
+    worldAddress: client.wsUrl || currentWorldUrl || null,
+  }
+}
+
+/** Home's verb (HL-L10 (a)): the home world, by the path a sign-in or a delete takes. */
+function goHome() {
+  if (!currentUser?.username) return
+  const homeUrl = buildWorldWsUrl(accountWsBase || computeWsUrl(window.location), currentUser.username, 'home')
+  if (!homeUrl) return
+  if (client.connected) reconnectSignedIn(homeUrl, currentUser)
+  else autoConnectToHomeWorld(currentUser)
+}
+
+if (HALOS_ON) {
+  halos = createHaloView({
+    viewport: viewportEl,
+    getState: haloState,
+    onHome: goHome,
+    onDone: (kind) => { if (kind === 'edit') setEditMode(false); else setInspectMode(false) },
+    canPaste: () => !!epPaste && !epPaste.disabled && modes.edit,
+    onPaste: () => epPaste?.click(),
+  })
+  // A list drawn before the view existed put its switch and Delete in the row.
+  if (wbWorlds.length) renderWorldList(wbWorlds)
+  window.__halos = halos   // for the harness checks, like window.atriumClient
+}
