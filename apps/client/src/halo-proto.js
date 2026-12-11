@@ -217,11 +217,24 @@ function start() {
     flash(clipChip, 'Turn on Edit in a world you can edit to paste this.')
   })
   clipChip.classList.add('hp-clip')
-  chips.append(clipChip, redoChip, undoChip)
+  // A visible way out of Edit and Inspect: on a phone there's no Escape key,
+  // and the toggles are inside the world halo (found at DEV, 2026-12-10).
+  const doneChip = chip('✓', 'Done editing', () => {
+    const editOn = !!editPanel && getComputedStyle(editPanel).display !== 'none'
+    ;(editOn ? $('edit-toggle-btn') : $('inspect-toggle-btn'))?.click()
+  })
+  doneChip.classList.add('hp-done')
+  doneChip.querySelector('.hp-chip-text').textContent = 'Done'
+  chips.append(clipChip, redoChip, undoChip, doneChip)
 
   const editPanel = $('edit-panel')
+  const inspectPanel = $('inspect-panel')
   function syncChips() {
     const editOn = !!editPanel && getComputedStyle(editPanel).display !== 'none'
+    const inspectOn = !!inspectPanel && getComputedStyle(inspectPanel).display !== 'none'
+    doneChip.hidden = !(editOn || inspectOn)
+    doneChip.title = editOn ? 'Done editing: close the Edit panel' : 'Done inspecting: close the Inspect panel'
+    doneChip.setAttribute('aria-label', editOn ? 'Done editing' : 'Done inspecting')
     for (const [chipEl, src] of [[undoChip, $('ep-undo')], [redoChip, $('ep-redo')]]) {
       chipEl.hidden = !editOn
       if (src) { chipEl.disabled = src.disabled; chipEl.title = src.title }
@@ -350,7 +363,8 @@ function injectStyle() {
     color: #e2e8f0; font-size: 15px;
   }
   .hp-chip[hidden] { display: none; }
-  .hp-chip:not(.hp-clip) { width: 42px; height: 42px; padding: 0; justify-content: center; border-radius: 50%; font-size: 18px; }
+  .hp-chip.hp-done { height: 42px; padding: 0 14px; border-radius: 21px; border-color: #7c3aed; background: rgba(46,16,101,0.9); font-size: 15px; }
+  .hp-chip:not(.hp-clip):not(.hp-done) { width: 42px; height: 42px; padding: 0; justify-content: center; border-radius: 50%; font-size: 18px; }
   .hp-chip:disabled { opacity: 0.45; }
   .hp-chip .hp-chip-text { font-size: 12px; max-width: 140px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .hp-chip .hp-chip-text:empty { display: none; }
