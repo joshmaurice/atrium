@@ -78,6 +78,38 @@ before the fix, and each probe was rerun after:
 After the fixes: the app suite 1,934 pass, 0 fail; `h1.py` all pass at
 phone (with desktop-site), landscape and desktop (with mouse lock).
 
+## 2b. The outside review (ChatGPT, GPT-6.2, source-only, at `03d6aa8e`)
+The operator sent the first prompt (pinned to `03d6aa8e`, before §2a's
+fixes). Its clone failed on DNS; it read the files at the pinned commit. Its
+report is `REVIEW-halos-1-code-chatgpt.md`. Verdict: **CHANGES REQUESTED**,
+three must-fix, seven should-fix, three nits. Each was checked against the
+code as fixed in §2a, and each fix below has a browser check in `h1.py` §12:
+- **Already fixed by §2a:** M1 (the pointer lock, = the fresh check's M1);
+  M2 (the error line after the halo closes, = its S1); S1 (focus, and the
+  icon again closing, = its N1, N2); S7 (the clipboard tip, = its N3); N1
+  (`aria-label` writes, = its N5); part of S6 (the sheet's name, the roles).
+- **M3, the sign-in notice hidden while a halo is open.** §2a already shows
+  it inside the Account sheet (a failed Logout there: checked, with the
+  logout answered 500). **Fixed** for the rest: a notice that arrives while
+  any other sheet or the arc is open closes the halo.
+- **S2, a rebuild under a press:** titles change with the world's name and
+  the connection. **Fixed:** the same items in the same order are updated in
+  place (the arc and the sheet's tabs); a click looks its item up again.
+  Only a change in which items there are redraws.
+- **S3, Home's own guard:** **fixed**, `goHome()` checks `homeReason()`.
+- **S4, a key held when a halo opens** was never let go (the keyup is heard
+  only on the canvas). **Fixed** in the halos only: a key released anywhere
+  is let go. Reproduced first: `nav._keys` kept `KeyW`.
+- **S5:** the empty-list return now refreshes the halos. The in-flight
+  visibility guard lost to a list rebuild is **older than this round** (the
+  classic row has it too); left for a later round.
+- **S6:** **fixed**, the planet's accessible name follows its title.
+- **N2:** the sheet's tabs are 44 × 40, Close 40 × 40. **N3:** the arc's
+  radius uses the chord, `(size + gap) / (2 sin(step / 2))`.
+
+At `610e4c6d`: the app suite 1,942 pass, 0 fail; `h1.py` all pass at phone,
+landscape and desktop.
+
 ## 3. Next
 1. **The operator's look at DEV.** Deploy the tip and try it on the phone,
    in desktop-site mode, and on the laptop. The command (Claude fills in the
