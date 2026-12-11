@@ -257,6 +257,46 @@ with sync_playwright() as p:
         check('no page errors (mouse lock)', not merrs, merrs)
         mc.close()
 
+    # ── 12. the outside review's findings (M3, S2, S4) ───────────────────────
+    rc = br.new_context(ignore_https_errors=True, **VIEW)
+    rp = rc.new_page(); rerrs = []
+    rp.on('pageerror', lambda e: rerrs.append(str(e)))
+    rp.goto(A + '/apps/client/local.html'); rp.wait_for_function('window.__halos', timeout=30000); time.sleep(0.8)
+    rp.evaluate("""async (pw) => { await fetch('/api/auth/login', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ username: 'alice', password: pw }) }) }""", PW)
+    rp.reload(); rp.wait_for_function('window.__halos && window.atriumClient.connected && window.atriumClient.som', timeout=30000); time.sleep(1.2)
+    # M3: a failed Logout while the Account sheet is open shows its notice there
+    rp.route('**/api/auth/logout', lambda route: route.fulfill(status=500, body='{}'))
+    open_sheet(rp, 'you', 'account')
+    press(rp, '#auth-logout-btn'); time.sleep(1.0)
+    note_ = rp.text_content('#auth-notice') or ''
+    check('M3: a failed Logout in the Account sheet shows its notice there, and she stays signed in',
+          shown(rp, '#auth-notice') and note_.strip() != '' and shown(rp, '#auth-logged-in'), (note_, shown(rp, '#auth-notice')))
+    rp.unroute('**/api/auth/logout')
+    rp.keyboard.press('Escape'); time.sleep(0.2)
+    rp.evaluate("document.getElementById('auth-notice').textContent = ''")
+    # M3: a notice that arrives while another sheet is open closes the halo
+    open_sheet(rp, 'you', 'goto')
+    rp.evaluate("document.getElementById('auth-notice').textContent = 'You signed out in another tab.'"); time.sleep(0.3)
+    check('M3: a notice arriving while another sheet is open closes the halo, so it is read', not rp.evaluate('window.__halos.isOpen()') and shown(rp, '#auth-notice'))
+    rp.evaluate("document.getElementById('auth-notice').textContent = ''")
+    # S2: a title change updates the arc's buttons in place
+    open_halo(rp, 'world')
+    rp.evaluate("document.querySelector('#halo-arc .halo-item[data-id=\"here\"]').__mark = 1")
+    rp.evaluate("document.getElementById('hud-world').textContent = 'World: Renamed'; window.__halos.refresh()")
+    same = rp.evaluate("(() => { const b = document.querySelector('#halo-arc .halo-item[data-id=\"here\"]'); return [b.__mark === 1, b.title] })()")
+    check('S2: a changed title updates the arc button in place (no rebuild under a press)', same == [True, 'Renamed'], same)
+    rp.keyboard.press('Escape'); time.sleep(0.2)
+    # S4: a key held when a halo opens is let go when released
+    rp.evaluate("document.querySelector('#viewport canvas').focus()")
+    rp.keyboard.down('KeyW'); time.sleep(0.2)
+    held = rp.evaluate("window.stage.nav._keys.has('KeyW')")
+    rp.click('#halo-gear'); time.sleep(0.3)
+    rp.keyboard.up('KeyW'); time.sleep(0.2)
+    check('S4: W held when the gear opened is let go on release', held and not rp.evaluate("window.stage.nav._keys.has('KeyW')"), held)
+    rp.keyboard.press('Escape')
+    check('no page errors (the review checks)', not rerrs, rerrs)
+    rc.close()
+
     # ── 11. Chrome's "desktop site" mode on a phone (the fresh check's S4) ───
     if SIZE == 'phone':
         import re

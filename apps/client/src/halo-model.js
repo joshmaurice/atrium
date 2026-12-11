@@ -153,7 +153,10 @@ export function arcLayout(n, { fromGear = false, size = 54, gap = 4 } = {}) {
   const end = Math.PI * 1.5
   const span = end - start
   const minRadius = fromGear ? 150 : 104
-  const radius = count > 1 ? Math.max(minRadius, ((size + gap) * (count - 1)) / span) : minRadius
+  // the outside review's N3: neighbours' centres are a CHORD apart, so the
+  // radius that keeps them size + gap apart is (size + gap) / (2 sin(step / 2))
+  const step = count > 1 ? span / (count - 1) : 0
+  const radius = count > 1 ? Math.max(minRadius, (size + gap) / (2 * Math.sin(step / 2))) : minRadius
   const angles = []
   for (let i = 0; i < count; i++) angles.push(count === 1 ? start + span / 2 : start + span * (i / (count - 1)))
   return { radius, angles }

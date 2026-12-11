@@ -121,6 +121,17 @@ export function createHaloView(deps) {
     for (const [elx, home] of homeOf) if (elx && elx.parentElement !== home) home.prepend(elx)
   }
   sendHome()
+  // The outside review's M3 — signin-sync I4: a notice that arrives while a
+  // halo is open somewhere it can't be read (any sheet but Account's, or the
+  // arc) closes the halo, so it is read at once. In the Account sheet it shows
+  // in place (a failed Logout's notice, say).
+  if (authNotice && typeof MutationObserver === 'function') {
+    new MutationObserver(() => {
+      if (!open || !(authNotice.textContent || '').trim()) return
+      if (openItem === 'account' && sections.account.contains(authNotice)) return
+      close()
+    }).observe(authNotice, { childList: true, characterData: true, subtree: true })
+  }
 
   // ── The chips (R10, R11, and Done) ────────────────────────────────────────
   const clipChip = el('button', { id: 'halo-clip', class: 'halo-chip', type: 'button', hidden: '' })
@@ -202,12 +213,26 @@ export function createHaloView(deps) {
       it.style.left = `${x}px`
       it.style.top = `${y}px`
       it.style.transitionDelay = `${i * 25}ms`
-      it.disabled = !item.enabled
-      it.append(el('span', { class: 'halo-glyph', 'aria-hidden': 'true' }, item.icon), el('span', { class: 'halo-label' }, item.label))
-      it.addEventListener('click', () => choose(item))
+      it.append(el('span', { class: 'halo-glyph', 'aria-hidden': 'true' }), el('span', { class: 'halo-label' }))
+      updateItem(it, item)
+      // the item is looked up again on the click: the button may have been
+      // updated in place since it was drawn
+      it.addEventListener('click', () => {
+        const now = itemsOf(open, getState()).find((x) => x.id === item.id)
+        if (now) choose(now)
+      })
       arc.append(it)
     })
     requestAnimationFrame(() => arc.classList.add('halo-shown'))
+  }
+
+  /** One arc button brought up to date with its item, in place. */
+  function updateItem(b, item) {
+    setIfChanged(b, 'title', item.title)
+    setAttrIfChanged(b, 'aria-label', item.label)
+    setIfChanged(b, 'disabled', !item.enabled)
+    setIfChanged(b.firstChild, 'textContent', item.icon)
+    setIfChanged(b.lastChild, 'textContent', item.label)
   }
 
   function choose(item) {
@@ -280,6 +305,7 @@ export function createHaloView(deps) {
     lastState = s
     setIfChanged(badge.dataset, 'state', connectionOf(s))
     setIfChanged(planetBtn, 'title', planetTitle(s))
+    setAttrIfChanged(planetBtn, 'aria-label', planetTitle(s))   // the outside review's S6: the name a screen reader says
     setIfChanged(gearBtn, 'title', s.signedIn ? `You (${s.userLabel || 'signed in'})` : 'You (not signed in)')
 
     const c = chipsFor(s)
@@ -306,15 +332,41 @@ export function createHaloView(deps) {
         if (!sheetItems.some((i) => i.id === openItem)) close()
         else {
           // the tabs follow (Public becomes Private when the switch flips)
-          if (keyOf(sheetItems) + '#' + openItem !== tabsKey) drawTabs(sheetItems, openItem)
+          if (keyOf(sheetItems) + '#' + openItem !== tabsKey) {
+            const ts = [...tabs.querySelectorAll('.halo-tab')]
+            if (ts.length === sheetItems.length && sheetItems.every((it, i) => it.id === ts[i].dataset.id)) {
+              // same tabs: update in place (S2)
+              sheetItems.forEach((it, i) => {
+                setIfChanged(ts[i], 'textContent', it.icon)
+                setIfChanged(ts[i], 'title', it.label)
+                setAttrIfChanged(ts[i], 'aria-label', it.label)
+              })
+              tabsKey = keyOf(sheetItems) + '#' + openItem
+            } else {
+              const focused = tabs.contains(document.activeElement) ? document.activeElement.dataset.id : null
+              drawTabs(sheetItems, openItem)
+              if (focused) tabs.querySelector(`[data-id="${focused}"]`)?.focus({ preventScroll: true })
+            }
+          }
           refreshSheet(s)
         }
-      } else if (keyOf(itemsOf(open, s)) !== arcKey) {
-        // the app refreshes often (every edit tick): redraw only on a change,
-        // so a press on an item is never lost to a rebuild under it
-        const focused = arc.contains(document.activeElement) ? document.activeElement.dataset.id : null
-        drawArc()
-        if (focused) arc.querySelector(`[data-id="${focused}"]`)?.focus({ preventScroll: true })
+      } else {
+        const items = itemsOf(open, s)
+        if (keyOf(items) !== arcKey) {
+          // the app refreshes often (every edit tick). Same items in the same
+          // order: update the buttons in place, so a press on one is never
+          // lost to a rebuild under it (the outside review's S2). Only a
+          // change in which items there are redraws the arc.
+          const ids = [...arc.children].map((b) => b.dataset.id)
+          if (ids.length === items.length && items.every((it, i) => it.id === ids[i])) {
+            items.forEach((it, i) => updateItem(arc.children[i], it))
+            arcKey = keyOf(items)
+          } else {
+            const focused = arc.contains(document.activeElement) ? document.activeElement.dataset.id : null
+            drawArc()
+            if (focused) arc.querySelector(`[data-id="${focused}"]`)?.focus({ preventScroll: true })
+          }
+        }
       }
     }
   }

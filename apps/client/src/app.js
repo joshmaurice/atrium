@@ -66,6 +66,7 @@ import { hostStatusText } from './host-status.js'        // scripting-4b-1 E8
 import { setIfChanged } from './dom-write.js'   // small-fixes R4
 import { createAuthSync, createConnectPath, NOTICE, ownLoginPlan } from './auth-sync.js'   // signin-sync I2–I4, r2 J1/J2; small-fixes R1
 import { createHaloView } from './halo-view.js'   // halos-1
+import { homeReason } from './halo-model.js'
 
 // halos-1 (PREBRIEF-halos.md) — the gear and the planet replace the bars at the
 // top, unless the address asks for the old layout (HL-L8, R12: `?bars=classic`,
@@ -403,7 +404,7 @@ function renderWorldList(worlds) {
   actionsEl?.replaceChildren()
   wbWorlds = Array.isArray(worlds) ? worlds : []
   wbSyncChoice = null
-  if (wbWorlds.length === 0) return
+  if (wbWorlds.length === 0) { refreshHalos(); return }   // the outside review's S5: no world, no Public item
 
   // R13 (SF-L5) — the row shows the world this tab is in, and nothing else
   wbChosenId = connectedWorldId(wbWorlds)
@@ -5538,6 +5539,8 @@ function haloState() {
 /** Home's verb (HL-L10 (a)): the home world, by the path a sign-in reconnect or a delete takes. */
 function goHome() {
   if (!currentUser?.username) return
+  // the outside review's S3 — the action keeps its own rule, not only the menu's
+  if (homeReason(haloState())) return
   const homeUrl = buildWorldWsUrl(accountWsBase || computeWsUrl(window.location), currentUser.username, 'home')
   if (!homeUrl) return
   // One path, connected or not: it shows "Connecting…" and writes a failure
@@ -5557,5 +5560,10 @@ if (HALOS_ON) {
   })
   // A list drawn before the view existed put its switch and Delete in the row.
   if (wbWorlds.length) renderWorldList(wbWorlds)
+  // The outside review's S4 — the navigation keys are heard only on the canvas,
+  // and a halo takes the focus: a key held when it opened (W, say) was never
+  // let go. With the halos, a key released anywhere is let go (a release of a
+  // key that isn't held changes nothing). The classic page is unchanged.
+  document.addEventListener('keyup', (e) => { if (e.target !== canvas) nav.onKeyUp(e.code) })
   window.__halos = halos   // for the harness checks, like window.atriumClient
 }
