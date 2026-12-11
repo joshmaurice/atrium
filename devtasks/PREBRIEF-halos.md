@@ -368,6 +368,15 @@ object, Copy. All of it works from the halos, with no page errors.
   sketch hides it while a halo is open; it comes back on close, so it still
   never needs anything opened (I4).
 
+**Found at DEV** (the operator, 2026-12-10, 21:43 PT, on his phone, at
+`da9db68`): "it looks pretty good on mobile", but once the Edit panel was
+open there was no way to close it. On a laptop Escape closes it; a phone has
+no Escape key, and the Edit toggle was three taps deep (the planet, Edit,
+Edit again), with nothing saying Edit was on. **Fixed in the sketch at
+`74d4db2`:** a Done chip shows beside Undo and Redo while Edit (or Inspect)
+is on, and closes it. **H1 must keep it:** R11 becomes Undo, Redo and Done
+while Edit is on, and Done alone while Inspect is on.
+
 **Known shortcuts (not H1's design):** Public and Delete are still in My
 worlds beside the saved-worlds drop-down, because `renderWorldList` rebuilds
 that row as one piece (H1 splits it, §4). Home is a placeholder. The chips
