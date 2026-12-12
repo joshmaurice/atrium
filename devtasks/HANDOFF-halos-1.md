@@ -122,7 +122,28 @@ landscape and desktop.
    halo; HL-L9 (double-tap) to decide; the Edit and Inspect panels' verbs move
    into it.
 
+## 3a. For later (the operator at DEV, 2026-12-11, on `cce5aea7`)
+The operator tried the round on his phone and found it good: every item of
+the phone checklist passed, desktop-site mode included. He noted one thing,
+**to address later**:
+- **A world made public or private on one device doesn't show on another
+  signed in as the same user** (the switch and the tab's lock stay as they
+  were), even after going to another world and back; signing out and in
+  shows it. Other edits to a world appear at once on both. **Cause** (from
+  the code): the saved-worlds list (`wbWorlds`) is fetched only at sign-in
+  and after this tab's own create, delete or open-failure
+  (`refreshWorldList`); the switch updates that list in place. Nothing tells
+  another tab or device that a world's visibility changed, and opening a
+  world doesn't fetch it. **Older than this round:** `main` (`6656e296`) has
+  the same logic. The server's rule is right either way (who may enter);
+  only the other device's switch is stale. **A likely fix, client-only:**
+  fetch the list when My worlds or the Public sheet opens, and when the page
+  becomes visible again (switching back to the phone or the laptop). A push
+  from the server would be the full answer, but needs a protocol change.
+
 ## 4. Known limits (for the release notes)
 - The Edit panel and the Inspect panel are unchanged (H2 replaces them).
 - Mouse lock and first or third person are still keys ([M], [V]).
 - `?bars=classic` gives the old bars, for anyone who needs them meanwhile.
+- A world's Public or Private, changed on another device, shows here after
+  signing in again (§3a; older than this round).
