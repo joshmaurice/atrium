@@ -1,7 +1,8 @@
 # Pre-brief: halos, round 2, the object halo (`halos-2`)
 
-Status: **Draft 0.1 (2026-12-12, midday PT).** Written from the operator's
-voice conversation of 2026-12-12 (three decisions, §2), his H2 notes of
+Status: **Draft 0.2 (2026-12-12, afternoon PT).** 0.2 adds HL-L19, the reach
+by apparent size (§2, R19, R24). Written from the operator's
+voice conversation of 2026-12-12 (four decisions, §2), his H2 notes of
 2026-12-11 (`PREBRIEF-halos.md` §6, §6a), and the code at `563a50d`. Not yet
 built. The decisions still open are in §7.
 
@@ -46,6 +47,24 @@ the trail (H3), settings halos (H4), related things (H5), halos on avatars.
   holding your account, your worlds and where you go, and the two icons make a
   matched pair. The gear goes. (H1's HL-L3 had already said a ring icon could
   replace the gear.) The figure must stay clear at 52 px: simple and bold.
+- **HL-L19. Reach and Go near by apparent size. Decided** (the operator,
+  ~15:50 PT, "let's go with your recommendations on that"). Distance alone is
+  the wrong test: a large object far away can be easy to see and to aim at.
+  - **One measure for both:** how big the object looks **from where your
+    avatar stands**: its world-space radius over its distance. Not pixels on
+    the screen, because the server checks reach and can't see the screen, and
+    zooming would make the two disagree (Go near hidden on an object that
+    still won't respond).
+  - **Reach grows with size:** an object's own action works when you're
+    within 10 m **or** it looks at least as big as a 1 m-radius object does at
+    10 m. A small switch keeps the 10 m; a big sign reaches farther.
+  - **A hard cap stays** (Claude's recommendation, accepted): reach never
+    passes a fixed distance, so an enormous scripted object (a dome over the
+    world) doesn't turn the server's reach check off for itself. The rate
+    limits stay as they are.
+  - **Go near shows** when the object is out of reach, **or** looks small
+    even within reach (a coin across the room).
+  - The numbers in R24 are drafts, for the sketch to settle.
 
 ## 3. Verified facts (read from the code at `563a50d`; no probes run yet)
 
@@ -97,6 +116,21 @@ the trail (H3), settings halos (H4), related things (H5), halos on avatars.
   (`ACTIVATE_MAX_DISTANCE`, `behavior-spec.js` L516, the server's
   `send-policy.js` L1402). Farther, the page says "Move closer to use this."
   (`activate-click.js` L55).
+- **The reach is measured from the object's origin**, not its nearest
+  surface (`send-policy.js` L1401: "Measured from the object's ORIGIN"). It
+  is step 8 of the server's `activate` checks (`session.js` L1198–1205), the
+  behaviour node's world position against the sender's avatar; the page
+  pre-checks with its own copy (`behavior-spec.js`), and
+  `tests/fixtures/behavior-vectors.json` pins the two copies together.
+- **The server has no size code.** Nothing in `packages/server`, `som` or
+  `behaviors` computes bounds today; glTF-Transform 4 (the server's
+  dependency) has `getBounds`. **The server never loads external models**
+  (`world.js` L718, S1), so it can't measure a Model object's geometry: the
+  page can. R24 has to make the page measure only what the server can.
+- The scripting design (`DESIGN-phase3-placement-scripting.md` ~L458) meant
+  the reach as a trust rule ("a visitor standing near this object asked to
+  activate it"; the server can't know a real click), with a per-behaviour
+  `maxDistance` planned and put off (4d G-L10).
 - Your avatar is moved by writing the local node's `translation`
   (`NavigationController.js` L125, L152, L210); nothing in the client yet
   moves you to an object.
@@ -125,10 +159,10 @@ In order, each left out when it has nothing to offer (R7):
 | Hide / Show | run | the Visible checkbox |
 | Details… | sheet | the rest of the Edit panel for this object: name, numbers, model, animation, behaviour, Move to |
 | Delete | run | the panel's Delete, last in the ring |
-| Go near | run | §5.4, when the object is more than 10 m away |
+| Go near | run | R19: out of reach, or looks small |
 
 **For a visitor (`canInspectNow()`):** About… (sheet: Inspect's name, credit
-and behaviour), Copy, Go inside (a group), Go near (over 10 m), and **Use**
+and behaviour), Copy, Go inside (a group), Go near (R19), and **Use**
 when the object has an action (the same as a tap, AC6's path).
 
 ## 5. The rules (draft, for H2)
@@ -161,11 +195,12 @@ when the object has an action (the same as a tap, AC6's path).
   the object leaves the screen, is removed, or you leave the world.
 - **R18. Nothing moves by itself** (HL-L13). Opening a halo never moves the
   camera or the avatar. Go near is the only item that moves you.
-- **R19. Go near.** Shown when the object is over 10 m away (the activate
-  distance, so that afterwards a tap on it works). It puts you about 2 m from
-  the side of its box facing you, turned towards it, with terrain following
-  as usual; it is your own movement, as a teleport within the world is. The
-  "Move closer to use this." notice gains the same action.
+- **R19. Go near.** Shown when the object is out of reach (R24) or looks
+  small from your avatar (R24's `SMALL`). It puts you about 2 m from the side
+  of its box facing you, or farther for a big object so it fits the view,
+  turned towards it, with terrain following as usual; it is your own
+  movement, as a teleport within the world is. Afterwards the object is
+  within reach. The "Move closer to use this." notice gains the same action.
 - **R20. Acts or opens.** An item that opens a sheet carries a mark (HL-L15)
   in the main, world and object halos alike, so the difference reads as
   intended (H1 §3a: Home looked missing from the tabs).
@@ -175,6 +210,21 @@ when the object has an action (the same as a tap, AC6's path).
 - **R22. R2 holds.** One halo at a time across all three levels. Escape, a
   tap on the view or the object's icon closes it, and that tap does nothing
   else. A right-click or long press on another object moves the halo to it.
+- **R24. Reach by apparent size (HL-L19).** One function, in both copies
+  (`send-policy.js` and `behavior-spec.js`), pinned by new rows in
+  `behavior-vectors.json`:
+  - `r` = the radius of the bounding sphere of the behaviour node's subtree,
+    in world space, from geometry **stored in the world** only (an external
+    model counts as size 0, so it keeps the plain 10 m on page and server
+    alike). `d` = avatar to the sphere's centre.
+  - **In reach** when `d ≤ min(CAP, max(10, K × r))`. Draft: `K = 10` (looks
+    at least as big as 1 m at 10 m, about 11° across), `CAP = 100` m.
+  - **Looks small** when `r / d < SMALL`. Draft: `SMALL = 0.02` (under about
+    2° across, a thumbnail at arm's length or less).
+  - The server computes `r` when it needs it (step 8) and may cache it per
+    node until the node or its subtree changes. Its check order (4c) is
+    otherwise unchanged; the error and the notice text stay the same.
+  - A world with no stored geometry behaves exactly as today.
 - **R23. The classic page.** `?bars=classic` stays as it is: no object halo,
   no new icon. The harness's existing checks are unchanged.
 
@@ -217,6 +267,12 @@ back up (HL-L16).
   the nesting with H3's trail. (b) A first step in H2: a long press on any
   halo item shows a one-line "what this does", which already answers most of
   the need.
+- **HL-L20. Split the reach out?** R24 changes a security-facing server
+  check and both rule copies, unlike the rest of H2, which is the page only.
+  (a) **Recommended:** keep it in H2 as its own commit series, reviewed
+  apart, so it can be left out of the release if the review finds a
+  problem (Go near would then use the plain 10 m). (b) A separate small
+  round after H2.
 - **HL-L17. The far item's name.** "Go to" already names the main halo's
   address sheet. (a) **Recommended:** **Go near**. (b) Approach. (c) Bring me
   closer.
@@ -230,6 +286,9 @@ back up (HL-L16).
 - `apps/client/src/halo-press.js` (new, pure): right-click and long-press
   timing and slop, tested in Node like `edit-press.js` and `touch-nav.js`.
 - `apps/client/src/app.js`: wiring (R14–R16, R19, R21), the three fixes.
+- R24: `packages/server/src/send-policy.js`, `packages/server/src/session.js`
+  (step 8), `packages/behaviors/src/behavior-spec.js`,
+  `apps/client/src/activate-click.js`, `tests/fixtures/behavior-vectors.json`.
 - `apps/client/index.html`: the ring's CSS, the canvas's touch CSS.
 - Tests: `halo-model.test.js` (extended), `halo-press.test.js` (new).
 - Harness: `devtasks/harness/checks/halos-2/`.
@@ -244,7 +303,10 @@ back up (HL-L16).
   looks; no browser menu; a long press opens it and a moved finger doesn't; a
   short tap still activates or selects; a double-click still goes into a group;
   a far object's ring is at least the minimum and Go near brings it within
-  10 m; the ring follows and closes when the object goes; each verb does what
+  reach; R24's vectors on both copies (a small object at 9.9 m and 10.1 m, a
+  5 m-radius object at 49 m and 51 m, a huge one at the cap, an external
+  model at 10 m, a group measured over its parts); a real `activate` from a
+  far big object accepted and from past the cap refused; the ring follows and closes when the object goes; each verb does what
   its panel button does; under pointer lock, a right-click aims from the
   centre and leaves the lock; Ctrl-click on a Mac (by hand, at DEV); the new
   icon at 52 px; the three fixes; `?bars=classic` unchanged.
@@ -255,4 +317,6 @@ back up (HL-L16).
   or deleted from there; in other worlds you can see what an object is and
   copy it.
 - Far-off objects get a full-size halo too, with Go near to walk you over.
+- Big objects can be used from farther away: the bigger something looks from
+  where you stand, the farther you can reach it, up to a limit.
 - Your menu's icon is now a little figure in a ring, beside the world's planet.
