@@ -141,6 +141,23 @@ the phone checklist passed, desktop-site mode included. He noted one thing,
   becomes visible again (switching back to the phone or the laptop). A push
   from the server would be the full answer, but needs a protocol change.
 
+More observations from the operator, 2026-12-11, 17:52 PT ("things that
+might or might not be worth addressing … might be superseded"):
+- **Show the current world's address (wss://…) in the HUD** at the top left.
+  Today the HUD shows the world's name, you and the peers. The address is only
+  in This world (the planet) and Go to, so nothing always on screen shows it.
+- **Connect while connected.** The one button is Connect, then Disconnect
+  while connected (`setConnectionState`), so going to a new address means
+  Disconnect, then typing, then Connect. **Older than this round.** The
+  operator's suggestion: Connect to a new address straight from a connected
+  world (no Disconnect first), with Disconnect as its own control or gone.
+  The teleport path already switches worlds without a Disconnect, so the
+  pieces exist. **One part is this round's:** the halo closes on any press
+  of that button (R2's "a control that takes you somewhere closes the
+  halo"), Disconnect included, so the Go to sheet is gone just when you'd
+  type the next address. It should close only when the press starts a
+  connect.
+
 ## 4. Known limits (for the release notes)
 - The Edit panel and the Inspect panel are unchanged (H2 replaces them).
 - Mouse lock and first or third person are still keys ([M], [V]).
