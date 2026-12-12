@@ -183,6 +183,19 @@ might or might not be worth addressing … might be superseded"):
   (lowercase, spaces to dashes, other characters dropped), shown as the
   address-to-be and editable if wanted.
 
+- **The sheet's tabs** (the operator, 18:07 PT: possibly "overly
+  complicated"; the halo itself is how you reach the other items). They
+  were added so switching sections takes one tap, not two (the icon, then
+  the item). A simpler shape that keeps the one tap: **no tabs; the arc
+  stays visible (dimmed) while a sheet is open,** the current item marked.
+  Another item switches the sheet; the current item, the icon, Escape or the
+  view closes. The halo is then its own navigation. To check on a phone: the
+  arc and the sheet together, without crowding.
+- **Edit and Inspect take two taps** (the planet, Edit, then the Edit button
+  in its sheet). For later or now: make the arc's Edit (or Inspect) item a
+  verb, like Home: one tap turns it on, and Done turns it off. Its sheet
+  would go.
+
 ## 4. Known limits (for the release notes)
 - The Edit panel and the Inspect panel are unchanged (H2 replaces them).
 - Mouse lock and first or third person are still keys ([M], [V]).
