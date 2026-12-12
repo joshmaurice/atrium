@@ -21,7 +21,7 @@ def ctl(**kw):
 
 
 class Page:
-    def __init__(self, browser, origin=A, path='/apps/client/local.html?bars=classic', ws_routes=None):
+    def __init__(self, browser, origin=A, path='/apps/client/local.html?bars=classic&connect=manual', ws_routes=None):
         self.ctx = browser.new_context(ignore_https_errors=True, viewport={'width': 1280, 'height': 800})
         self.page = self.ctx.new_page()
         self.errors = []

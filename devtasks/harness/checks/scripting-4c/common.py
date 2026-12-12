@@ -108,7 +108,7 @@ BOXPICK = """(name) => { const o = stage.scene.getObjectByName(name); if (!o) re
 
 # ---- the real sign-in (checks/signin-sync/authserver.mjs with HOOKS=1, on :8443/:8444) ----
 PW = 'correct-horse-battery-9'
-PAGE = '/apps/client/local.html?bars=classic'
+PAGE = '/apps/client/local.html?bars=classic&connect=manual'
 HOME = 'wss://127.0.0.1:8443/worlds/alice/home'
 
 
@@ -149,7 +149,7 @@ class Tab:
 
     def connect(self, url=HOME):
         if self.ev('atriumClient.connected'):          # the button reads Disconnect: leave first
-            self.page.click('#connectBtn'); self.wait('!atriumClient.connected', timeout=8000); time.sleep(0.5)
+            self.page.click('#disconnectBtn'); self.wait('!atriumClient.connected', timeout=8000); time.sleep(0.5)
         self.page.fill('#wsUrl', url); self.page.click('#connectBtn')
         ok = self.wait("(u) => atriumClient.connected && atriumClient._wsUrl === u && atriumClient.som", arg=url, timeout=20000)
         time.sleep(0.8); return ok

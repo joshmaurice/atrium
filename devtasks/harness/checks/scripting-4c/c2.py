@@ -46,7 +46,7 @@ with sync_playwright() as pw:
     a4.page.close(); v.page.wait_for_timeout(1000)
     hold = {'on': False, 'q': []}
     a5 = owner_tab(octx, 'A5', hold=hold)                 # in alice's home world, loaded normally
-    a5.page.click('#connectBtn'); a5.wait('!atriumClient.connected', timeout=8000); time.sleep(0.5)
+    a5.page.click('#disconnectBtn'); a5.wait('!atriumClient.connected', timeout=8000); time.sleep(0.5)
     hold['on'] = True                                     # the test world's load is held from its som-dump on
     a5.page.fill('#wsUrl', W); a5.page.click('#connectBtn')
     a5.wait("() => atriumClient.scriptHost?.active === true", timeout=10000)

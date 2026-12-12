@@ -23,7 +23,7 @@ with sync_playwright() as pw:
     br = launch(pw)
     k = 'grp' + key()
     a = Page(br); a.connect(f'wss://127.0.0.1:8443/w/{k}'); a.edit_on(); time.sleep(1)
-    b = Page(br, path='/apps/client/local.html?bars=classic&visitor'); b.connect(f'wss://127.0.0.1:8443/w/{k}'); time.sleep(1.5)
+    b = Page(br, path='/apps/client/local.html?bars=classic&connect=manual&visitor'); b.connect(f'wss://127.0.0.1:8443/w/{k}'); time.sleep(1.5)
     p0, q0 = a.ev(WORLDPOS, 'Child Pad'), a.ev(WORLDQ, 'Child Pad')
     print('  Child Pad world:', p0, q0)
     check(near(p0, [0, 0, 0]), 'Child Pad stands at the origin (Group at x 3, turned 90°)', p0)

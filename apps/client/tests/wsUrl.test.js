@@ -442,3 +442,21 @@ describe('isValidDestination', () => {
     assert.equal(isValidDestination('ws://example.com/'), true)
   })
 })
+// halos-1 (the operator at DEV, 2026-12-11) — a signed-out visitor's start
+import { guestStartUrl } from '../src/wsUrl.js'
+describe('guestStartUrl', () => {
+  test('https page: the commons at the root of the same server', () => {
+    assert.equal(guestStartUrl({ protocol: 'https:', host: 'example.com', pathname: '/apps/client/', search: '' }), 'wss://example.com/')
+  })
+  test('http page with a port: ws, same host and port', () => {
+    assert.equal(guestStartUrl({ protocol: 'http:', host: 'localhost:8080', pathname: '/apps/client/index.html', search: '?bars=classic' }), 'ws://localhost:8080/')
+  })
+  test('?connect=manual keeps the old start: nothing', () => {
+    assert.equal(guestStartUrl({ protocol: 'https:', host: 'example.com', pathname: '/', search: '?connect=manual' }), null)
+    assert.equal(guestStartUrl({ protocol: 'https:', host: 'example.com', pathname: '/', search: '?bars=classic&connect=manual' }), null)
+  })
+  test('a file page, or no location: nothing', () => {
+    assert.equal(guestStartUrl({ protocol: 'file:', host: '', pathname: '/x/index.html' }), null)
+    assert.equal(guestStartUrl(null), null)
+  })
+})

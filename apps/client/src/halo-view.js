@@ -42,7 +42,7 @@ import { setIfChanged } from './dom-write.js'
  * @param {(id: string) => HTMLElement|null} [deps.byId]
  */
 export function createHaloView(deps) {
-  const { viewport, getState, onHome, onDone, canPaste, onPaste } = deps
+  const { viewport, getState, onHome, onDone, canPaste, onPaste, onOpenSheet } = deps
   const $ = deps.byId ?? ((id) => document.getElementById(id))
 
   // ── The corner: notices, chips, then the planet and the gear ─────────────
@@ -95,14 +95,14 @@ export function createHaloView(deps) {
   // document until the end, and `getElementById` can't find an element inside
   // one (the visibility note sits inside #world-browser, which My worlds takes).
   const E = Object.fromEntries([
-    'auth-logged-out', 'auth-logged-in', 'world-browser', 'subbar-worlds', 'wsUrl', 'connectBtn',
+    'auth-logged-out', 'auth-logged-in', 'world-browser', 'subbar-worlds', 'wsUrl', 'connectBtn', 'disconnectBtn',
     'worldUrl', 'loadBtn', 'mode-switcher', 'edit-toggle-btn', 'inspect-toggle-btn', 'wb-visibility-note',
   ].map((id) => [id, $(id)]))
   const sections = {
     account: section('Account', [E['auth-logged-out'], E['auth-logged-in']]),
     worlds: section('My worlds', [E['world-browser'], sub('New world', E['subbar-worlds'])]),
     goto: section('Go to', [
-      row('World', E.wsUrl, E.connectBtn),
+      row('World', E.wsUrl, E.connectBtn, E.disconnectBtn),
       row('File', E.worldUrl, E.loadBtn),
     ]),
     view: section('View', [
@@ -290,6 +290,9 @@ export function createHaloView(deps) {
     // R5 — focus moves into the sheet itself: not into a text field, which
     // would pop a phone's keyboard up over the view
     sheet.focus({ preventScroll: true })
+    // the operator at DEV — the app may bring a sheet's content up to date
+    // (My worlds and Public and Delete fetch the saved worlds again)
+    onOpenSheet?.(id)
   }
 
   function refreshSheet(s) {
@@ -368,18 +371,13 @@ export function createHaloView(deps) {
     close({ focusIcon: true })
   }, true)
   // A control that takes you somewhere closes the halo once pressed, so the
-  // world is in view. Connect only when the press STARTS a connect: the same
-  // button is Disconnect while connected, and after a Disconnect the Go to
-  // sheet stays open for the next address (the operator at DEV). The state is
-  // read in the capture phase, before the button's own handler changes it.
-  let connectStarts = false
-  sections.goto.addEventListener('click', (e) => {
-    if (e.target === E.connectBtn) {
-      const c = connectionOf(getState())
-      connectStarts = c === 'off' || c === 'error'
-    }
-  }, true)
-  E.connectBtn?.addEventListener('click', () => { if (connectStarts) queueMicrotask(() => close()) })
+  // world is in view: Connect (with an address in the box) goes there, even
+  // from a connected world. Disconnect is its own button and leaves the Go to
+  // sheet open for the next address (the operator at DEV).
+  E.connectBtn?.addEventListener('click', () => {
+    if (E.wsUrl && !E.wsUrl.value.trim()) return
+    queueMicrotask(() => close())
+  })
   E.loadBtn?.addEventListener('click', () => queueMicrotask(() => close()))
   sections.worlds.addEventListener('change', (e) => {
     if (e.target?.id === 'wb-select') queueMicrotask(() => close())

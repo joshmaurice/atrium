@@ -10,7 +10,7 @@
 from sp import *
 
 class TouchPage(Page):
-    def __init__(self, browser, origin=A, path='/apps/client/local.html?bars=classic'):
+    def __init__(self, browser, origin=A, path='/apps/client/local.html?bars=classic&connect=manual'):
         self.ctx = browser.new_context(ignore_https_errors=True, viewport={'width': 1280, 'height': 800}, has_touch=True)
         self.page = self.ctx.new_page(); self.errors = []; self.console = []; self.failed = []
         self.page.on('pageerror', lambda e: self.errors.append(str(e)))

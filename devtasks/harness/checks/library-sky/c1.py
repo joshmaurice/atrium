@@ -30,5 +30,5 @@ with sync_playwright() as pw:
     p.page.click('#edit-toggle-btn'); time.sleep(0.3); print('after Edit off', p.ev(VIS))
     p.edit_on(); time.sleep(0.3); print('Edit back on', p.ev(VIS))
     p.page.click('#ep-library'); time.sleep(0.3)
-    p.page.click('#connectBtn'); p.wait('!atriumClient.connected'); time.sleep(0.5); print('after disconnect', p.ev(VIS))
+    p.page.click('#disconnectBtn'); p.wait('!atriumClient.connected'); time.sleep(0.5); print('after disconnect', p.ev(VIS))
     p.close(); br.close()

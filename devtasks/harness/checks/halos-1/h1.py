@@ -8,12 +8,16 @@
 # A guest and then alice, in one tab: every §4 control reached from its halo,
 # R2's closing tap, R7's left-out items, the chips (R10, R11, Done), Home, the
 # Public switch and Delete in the world halo, and the classic layout (R12).
+# Then the operator's DEV notes: a guest starts in the commons, Connect works
+# while connected, the address in the HUD, Create from a name, and a world's
+# Public or Private changed elsewhere showing here.
 # Prints PASS/FAIL per check, saves screenshots to $HARNESS_ROOT/shots/halos-1/,
 # and exits 1 on any FAIL.
 import os, sys, time, json
 from playwright.sync_api import sync_playwright
 
 ROOT = os.environ.get('HARNESS_ROOT', '/tmp/atrium-harness')
+VISJS = "() => { for (const v of ['hidden', 'visible']) { Object.defineProperty(document, 'visibilityState', { value: v, configurable: true }); document.dispatchEvent(new Event('visibilitychange')) } }"
 A = 'https://127.0.0.1:8443'
 PW = 'correct-horse-battery-9'
 SIZE = sys.argv[1] if len(sys.argv) > 1 else 'phone'
@@ -59,7 +63,7 @@ with sync_playwright() as p:
 
     # ── setup: alice, with a public world "garden" ───────────────────────────
     setup = br.new_context(ignore_https_errors=True)
-    sp = setup.new_page(); sp.goto(A + '/apps/client/local.html?bars=classic'); sp.wait_for_function('window.atriumClient', timeout=30000)
+    sp = setup.new_page(); sp.goto(A + '/apps/client/local.html?bars=classic&connect=manual'); sp.wait_for_function('window.atriumClient', timeout=30000)
     world = sp.evaluate("""async (pw) => {
       const j = (r) => r.json().catch(() => ({}))
       await fetch('/api/auth/register', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ username: 'alice', password: pw }) })
@@ -78,7 +82,27 @@ with sync_playwright() as p:
     pg = ctx.new_page(); errs = []
     pg.on('pageerror', lambda e: errs.append(str(e)))
     pg.on('dialog', lambda d: d.accept())
-    pg.goto(A + '/apps/client/local.html'); pg.wait_for_function('window.atriumClient && window.__halos', timeout=30000); time.sleep(1)
+    # ?connect=manual: this tab starts as a guest who isn't in a world yet (§0 has the default start)
+    pg.goto(A + '/apps/client/local.html?connect=manual'); pg.wait_for_function('window.atriumClient && window.__halos', timeout=30000); time.sleep(1)
+    check('?connect=manual: a guest stays out of any world', not pg.evaluate('window.atriumClient.connected'))
+
+    # ── 0. a guest starts in the commons (the operator at DEV) ──────────────
+    gc = br.new_context(ignore_https_errors=True, **VIEW)
+    gp = gc.new_page(); gerrs = []
+    gp.on('pageerror', lambda e: gerrs.append(str(e)))
+    gp.goto(A + '/apps/client/local.html'); gp.wait_for_function('window.__halos', timeout=30000)
+    try:
+        wait(gp, 'window.atriumClient.connected && window.atriumClient.som', 15000); time.sleep(1.0); started = True
+    except Exception:
+        started = False
+    url0 = gp.evaluate('window.atriumClient.wsUrl')
+    check('a guest lands in the commons when the page loads, no Connect needed', started and url0 == 'wss://127.0.0.1:8443/', url0)
+    check("the planet's dot is green at once", gp.evaluate("document.querySelector('.halo-badge').dataset.state") == 'connected')
+    hud0 = gp.text_content('#hud-address')
+    check("the HUD shows the world's address under its name", hud0 == 'wss://127.0.0.1:8443/' and shown(gp, '#hud-address'), hud0)
+    shot(gp, 'guest-start')
+    check('no page errors (the guest start)', not gerrs, gerrs)
+    gc.close()
 
     # ── 1. the layout ────────────────────────────────────────────────────────
     st = pg.evaluate("""() => ({ html: document.documentElement.className,
@@ -112,6 +136,7 @@ with sync_playwright() as p:
     wait(pg, 'window.atriumClient.connected && window.atriumClient.som'); time.sleep(1.2)
     check('Connect closes the halo, so the world is in view', not shown(pg, '#halo-sheet'))
     check("the planet's dot is green", pg.evaluate("document.querySelector('.halo-badge').dataset.state") == 'connected')
+    check('the HUD shows its address', pg.text_content('#hud-address') == GARDEN, pg.text_content('#hud-address'))
     open_halo(pg, 'world')
     check("a guest in alice's public world: This world, Inspect", items(pg) == ['here', 'edit'] and pg.text_content('#halo-arc .halo-item[data-id="edit"] .halo-label') == 'Inspect', items(pg))
     press(pg, '#halo-arc .halo-item[data-id="here"]'); time.sleep(0.2)
@@ -215,20 +240,37 @@ with sync_playwright() as p:
     check('Home is off while she is home', 'home(off)' in items(pg), items(pg))
     pg.keyboard.press('Escape'); time.sleep(0.2)
 
-    # ── 6b. Disconnect keeps the Go to sheet open (the operator at DEV) ─────
+    # ── 6b. Connect while connected; Disconnect apart (the operator at DEV) ─
+    pg.evaluate("window.__disc = 0; window.atriumClient.on('disconnected', () => window.__disc++)")
     open_sheet(pg, 'you', 'goto')
-    press(pg, '#connectBtn')
+    check('while connected, Go to has Connect and a Disconnect beside it', pg.text_content('#connectBtn') == 'Connect' and shown(pg, '#disconnectBtn'), pg.text_content('#connectBtn'))
+    shot(pg, 'goto-connected')
+    pg.fill('#wsUrl', GARDEN); press(pg, '#connectBtn')
+    wait(pg, "window.atriumClient.connected && (window.atriumClient._wsUrl || '').endsWith('/alice/garden') && window.atriumClient.som", 15000); time.sleep(1.0)
+    check('Connect from a connected world goes straight to the new address (no Disconnect)', pg.evaluate('window.__disc') == 0, pg.evaluate('window.__disc'))
+    check('and closes the halo', not pg.evaluate('window.__halos.isOpen()'))
+    check('the HUD follows (garden)', pg.text_content('#hud-address') == GARDEN, pg.text_content('#hud-address'))
+    open_sheet(pg, 'you', 'goto')
+    press(pg, '#connectBtn'); time.sleep(0.8)
+    check('Connect to the address you are already in does nothing', pg.evaluate('window.__disc') == 0 and pg.evaluate('window.atriumClient.connected'))
+    open_sheet(pg, 'you', 'goto')
+    press(pg, '#disconnectBtn')
     wait(pg, '!window.atriumClient.connected'); time.sleep(0.5)
     check('Disconnect leaves the Go to sheet open for the next address', shown(pg, '#halo-sheet') and shown(pg, '#wsUrl'))
+    check('Disconnect hides once you are out; the HUD address goes', not shown(pg, '#disconnectBtn') and (pg.text_content('#hud-address') or '') == '')
     pg.keyboard.press('Escape'); time.sleep(0.2)
     open_halo(pg, 'you'); press(pg, '#halo-arc .halo-item[data-id="home"]')
     wait(pg, "window.atriumClient.connected && (window.atriumClient._wsUrl || '').endsWith('/alice/home')", 15000); time.sleep(1.0)
 
     # ── 7. Delete from the world halo (small-fixes R13): back home ───────────
     open_sheet(pg, 'you', 'worlds')
-    pg.fill('#wb-slug', 'spare'); pg.fill('#wb-name', 'Spare'); press(pg, '#wb-create-btn'); time.sleep(1.2)
-    pg.select_option('#wb-select', label=pg.evaluate("[...document.getElementById('wb-select').options].find(o => o.textContent.startsWith('Spare')).textContent"))
-    wait(pg, "window.atriumClient.connected && (window.atriumClient._wsUrl || '').endsWith('/alice/spare')", 15000); time.sleep(1.2)
+    pg.fill('#wb-name', 'Spare Room')
+    slug = pg.evaluate("document.getElementById('wb-slug').value")
+    check('Create: the address fills from the name (the operator at DEV)', slug == 'spare-room', slug)
+    shot(pg, 'create-from-name')
+    press(pg, '#wb-create-btn'); time.sleep(1.2)
+    pg.select_option('#wb-select', label=pg.evaluate("[...document.getElementById('wb-select').options].find(o => o.textContent.startsWith('Spare Room')).textContent"))
+    wait(pg, "window.atriumClient.connected && (window.atriumClient._wsUrl || '').endsWith('/alice/spare-room')", 15000); time.sleep(1.2)
     check('choosing a world in My worlds opens it and closes the halo', not shown(pg, '#halo-sheet'))
     open_sheet(pg, 'world', 'visibility')
     pg.click('#wb-world-actions button.danger')
@@ -245,7 +287,7 @@ with sync_playwright() as p:
     cc = br.new_context(ignore_https_errors=True, **VIEW)
     cp = cc.new_page(); cerrs = []
     cp.on('pageerror', lambda e: cerrs.append(str(e)))
-    cp.goto(A + '/apps/client/local.html?bars=classic'); cp.wait_for_function('window.atriumClient', timeout=30000); time.sleep(1)
+    cp.goto(A + '/apps/client/local.html?bars=classic&connect=manual'); cp.wait_for_function('window.atriumClient', timeout=30000); time.sleep(1)
     c = cp.evaluate("""() => ({ html: document.documentElement.className, halos: !!window.__halos,
       cluster: !!document.getElementById('halo-cluster'), toolbar: getComputedStyle(document.querySelector('.toolbar')).display,
       undoText: document.getElementById('ep-undo').textContent })""")
@@ -310,6 +352,22 @@ with sync_playwright() as p:
     rp.click('#halo-gear'); time.sleep(0.3)
     rp.keyboard.up('KeyW'); time.sleep(0.2)
     check('S4: W held when the gear opened is let go on release', held and not rp.evaluate("window.stage.nav._keys.has('KeyW')"), held)
+    rp.keyboard.press('Escape'); time.sleep(0.2)
+    # the operator at DEV: Public or Private changed elsewhere shows here
+    open_sheet(rp, 'you', 'worlds')
+    rp.select_option('#wb-select', label=rp.evaluate("[...document.getElementById('wb-select').options].find(o => o.textContent.startsWith('Garden')).textContent"))
+    wait(rp, "window.atriumClient.connected && (window.atriumClient._wsUrl || '').endsWith('/alice/garden') && window.atriumClient.som", 15000); time.sleep(1.0)
+    setvis = "async (v) => { const a = await (await fetch('/api/worlds')).json(); const w = (a.worlds ?? a).find(x => x.slug === 'garden'); await fetch('/api/worlds/' + w.id, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ visibility: v }) }) }"
+    rp.evaluate(setvis, 'private'); time.sleep(0.3)   # as another device would
+    open_halo(rp, 'world'); press(rp, '#halo-arc .halo-item[data-id="visibility"]'); time.sleep(1.0)
+    sw = rp.evaluate("document.querySelector('#wb-world-actions .wb-vis-toggle input').checked")
+    check('a world made private elsewhere shows Private when Public and Delete opens', sw is False, sw)
+    rp.keyboard.press('Escape'); time.sleep(0.2)
+    rp.evaluate(setvis, 'public'); time.sleep(0.3)
+    rp.evaluate(VISJS); time.sleep(1.2)
+    open_halo(rp, 'world')
+    lbl = rp.text_content('#halo-arc .halo-item[data-id="visibility"] .halo-label')
+    check('and made public again, shows Public when the page comes back into view', lbl == 'Public', lbl)
     rp.keyboard.press('Escape')
     check('no page errors (the review checks)', not rerrs, rerrs)
     rc.close()

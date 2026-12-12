@@ -121,7 +121,7 @@ def one_run(br, w, label, logid, log_lines_before):
         pg = ctx.new_page(); errs = []; pg.on('pageerror', lambda e, errs=errs: errs.append(str(e)))
         pg.goto(A + PAGE); pg.wait_for_function('window.atriumClient && window.stage', timeout=30000); pg.wait_for_timeout(1000)
         if pg.evaluate('atriumClient.connected'):          # an anonymous page may have auto-connected: leave first
-            pg.click('#connectBtn'); pg.wait_for_function('!atriumClient.connected', timeout=8000); pg.wait_for_timeout(500)
+            pg.click('#disconnectBtn'); pg.wait_for_function('!atriumClient.connected', timeout=8000); pg.wait_for_timeout(500)
         cdp = ctx.new_cdp_session(pg); cdp.send('Performance.enable')
         frames = []
         if i == 0:

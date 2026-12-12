@@ -6,7 +6,7 @@ import { AtriumClient }          from '@atrium/client'
 import { LabelOverlay }          from './LabelOverlay.js'
 import { Stage, PointerInputBridge, initDocumentView, createSkyLoader, buildAvatarDescriptor, buildTeleporterDescriptor, buildPrimitiveDescriptor, setNodeVisible, applyVisibility, visibleHits } from '@atrium/renderer-three'
 import { register, login, logout, me } from './auth.js'
-import { computeWsUrl, buildWorldWsUrl, resolveWorldAddress, isValidDestination, shouldUseFileBase, sameOriginAsAccount } from './wsUrl.js'
+import { computeWsUrl, guestStartUrl, buildWorldWsUrl, resolveWorldAddress, isValidDestination, shouldUseFileBase, sameOriginAsAccount } from './wsUrl.js'
 import { createTeleportTrigger, TELEPORT_TRIGGER_RADIUS, nearSpawn, padNearSpawn } from './teleport-trigger.js'
 import { isTeleporter, teleporterDestination } from './teleporter-marker.js'
 import { teleporterLabel } from './teleporter-label.js'
@@ -67,6 +67,7 @@ import { setIfChanged } from './dom-write.js'   // small-fixes R4
 import { createAuthSync, createConnectPath, NOTICE, ownLoginPlan } from './auth-sync.js'   // signin-sync I2–I4, r2 J1/J2; small-fixes R1
 import { createHaloView } from './halo-view.js'   // halos-1
 import { homeReason } from './halo-model.js'
+import { slugFromName } from './world-names.js'
 
 // halos-1 (PREBRIEF-halos.md) — the gear and the planet replace the bars at the
 // top, unless the address asks for the old layout (HL-L8, R12: `?bars=classic`,
@@ -90,12 +91,17 @@ const loadBtn       = document.getElementById('loadBtn')
 // Capture account-server WS base at startup
 const accountWsBase = computeWsUrl(window.location)
 const connectBtn    = document.getElementById('connectBtn')
+// halos-1 (the operator at DEV) — Connect goes to the address in the box even
+// while connected (the connection moves, as a teleport does); leaving is this
+// button's, shown while connected.
+const disconnectBtn = document.getElementById('disconnectBtn')
 const statusDot     = document.getElementById('statusDot')
 const viewportEl    = document.getElementById('viewport')
 const overlayEl     = document.getElementById('overlay')
 const hudWorldEl    = document.getElementById('hud-world')
 const hudYouEl      = document.getElementById('hud-you')
 const hudPeersEl    = document.getElementById('hud-peers')
+const hudAddressEl  = document.getElementById('hud-address')   // halos-1
 const hudHintEl     = document.getElementById('hud-hint')
 // touch-nav T4 — the stick, its knob, the first-person button and the gesture state
 const touchStickEl  = document.getElementById('touch-stick')
@@ -178,6 +184,7 @@ function renderAuthState(user) {
     wbList.innerHTML = ''
     halos?.worldActionsEl.replaceChildren()   // halos-1 — the world halo's switch and Delete
     wbSyncChoice = null   // small-fixes R13 — no row, nothing to follow
+    wbApplyFresh = null
     wbWorlds = []
   }
   refreshHalos()
@@ -325,7 +332,7 @@ function toggleAuthMode() {
 // World browser
 // ---------------------------------------------------------------------------
 
-async function refreshWorldList() {
+async function refreshWorldList({ inPlace = false } = {}) {
   // signin-sync Rev 1, M2 — note the auth generation this request starts
   // under. When the response arrives under a different one, it belongs to an
   // earlier sign-in and is dropped, a 401 included.
@@ -342,6 +349,9 @@ async function refreshWorldList() {
     if (!res.ok) return
     const worlds = await res.json()
     if (authSync.currentGeneration() !== gen) return
+    // halos-1 — a look for changes made elsewhere updates the row in place
+    // when it lists the same worlds, so nothing is rebuilt under a finger
+    if (inPlace && wbApplyFresh?.(worlds)) return
     renderWorldList(worlds)
   } catch {
     // Network error — leave current list visible
@@ -359,6 +369,19 @@ async function refreshWorldList() {
 var wbChosenId = null      // the world this tab is in, when it is in the list
 var wbWorlds = []          // the list the row was drawn from
 var wbSyncChoice = null    // set while a row exists: follows the connected world
+var wbApplyFresh = null    // halos-1 — set while a row exists: takes a fresh list in place
+
+/**
+ * halos-1 (the operator at DEV, 2026-12-11) — a world made public or private
+ * on another device showed here only after signing in again: the list was
+ * fetched only at sign-in and after this tab's own changes. It is fetched
+ * again when My worlds or Public and Delete opens, and when the page comes
+ * back into view (switching back to the phone or the laptop).
+ */
+function refreshWorldsFromElsewhere() {
+  if (!currentUser) return
+  refreshWorldList({ inPlace: true })
+}
 
 /** R12 — an option's label: "name (slug · time)". */
 function worldOptionLabel(w) {
@@ -404,6 +427,7 @@ function renderWorldList(worlds) {
   actionsEl?.replaceChildren()
   wbWorlds = Array.isArray(worlds) ? worlds : []
   wbSyncChoice = null
+  wbApplyFresh = null
   if (wbWorlds.length === 0) { refreshHalos(); return }   // the outside review's S5: no world, no Public item
 
   // R13 (SF-L5) — the row shows the world this tab is in, and nothing else
@@ -463,6 +487,20 @@ function renderWorldList(worlds) {
     refreshHalos()   // halos-1 — the world halo's Public item follows the world you are in
   }
   showChoice()
+
+  // halos-1 — a fresh copy of the same worlds (the same ids and names, in the
+  // same order) updates the switch where it is; anything else redraws the row.
+  // While the switch's request is in flight its answer decides, so the copy is
+  // left alone (true: nothing to redraw).
+  wbApplyFresh = (fresh) => {
+    if (select.disabled) return true
+    if (!Array.isArray(fresh) || fresh.length !== wbWorlds.length) return false
+    const same = fresh.every((w, i) => w.id === wbWorlds[i].id && worldOptionLabel(w) === worldOptionLabel(wbWorlds[i]))
+    if (!same) return false
+    wbWorlds = fresh
+    showChoice()
+    return true
+  }
 
   // SF-L5 — the row follows the connection: a connect to one of these worlds
   // (choosing it here, a teleport, a sign-in's reconnect), a disconnect.
@@ -844,6 +882,9 @@ function updateHud() {
   hudYouEl.textContent = client.connected && client.displayName
     ? `You: ${client.displayName}`
     : ''
+  // halos-1 (the operator at DEV) — the address of the world you're in, so it
+  // is always on screen, not only in This world and Go to.
+  if (hudAddressEl) hudAddressEl.textContent = client.connected ? (client.wsUrl || currentWorldUrl || '') : ''
 }
 
 function updateHintText() {
@@ -897,7 +938,8 @@ function setConnectionState(state) {
     connectBtn.textContent = 'Connecting...'
     connectBtn.disabled    = true
   } else if (state === 'connected') {
-    connectBtn.textContent = 'Disconnect'
+    // halos-1 — still Connect: a press goes to the address in the box.
+    connectBtn.textContent = 'Connect'
     connectBtn.disabled    = false
   } else {
     // disconnected or error
@@ -907,6 +949,8 @@ function setConnectionState(state) {
     loadBtn.disabled = false
     loadBtn.title = 'Load a static file'
   }
+
+  if (disconnectBtn) disconnectBtn.hidden = (state !== 'connected')
 
   // Update Load button state based on connection status
   loadBtn.disabled = (state === 'connected')
@@ -952,6 +996,24 @@ function autoConnectToHomeWorld(user, { confirmedUser } = {}) {
     onError: (msg) => { console.warn(`[app] home world connect failed: ${msg}`) },
     confirmedUser,
   })
+}
+
+/**
+ * halos-1 (the operator at DEV, 2026-12-11) — a signed-out visitor lands in
+ * the commons when the page loads, as a signed-in one lands at home. The
+ * address is the one Connect would use (`guestStartUrl`); `?connect=manual`
+ * keeps the old start, where nothing connects until you press Connect. It
+ * goes through the one connect path, like every other connect site. A failure
+ * is only logged: the planet's dot shows it, and Go to is where to try again.
+ */
+function autoConnectToCommons() {
+  if (client.connected) return
+  const url = guestStartUrl(window.location)
+  if (!url) return
+  setConnectionState('connecting')
+  trackConnect(url, { avatar: buildAvatarDescriptor() }, {
+    onError: (msg) => { console.warn(`[app] commons connect failed: ${msg}`) },
+  }).catch(() => {})
 }
 
 // ---------------------------------------------------------------------------
@@ -1603,7 +1665,7 @@ loadBtn.addEventListener('click', async () => {
     if (client.connected) {
       // #7: no WS world URL while connected branch; Load works only
       // when disconnected. While connected, use Connect or Disconnect.
-      showOverlay('Disconnect to open a file or connect to a new world')
+      showOverlay('Disconnect to open a file')
     } else {
       showOverlay('Loading…')
       if (url.endsWith('.json')) {
@@ -1632,14 +1694,16 @@ loadBtn.addEventListener('click', async () => {
 // ---------------------------------------------------------------------------
 
 function handleConnect() {
-  if (client.connected) {
-    client.disconnect()
-    return
-  }
-  // Hide failure panel at start of user-initiated Connect
-  hideTeleportFailurePanel()
+  // halos-1 (the operator at DEV) — Connect no longer doubles as Disconnect:
+  // while connected it goes to the address in the box, and the client's
+  // connect replaces the current connection (the path a teleport takes). The
+  // address you're already in is left alone, rather than leaving and coming
+  // back.
   const wsUrl = wsUrlInput.value.trim()
   if (!wsUrl) return
+  if (client.connected && isCurrentAddress(wsUrl)) return
+  // Hide failure panel at start of user-initiated Connect
+  hideTeleportFailurePanel()
   setConnectionState('connecting')
   const worldUrl = worldUrlInput.value.trim()
   const connectOpts = { avatar: buildAvatarDescriptor() }
@@ -1687,6 +1751,13 @@ connectBtn.addEventListener('contextmenu', (e) => {
 })
 
 connectBtn.addEventListener('click', handleConnect)
+disconnectBtn?.addEventListener('click', () => { if (client.connected) client.disconnect() })
+
+/** halos-1 — is `url` the world this tab is connected to? (a trailing slash aside) */
+function isCurrentAddress(url) {
+  const norm = (u) => String(u || '').trim().replace(/\/+$/, '')
+  return !!currentWorldUrl && norm(url) === norm(currentWorldUrl)
+}
 
 // ---------------------------------------------------------------------------
 // The destination form — opened by the panel's Teleporter button (edit-polish-2
@@ -4217,11 +4288,18 @@ authLogoutBtn.addEventListener('click', async () => {
 // World browser actions
 // ---------------------------------------------------------------------------
 
+// halos-1 (the operator at DEV) — Create needs only a name: the address box
+// fills from it as you type (`slugFromName`), until you type in the box
+// yourself; emptying the box hands it back to the name.
+let wbSlugTyped = false
+wbName.addEventListener('input', () => { if (!wbSlugTyped) wbSlug.value = slugFromName(wbName.value) })
+wbSlug.addEventListener('input', () => { wbSlugTyped = wbSlug.value.trim() !== '' })
+
 wbCreateBtn.addEventListener('click', async () => {
-  const slug = wbSlug.value.trim()
   const name = wbName.value.trim()
+  const slug = wbSlug.value.trim() || slugFromName(name)
   if (!slug) {
-    wbError.textContent = 'Slug is required'
+    wbError.textContent = name ? 'Give the world a name with a letter or a digit in it' : 'Give the world a name'
     return
   }
   wbCreateBtn.disabled = true
@@ -4239,6 +4317,7 @@ wbCreateBtn.addEventListener('click', async () => {
     }
     wbSlug.value = ''
     wbName.value = ''
+    wbSlugTyped = false
     refreshWorldList()
   } catch (err) {
     wbError.textContent = 'Create failed: ' + err.message
@@ -4827,6 +4906,9 @@ me().then(user => {
     if (!client.connected) {
       autoConnectToHomeWorld(user)
     }
+  } else {
+    // halos-1 — a definite "signed out" (not a failed check, below): the commons.
+    autoConnectToCommons()
   }
 // Z5 — `auth.js`'s `me()` throws on any status but 401 and on a network error,
 // so a transient 502 from `/api/auth/me` was an UNHANDLED REJECTION: a page
@@ -4849,6 +4931,7 @@ me().then(user => {
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'hidden') return
   authSync.handleVisible()
+  refreshWorldsFromElsewhere()   // halos-1 — a change made on another device
 })
 
 // 2. Another tab says the sign-in changed. The message carries no identity;
@@ -5557,6 +5640,7 @@ if (HALOS_ON) {
     onDone: (kind) => { if (kind === 'edit') setEditMode(false); else setInspectMode(false) },
     canPaste: () => !!epPaste && !epPaste.disabled && modes.edit,
     onPaste: () => epPaste?.click(),
+    onOpenSheet: (id) => { if (id === 'worlds' || id === 'visibility') refreshWorldsFromElsewhere() },
   })
   // A list drawn before the view existed put its switch and Delete in the row.
   if (wbWorlds.length) renderWorldList(wbWorlds)

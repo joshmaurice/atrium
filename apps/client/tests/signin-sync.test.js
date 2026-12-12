@@ -208,8 +208,9 @@ describe('§6.4 the six connect sites', () => {
 
     const wrappers = (stripped.match(/trackConnect\(/g) ?? []).length
     // small-fixes R2 adds the seventh: this tab's own sign-in reconnecting to
-    // the same world (`reconnectSignedIn`).
-    assert.equal(wrappers, 7, 'the seven call sites (the path itself is in auth-sync.js)')
+    // the same world (`reconnectSignedIn`). halos-1 adds the eighth: a
+    // signed-out visitor's start in the commons (`autoConnectToCommons`).
+    assert.equal(wrappers, 8, 'the eight call sites (the path itself is in auth-sync.js)')
 
     // r2 J1/J2 — the path itself moved into auth-sync.js so it can be driven
     // in a test against the real guard; app.js binds its transport and page

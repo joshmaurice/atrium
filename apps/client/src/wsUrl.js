@@ -63,6 +63,25 @@ export function buildWorldWsUrl(baseUrl, username, slug) {
 }
 
 /**
+ * halos-1 (the operator at DEV, 2026-12-11) — where a signed-out visitor goes
+ * when the page loads: the commons, at the root of this page's own server
+ * (`wss://host/`, which the server maps to its default world), so nobody has
+ * to open Go to and press Connect to be somewhere. `null` — stay put — for a page not served over
+ * http(s) (a file:// page has no server of its own) and when the address asks
+ * for `?connect=manual` (someone who only wants to look at a file).
+ *
+ * @param {{ protocol: string, host: string, pathname?: string, search?: string }} location
+ * @returns {string|null}
+ */
+export function guestStartUrl(location) {
+  if (!location || !location.host) return null
+  if (location.protocol !== 'https:' && location.protocol !== 'http:') return null
+  const params = new URLSearchParams(location.search || '')
+  if (params.get('connect') === 'manual') return null
+  return new URL('/', computeWsUrl(location)).href
+}
+
+/**
  * Convert a WebSocket origin to its HTTP equivalent.
  *
  * Pure function — replaces ws:// with http:// or wss:// with https://

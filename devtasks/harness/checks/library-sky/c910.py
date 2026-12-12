@@ -40,7 +40,7 @@ with sync_playwright() as pw:
     print('C10: visitor console', [c for c in v.console if '[sky]' in c], 'visitor bg', v.bg())
     b.page.screenshot(path=SHOTS + '/r2-c10-oversize-B.png')
     # A reloads the world (reconnect) and sees the refusal on world:loaded
-    a.page.click('#connectBtn'); a.wait('!atriumClient.connected'); time.sleep(0.5)
+    a.page.click('#disconnectBtn'); a.wait('!atriumClient.connected'); time.sleep(0.5)
     a.console.clear()
     a.connect('wss://127.0.0.1:8443/w/c910'); a.edit_on(); time.sleep(4)
     print('C10: A after reconnect', a.ev(STATE))

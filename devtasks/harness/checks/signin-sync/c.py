@@ -16,7 +16,7 @@ ROOT = os.environ.get('HARNESS_ROOT', '/tmp/atrium-harness')
 DB = os.environ.get('AUTH_DB', ROOT + '/auth.db')
 A = 'https://127.0.0.1:8443'
 B = 'https://127.0.0.1:8444'
-PAGE = '/apps/client/local.html?bars=classic'
+PAGE = '/apps/client/local.html?bars=classic&connect=manual'
 PW = 'correct-horse-battery-9'
 fails = []
 
@@ -98,7 +98,7 @@ class Tab:
 
     def disconnect(self):
         if self.ev('window.atriumClient.connected'):
-            self.page.click('#connectBtn')
+            self.page.click('#disconnectBtn')
             self.wait('!window.atriumClient.connected')
 
 def show(tab):

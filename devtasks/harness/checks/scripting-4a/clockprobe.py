@@ -16,7 +16,7 @@ with sync_playwright() as pw:
     for p, n in ((a, 'A'), (d, 'D')):
         print(n, 'frame ms', p.ev("() => new Promise(r => { const t = []; let last = performance.now(); let k = 0; function f(now) { t.push(now - last); last = now; if (++k < 20) requestAnimationFrame(f); else r(t.slice(2).map(x => +x.toFixed(1))) } requestAnimationFrame(f) })"))
     # a fresh burst on an idle page: force a discontinuity-free rebuild by reconnecting
-    d.page.click('#connectBtn'); d.wait('!atriumClient.connected'); d.page.wait_for_timeout(500)
+    d.page.click('#disconnectBtn'); d.wait('!atriumClient.connected'); d.page.wait_for_timeout(500)
     d.page.click('#connectBtn'); d.wait('atriumClient.connected && atriumClient.som'); d.page.wait_for_timeout(3000)
     print('D reconnected (template cached?)', d.ev(SAMPLES))
     br.close()

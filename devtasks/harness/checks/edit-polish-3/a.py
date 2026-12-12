@@ -44,7 +44,7 @@ with sync_playwright() as pw:
     p.page.click('#tp-form-cancel'); time.sleep(0.2)
     # C9b: reconnect with a URL typed (not checked)
     p.page.click('#ep-model'); p.page.fill('#model-url-input', 'https://example.com/typed.glb'); time.sleep(0.2)
-    p.page.click('#connectBtn'); p.wait('!atriumClient.connected'); time.sleep(0.5)
+    p.page.click('#disconnectBtn'); p.wait('!atriumClient.connected'); time.sleep(0.5)
     print('C9 after disconnect', p.ev(FORMS))
     p.page.click('#connectBtn'); p.wait('atriumClient.connected && atriumClient.som'); time.sleep(0.8)
     p.edit_on(); p.page.click('#ep-model'); time.sleep(0.3)

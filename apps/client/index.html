@@ -204,7 +204,7 @@
     font-size: 12px;
   }
   #subbar-worlds .wb-create input:focus { outline: none; border-color: #a78bfa; }
-  #subbar-worlds .wb-create input#wb-slug { width: 120px; }
+  #subbar-worlds .wb-create input#wb-slug { width: 150px; }
   #subbar-worlds .wb-create input#wb-name { width: 160px; }
 
   /* ── World browser ────────────────────────────────── */
@@ -249,7 +249,7 @@
     font-size: 12px;
   }
   .wb-create input:focus { outline: none; border-color: #a78bfa; }
-  .wb-create input#wb-slug { width: 120px; }
+  .wb-create input#wb-slug { width: 150px; }
   .wb-create input#wb-name { width: 160px; }
 
   #wb-error {
@@ -429,6 +429,8 @@
     min-width: 180px;
   }
   #hud div:empty { display: none; }
+  /* halos-1 (the operator at DEV) — the world's address, under its name */
+  #hud-address { font-size: 10.5px; color: #94a3b8; line-height: 1.5; overflow-wrap: anywhere; max-width: calc(100vw - 48px); }
 
   /* ── Overlay — transient load/error status ────────── */
   #overlay {
@@ -829,6 +831,7 @@
   <input id="wsUrl" type="text" placeholder="wss://host/worlds/user/slug" style="width:180px" />
   <div class="status-dot" id="statusDot"></div>
   <button id="connectBtn">Connect</button>
+  <button id="disconnectBtn" hidden>Disconnect</button>
   <select id="mode-switcher">
     <option value="WALK">Walk</option>
     <option value="ORBIT">Orbit</option>
@@ -840,8 +843,8 @@
   <div id="subbar-worlds" style="display:none">
     <div class="wb-header">My Worlds</div>
     <div class="wb-create">
-      <input id="wb-slug" type="text" placeholder="slug" />
       <input id="wb-name" type="text" placeholder="World name" />
+      <input id="wb-slug" type="text" placeholder="address (from the name)" title="The last part of the world's address. It is made from the name; change it if you like." />
       <button id="wb-create-btn" class="primary">Create</button>
     </div>
   </div>
@@ -886,6 +889,7 @@
 <div id="viewport">
   <div id="hud">
     <div id="hud-world"></div>
+    <div id="hud-address"></div>
     <div id="hud-you"></div>
     <div id="hud-peers"></div>
   </div>

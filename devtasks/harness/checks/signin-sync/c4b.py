@@ -5,7 +5,7 @@ import os, sys, time, sqlite3
 sys.path.insert(0, '/tmp/ah/ss')
 import importlib.util
 from playwright.sync_api import sync_playwright
-A='https://127.0.0.1:8443'; PAGE='/apps/client/local.html?bars=classic'; PW='correct-horse-battery-9'
+A='https://127.0.0.1:8443'; PAGE='/apps/client/local.html?bars=classic&connect=manual'; PW='correct-horse-battery-9'
 with sync_playwright() as p:
     br = p.chromium.launch(args=['--use-gl=swiftshader','--enable-unsafe-swiftshader','--ignore-gpu-blocklist'])
     pg = br.new_context(ignore_https_errors=True).new_page()
