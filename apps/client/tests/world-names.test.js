@@ -30,3 +30,9 @@ test('slugFromName: at most 48 characters, never ending in a dash', () => {
   assert.ok(s.length <= 48 && !s.endsWith('-'), s)
   assert.equal(s, 'a'.repeat(47))
 })
+
+test('slugFromName: the limit never cuts a character in half (the fresh check)', () => {
+  const s = slugFromName('a'.repeat(47) + '𠀀𠀀')
+  assert.equal(Array.from(s).length, 48)
+  assert.doesNotThrow(() => encodeURIComponent(s))
+})

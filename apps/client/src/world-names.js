@@ -15,14 +15,15 @@
  * @returns {string}
  */
 export function slugFromName(name) {
-  const s = String(name ?? '')
+  const s0 = String(name ?? '')
     .normalize('NFKD')
     .replace(/([A-Za-z])\p{M}+/gu, '$1')   // a Latin letter's accents (é → e)
     .normalize('NFC')                       // every other mark goes back (й stays й)
     .toLowerCase()
     .replace(/[^\p{L}\p{N}]+/gu, '-')  // anything else between words: one dash
     .replace(/^-+|-+$/g, '')
-    .slice(0, 48)
-    .replace(/-+$/, '')
-  return s === 'home' ? 'home-world' : s
+  // 48 characters at most, counted whole (a slice by UTF-16 units could cut
+  // one in half, and encodeURIComponent throws on half a character)
+  const cut = Array.from(s0).slice(0, 48).join('').replace(/-+$/, '')
+  return cut === 'home' ? 'home-world' : cut
 }

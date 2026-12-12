@@ -382,7 +382,13 @@ var wbApplyFresh = null    // halos-1 — set while a row exists: takes a fresh 
  */
 function refreshWorldsFromElsewhere() {
   if (!currentUser) return
-  refreshWorldList({ inPlace: true })
+  // The fresh check's S1 — the page first confirms who it is: a tab that
+  // missed a sign-in elsewhere would otherwise fetch the cookie's new user's
+  // list and show it under the old name. A change found here is handled by the
+  // sync itself (which redraws the list for the new user).
+  authSync.syncAuth().then((result) => {
+    if (!result?.changed && currentUser) refreshWorldList({ inPlace: true })
+  }, () => {})
 }
 
 /** R12 — an option's label: "name (slug · time)". */
@@ -497,9 +503,19 @@ function renderWorldList(worlds) {
   wbApplyFresh = (fresh) => {
     if (select.disabled) return true
     if (!Array.isArray(fresh) || fresh.length !== wbWorlds.length) return false
-    const same = fresh.every((w, i) => w.id === wbWorlds[i].id && worldOptionLabel(w) === worldOptionLabel(wbWorlds[i]))
-    if (!same) return false
+    // The fresh check's S4 — the same worlds by id; their labels (a change
+    // elsewhere moves the save time) and order (the server sorts by it) may
+    // differ, and are brought up to date on the options already there.
+    const byId = new Map([...select.options].filter((o) => o.value).map((o) => [o.value, o]))
+    if (!fresh.every((w) => byId.has(w.id))) return false
+    for (const w of fresh) {
+      const o = byId.get(w.id)
+      const label = worldOptionLabel(w)
+      if (o.textContent !== label) o.textContent = label
+      select.appendChild(o)   // moves it (the same element), in the list's order
+    }
     wbWorlds = fresh
+    select.value = wbChosenId ?? ''
     showChoice()
     return true
   }
@@ -886,7 +902,12 @@ function updateHud() {
     : ''
   // halos-1 (the operator at DEV) — the address of the world you're in, so it
   // is always on screen, not only in This world and Go to.
-  if (hudAddressEl) hudAddressEl.textContent = client.connected ? (client.wsUrl || currentWorldUrl || '') : ''
+  if (hudAddressEl) hudAddressEl.textContent = client.connected ? readableAddress(client.wsUrl || currentWorldUrl || '') : ''
+}
+
+/** halos-1 — an address as people read it: a non-Latin name, not %E6%9D%B1… */
+function readableAddress(url) {
+  try { return decodeURI(url) } catch { return url }
 }
 
 function updateHintText() {
@@ -1009,12 +1030,17 @@ function autoConnectToHomeWorld(user, { confirmedUser } = {}) {
  * is only logged: the planet's dot shows it, and Go to is where to try again.
  */
 function autoConnectToCommons() {
-  if (client.connected) return
+  // the fresh check's nit — not when the visitor has already started a
+  // connect of their own (or loaded a file) before the sign-in check answered
+  if (client.connected || haloConnection !== 'off' || client.som) return
   const url = guestStartUrl(window.location)
   if (!url) return
   setConnectionState('connecting')
   trackConnect(url, { avatar: buildAvatarDescriptor() }, {
-    onError: (msg) => { console.warn(`[app] commons connect failed: ${msg}`) },
+    onError: (msg) => {
+      console.warn(`[app] commons connect failed: ${msg}`)
+      if (!client.connected) setConnectionState('error')   // the planet's dot says so
+    },
   }).catch(() => {})
 }
 
@@ -1521,7 +1547,8 @@ viewportEl.addEventListener('drop', async (e) => {
   if (!file) return
   // Reject drops while connected (pre-brief #15)
   if (client.connected) {
-    showOverlay('Disconnect to open a local file')
+    // the fresh check's S2 — with the halos, Disconnect is in Go to
+    showOverlay(HALOS_ON ? 'To open a file, leave this world first: ⚙ → Go to → Disconnect' : 'Disconnect to open a local file')
     return
   }
   overlayEl.textContent = 'Loading…'
@@ -4906,7 +4933,9 @@ me().then(user => {
     // Auto-connect to home world on page load if a valid session exists
     // and we're not already connected.
     if (!client.connected) {
-      autoConnectToHomeWorld(user)
+      // the fresh check (outside its range) — a failed home connect is logged by
+      // its onError; unhandled, the rejection was a page error
+      autoConnectToHomeWorld(user)?.catch(() => {})
     }
   } else {
     // halos-1 — a definite "signed out" (not a failed check, below): the commons.
@@ -4932,7 +4961,7 @@ me().then(user => {
 //    laptop, a throttled background tab), so this is what catches it up.
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'hidden') return
-  authSync.handleVisible()
+  authSync.handleVisible()        // shared with the list's own check below (one request)
   refreshWorldsFromElsewhere()   // halos-1 — a change made on another device
 })
 
@@ -5617,7 +5646,7 @@ function haloState() {
     atHome: !!(client.connected && homeUrl && currentWorldUrl && trim(currentWorldUrl) === trim(homeUrl)),
     clipboardName: clipboard?.descriptor?.name ?? null,
     worldName: hudWorldEl.textContent.replace(/^World:\s*/, '') || null,
-    worldAddress: client.wsUrl || currentWorldUrl || null,
+    worldAddress: (client.wsUrl || currentWorldUrl) ? readableAddress(client.wsUrl || currentWorldUrl) : null,
   }
 }
 
@@ -5646,7 +5675,11 @@ async function renameWorld(typed) {
     method: 'PUT',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ name }),
-  }).then(async (res) => res.ok ? { ok: true } : { ok: false, message: (await res.json().catch(() => ({}))).error || `status ${res.status}` },
+  }).then(async (res) => {
+    if (res.ok) return { ok: true }
+    if (res.status === 401) authSync.syncAuth()   // signed out elsewhere: the one re-check handles it
+    return { ok: false, message: (await res.json().catch(() => ({}))).error || `status ${res.status}` }
+  },
     (err) => ({ ok: false, message: err?.message ?? String(err) }))
   if (doc.status === 'rejected' && client.som && client.som.extras?.atrium?.name === name) {
     // The client keeps what it sent; a refusal puts the old name back, without sending

@@ -252,7 +252,7 @@
   .wb-create input#wb-slug { width: 150px; }
   /* halos-1 — the address part, after its owner's name: …/alice/spare-room */
   .wb-slug-wrap { display: inline-flex; align-items: center; gap: 2px; }
-  #wb-slug-prefix { color: #64748b; font-size: 11px; white-space: nowrap; }
+  #wb-slug-prefix { color: #64748b; font-size: 11px; white-space: nowrap; max-width: 90px; overflow: hidden; text-overflow: ellipsis; }
   .wb-create input#wb-name { width: 160px; }
 
   #wb-error {
@@ -433,7 +433,7 @@
   }
   #hud div:empty { display: none; }
   /* halos-1 (the operator at DEV) — the world's address, under its name */
-  #hud-address { font-size: 10.5px; color: #94a3b8; line-height: 1.5; overflow-wrap: anywhere; max-width: calc(100vw - 48px); }
+  #hud-address { font-size: 10.5px; color: #94a3b8; line-height: 1.5; overflow-wrap: anywhere; max-width: min(calc(100vw - 48px), 300px); }
 
   /* ── Overlay — transient load/error status ────────── */
   #overlay {
