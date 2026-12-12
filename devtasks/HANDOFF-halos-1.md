@@ -317,6 +317,22 @@ must-fix.** Fixed at `967b9898` and re-probed with the reviewer's probes:
 At `967b9898`: the app suite 1,953 pass, 0 fail; `h1.py` all pass at phone,
 landscape and desktop; signin-sync `c.py` 22/22.
 
+## 3e. DEV acceptance (the operator, 2026-12-11, 22:28 PT)
+DEV runs `967da46f` (checked with `release_status`: DEV actual = recorded =
+reviewed, healthy; MAIN `6656e296`, PROD `e129086f`, lock free). The
+operator tested the version before it (`5fcfc6a6`'s code, with Rename)
+thoroughly on the phone and the laptop. **He chose to defer hand-testing the
+second fresh check's fixes** (§3d: the list after a sign-in in another tab,
+the switch updated in place, the drop's message, the long-name prefix) and to
+move on to the release. Those fixes were checked in the harness with the
+reviewer's own probes (`p_lists.py`, `p_inplace.py`, `p_homefail.py`,
+`p_drop.py`) and `h1.py` at three sizes. **To try on PROD after the release,
+or at the start of the next round:** sign in as another account in a second
+tab, come back, open My worlds (the right account's worlds; Rename, Public
+and Delete on the right world); the Public switch while the other device
+changes it; a guest's file drop (the message names ⚙ → Go to → Disconnect); a
+long username in Create.
+
 ## 4. Known limits (for the release notes)
 - The Edit panel and the Inspect panel are unchanged (H2 replaces them).
 - Mouse lock and first or third person are still keys ([M], [V]).
