@@ -7,9 +7,9 @@ decisions, §11 the sketch, §12 as built).
 - **Branch:** `claude/halos-1`, from `main` at `6656e296`. Built, checked in
   the harness, a fresh-agent check (§2a) and an outside review (§2b), both
   fixed.
-- **DEV** runs `cce5aea7`; the operator passed the phone checklist on it
-  (§3a). Since then, three changes from his look (§3b), to deploy and try
-  before the release.
+- **DEV** ran `cce5aea7` (the phone checklist passed, §3a), then `ce73bd86`
+  (§3b, "it's all working"). Since then, §3c: the rest of his notes and the
+  guest start, to deploy and try before the release.
 - **History:** DEV first ran the sketch (`da9db68`); nothing about the sketch
   goes to MAIN or PROD.
 - **PROD and MAIN** are unchanged: PROD `e129086f` (small-fixes), MAIN
@@ -254,6 +254,14 @@ gains §0 (the guest start, the HUD address), 6b (Connect from a connected
 world with no disconnect, the same address doing nothing, Disconnect keeping
 Go to open), Create from a name, and the cross-device refresh (on opening
 Public and Delete, and on the page coming back into view).
+
+Regressions on the classic page (with `?connect=manual`): signin-sync `c.py`
+22/22 and `c4b.py` (after `c.py`, as it needs alice); small-fixes `w1` and
+`m1` (no fails); touch-nav `tn.py` 59/59; grouping `c1` 140/140, `c2` 49/49,
+`smoke` 7/7; edit-polish-3 `a` and library-sky `c1` (no page errors).
+scripting-4c `c2.py` fails check 11's visitor click and its browser then
+crashes for memory in this sandbox; **main (`6656e296`) does the same here**,
+so it is the sandbox, not this round.
 
 **Still for later:** renaming a world (there is no rename control in the app;
 the HUD shows the name inside the world's document, and "Space" is the old
