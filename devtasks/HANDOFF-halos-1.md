@@ -122,7 +122,12 @@ landscape and desktop.
    `cb3e00b0`, the code with the fresh check's fixes, with §2a as context.
 3. **Then H2, the object halo:** right-click and long press open an object's
    halo; HL-L9 (double-tap) to decide; the Edit and Inspect panels' verbs move
-   into it.
+   into it. The operator's notes for it (recursion, haloable not world objects,
+   shared trails, actions apart from sections, and the small fixes to fold in)
+   are in `PREBRIEF-halos.md` §6a.
+4. **The plan agreed at 21:2x PT:** the operator tries the second fresh
+   check's fixes on DEV (`967da46f`); if they hold, DEV acceptance, the release
+   to MAIN, then PROD; then H2 with the small fixes folded in.
 
 ## 3a. For later (the operator at DEV, 2026-12-11, on `cce5aea7`)
 The operator tried the round on his phone and found it good: every item of

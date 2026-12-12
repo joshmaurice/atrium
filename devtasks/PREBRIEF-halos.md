@@ -251,6 +251,36 @@ halo, cascading from you to the world to the object); **H5 related things**
 (an object's halo as a neighbourhood, starting with language-neutral concept
 ids, for example Wikidata's).
 
+### 6a. Notes for H2 from the operator (voice, 2026-12-11, ~21:30–21:50 PT)
+- **Recursion.** A halo can be opened on anything, including an item inside a
+  halo, so halos nest without limit. A tap does an item's default action; the
+  halo gesture opens that item's own halo (even Home's or Delete's). Going
+  deeper moves the focus: the halo you came from dims behind you, and the trail
+  (H3) takes you back up.
+- **Haloable, not world objects.** Halo items need not be objects in the
+  world (the operator: no particular reason to make them so). They need only
+  be *haloable*: able to answer "what are my verbs and my related things?".
+  A scene object, the world, you, and a halo item all meet that one contract.
+  Halo items stay in the overlay: not saved in the world, not synced, not
+  movable. Considered and not needed now: others (or an AI) seeing your halos
+  (the 2017 essay "I can see your halos"), halos placed in 3D for VR, dragging
+  an item out to leave it in the world, builders designing halo items with
+  object tools. If wanted later: shared like avatars (live presence, never
+  stored), and pulling an item out makes it a real object.
+- **Shared trails.** Sharing your path through halos ("peregrination") needn't
+  make anything a world object: the trail is the record (each step: what you
+  focused on, which halo you opened). Live, someone follows along; afterwards,
+  a link replays it. It travels as a small description of the steps, and each
+  client redraws the halos, in its own language too.
+- **Actions apart from sections.** Show before a tap whether an item acts
+  (Home, Edit, an object's Move or Delete) or opens something (Account, Go to,
+  Behaviours), as menus used "…" for a dialog. Related things may be a third
+  kind: neighbours you step to.
+- **Small fixes to fold into H2** (the operator prefers batching): the world
+  halo's padlock stays stale until Public and Delete opens (fetch the saved
+  worlds when the planet opens too); a dropped file could leave the world and
+  open the file; a failed Connect while connected could offer Go back.
+
 ## 7. Decisions (for the operator)
 
 - **HL-L0. Process.** (a) **Recommended:** as small-fixes: built on the
