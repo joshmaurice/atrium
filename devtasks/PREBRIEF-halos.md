@@ -272,6 +272,11 @@ ids, for example Wikidata's).
   focused on, which halo you opened). Live, someone follows along; afterwards,
   a link replays it. It travels as a small description of the steps, and each
   client redraws the halos, in its own language too.
+- **What the trail holds (for H3, after H2).** Not only halo steps: going
+  between worlds (portals, teleports, Go to), objects selected, perhaps saved
+  viewpoints. Edits stay on their own timeline (Undo and Redo), apart from the
+  trail of where you went and what you looked at, so rewinding to look back
+  never undoes work. The two may show side by side.
 - **Actions apart from sections.** Show before a tap whether an item acts
   (Home, Edit, an object's Move or Delete) or opens something (Account, Go to,
   Behaviours), as menus used "…" for a dialog. Related things may be a third
