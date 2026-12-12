@@ -1,0 +1,258 @@
+# Pre-brief: halos, round 2, the object halo (`halos-2`)
+
+Status: **Draft 0.1 (2026-12-12, midday PT).** Written from the operator's
+voice conversation of 2026-12-12 (three decisions, §2), his H2 notes of
+2026-12-11 (`PREBRIEF-halos.md` §6, §6a), and the code at `563a50d`. Not yet
+built. The decisions still open are in §7.
+
+**Read with:** `PREBRIEF-halos.md` (H1: the idea in four levels §1, the rules
+R1–R12 §5, as built §12) and `HANDOFF-halos-1.md` (what H1 shipped, and §3d–§3e:
+what is still to try on PROD).
+
+**Branch:** `claude/halos-2`, from `claude/halos-1` at `563a50d`, which is
+`main` at `967da46f` (the halos-1 release) plus notes only. PROD, MAIN and DEV
+are on `967da46f`, state `COMPLETE`, lock free (`release_status`, 2026-12-12).
+
+## 1. What this round delivers (H2)
+1. **The object halo.** Right-click on a computer, or a long press on a touch
+   screen, on an object in the world opens a ring of items around it. The
+   items are the object's verbs, taken from the Edit panel for someone who
+   may edit and from the Inspect panel for a visitor.
+2. **The main halo's new icon.** A small human figure in a tilted ring
+   replaces the gear, a pair with the ringed planet.
+3. **Acts or opens, shown before the tap.** Items that open a section are
+   marked apart from items that act at once.
+4. **The three small fixes** the operator asked to batch into H2 (§6).
+
+Not in H2: halos on halo items (the recursion, §5.6, the contract only),
+the trail (H3), settings halos (H4), related things (H5), halos on avatars.
+
+## 2. Decided by the operator (voice, 2026-12-12, ~12:00 PT)
+- **HL-L9. Right-click and long press only. Decided (b).** Double-click and
+  double-tap keep going into a group, as released (selection-parts T13). The
+  object halo opens by right-click and long press only. Double-tap stays free
+  to be given another meaning later, once the halos have been used for a while.
+  Claude's note, agreed: a long press must cancel as soon as the finger moves,
+  so it never fights a look-drag or the stick (§5.2).
+- **HL-L13. A far-off object. Decided.** The view never moves by itself when
+  a halo opens: moving someone who only asked for options is disorienting, and
+  in a shared world it moves their avatar in front of everyone. The ring opens
+  around the object where it is on screen, **never smaller than a size you can
+  tap**, so a tiny distant object still gets a usable halo; a **Go near** item
+  (the name is HL-L17) moves you to it, as one deliberate tap.
+- **HL-L3. The main halo's icon. Decided:** a small human figure inside a
+  tilted ring, like the planet's ring but with the figure in the planet's
+  place ("almost like a hula hoop"). It reads as "you", which fits a halo
+  holding your account, your worlds and where you go, and the two icons make a
+  matched pair. The gear goes. (H1's HL-L3 had already said a ring icon could
+  replace the gear.) The figure must stay clear at 52 px: simple and bold.
+
+## 3. Verified facts (read from the code at `563a50d`; no probes run yet)
+
+### 3.1 The pointer today, on the view
+- **Mouse look drags with any button.** The viewport's `mousedown`
+  (`app.js` ~L4383) sets `dragging` for any button when mouse lock is off;
+  `mousemove` turns it. So a right-drag looks today, and must keep looking.
+- **No handler takes the right button on the canvas.** The only `contextmenu`
+  listener is the dev shortcut on `#connectBtn` (`app.js` L1779). A
+  right-click on the view shows the browser's own menu today.
+- **A click is a select or an activate by slop, not by button.**
+  `isSelectClick` (`edit-selection.js` L22) checks travel under
+  `CLICK_SLOP_PX` (4) only. The `click` event itself is the left button's.
+- **Double-click goes into a group** through `pickEditTarget`'s
+  `drill: e.detail >= 2` (`app.js` ~L2869) and `handlePress.count(e.detail)`
+  from `mousedown` (`edit-press.js`). Unchanged by HL-L9 (b).
+- **Pointer lock ([M]):** a locked click aims from the screen centre (P17).
+  R3: opening a halo leaves pointer lock (`halo-view.js`).
+
+### 3.2 Touch today
+- `touch-nav.js` classifies each press (`stick`, `view`, `handle`, `other`);
+  a `view` press stays a tap until it travels `TOUCH_LOOK_SLOP_PX` (10).
+- `TAP_MAX_MS` is 500: a finger held longer than that is no made-up tap, and
+  Chrome sends no click after a long press either. **So a long press and a tap
+  never overlap if the long press starts at 500 ms.**
+- The canvas has `touch-action: none` (index.html ~L376) but no
+  `-webkit-touch-callout: none` or `user-select: none` (only the stick has
+  those). Chrome on Android fires `contextmenu` on a long press; iOS Safari
+  doesn't, and may show its own callout.
+
+### 3.3 What the panels hold (the verbs to move)
+- **Edit panel** (`#edit-panel`, index.html ~L915–1168): Move, Rotate, Scale
+  and World/Local (`#ep-modes`); Position, Rotation and Scale fields; Visible;
+  Name; Model, Animation (Play, Stop), Behaviour (and the importer);
+  Duplicate, Copy, Delete (`#ep-actions`); Group, Ungroup (`#ep-group-actions`);
+  Move to… (`#ep-move-to`); Undo, Redo, Paste (`#ep-history`); the palette
+  (Teleporter, Model, Library) and the sky.
+- **Inspect panel** (`#inspect-panel`, ~L1173): Name, Credit, Behaviour, and
+  one verb, Copy (`#ip-copy`).
+- **Edit mode is a page mode only:** `setEditMode` (`app.js` L2533) shows the
+  panel and the handles, leaves Inspect, and leaves pointer lock; nothing is
+  sent to the server. Every panel button acts on `selected` and checks its own
+  enable rule.
+- **What can be selected:** `pickEditTarget` excludes the local and peer
+  avatars (`isEditExcluded`); Inspect skips hidden objects (K4).
+
+### 3.4 Distance
+- An object's own action (a tap outside Edit) works within **10 m**
+  (`ACTIVATE_MAX_DISTANCE`, `behavior-spec.js` L516, the server's
+  `send-policy.js` L1402). Farther, the page says "Move closer to use this."
+  (`activate-click.js` L55).
+- Your avatar is moved by writing the local node's `translation`
+  (`NavigationController.js` L125, L152, L210); nothing in the client yet
+  moves you to an object.
+
+### 3.5 The halos from H1
+- `halo-model.js` gives items `{ id, icon, label, title, kind, enabled }`,
+  `kind: 'sheet'` or `'run'`, and `arcLayout` for the corner's arc.
+- `halo-view.js` builds the corner (planet, gear), the scrim, the arc and the
+  sheet; R2 (one halo at a time; Escape, the icon, ✕ or a tap on the view
+  closes); every layer stops its clicks (the fresh check's M1).
+- The gear is `gearSvg()` (`halo-view.js` L523), the planet `planetSvg()`
+  (L530). The drop message names the gear: "⚙ → Go to → Disconnect"
+  (`app.js` L1553).
+
+## 4. The object halo's items (draft)
+In order, each left out when it has nothing to offer (R7):
+
+**For someone who may edit (`canEditNow()`):**
+| Item | Kind | Does |
+|---|---|---|
+| Move, Rotate, Scale | run | select the object, Edit on, the handle in that mode |
+| Duplicate | run | the panel's Duplicate |
+| Copy | run | the panel's Copy (the clipboard chip shows it) |
+| Group / Ungroup | run | the panel's buttons, each when it applies |
+| Go inside | run | for a group: what a double-click does (a second way, for touch) |
+| Hide / Show | run | the Visible checkbox |
+| Details… | sheet | the rest of the Edit panel for this object: name, numbers, model, animation, behaviour, Move to |
+| Delete | run | the panel's Delete, last in the ring |
+| Go near | run | §5.4, when the object is more than 10 m away |
+
+**For a visitor (`canInspectNow()`):** About… (sheet: Inspect's name, credit
+and behaviour), Copy, Go inside (a group), Go near (over 10 m), and **Use**
+when the object has an action (the same as a tap, AC6's path).
+
+## 5. The rules (draft, for H2)
+- **R13. One contract, "haloable".** Anything that can have a halo answers
+  "what are my items?" from plain state, in `halo-model.js`: the main halo,
+  the world, and now an object (`objectItems(state)`). Halo items stay in the
+  overlay: not saved in the world, not synced, not movable (§6a).
+- **R14. Right-click.** The halo opens on the right button's **release** with
+  travel under `CLICK_SLOP_PX`, aimed like a click (`pickEditTarget`, or the
+  screen centre under pointer lock). A right-drag still looks. The browser's
+  menu is suppressed on the canvas only (`contextmenu` → `preventDefault`).
+  Not on `contextmenu` itself, because macOS and Linux fire it on the press,
+  before a drag could show it was a look. Ctrl-click on a Mac: to check (§9).
+- **R15. Long press.** A `view` finger held 500 ms (`TAP_MAX_MS`) without
+  travelling 10 px opens the halo of the object under it. Any travel past the
+  slop cancels it, and the press is a look as today. Never on the stick or on
+  a handle. From about 200 ms a faint ring grows under the finger, so you know
+  it's coming; lifting before 500 ms is a tap as today. The canvas gains
+  `-webkit-touch-callout: none` and `user-select: none`; its `contextmenu` is
+  suppressed (Android's long press).
+- **R16. What opening does to the selection.** Opening an object's halo
+  selects it, with the panel's own rules (Edit's for an owner, Inspect's for a
+  visitor), so every verb is the existing button acting on `selected` (R6,
+  moved, not rebuilt). Whether opening also turns Edit on is HL-L14.
+- **R17. The ring.** Round items (44 px or more) on a ring centred on the
+  object's on-screen box. The radius is the box's half-diagonal plus a margin,
+  **never under a minimum** (HL-L13) and clamped so the ring stays on screen;
+  an object near an edge gets a partial ring on the open side. The ring
+  follows the object while open (one cheap update per frame), and closes if
+  the object leaves the screen, is removed, or you leave the world.
+- **R18. Nothing moves by itself** (HL-L13). Opening a halo never moves the
+  camera or the avatar. Go near is the only item that moves you.
+- **R19. Go near.** Shown when the object is over 10 m away (the activate
+  distance, so that afterwards a tap on it works). It puts you about 2 m from
+  the side of its box facing you, turned towards it, with terrain following
+  as usual; it is your own movement, as a teleport within the world is. The
+  "Move closer to use this." notice gains the same action.
+- **R20. Acts or opens.** An item that opens a sheet carries a mark (HL-L15)
+  in the main, world and object halos alike, so the difference reads as
+  intended (H1 §3a: Home looked missing from the tabs).
+- **R21. Keyboard and screen readers (R5 extended).** The context-menu key
+  and Shift+F10 open the halo of the selected object; focus goes into the ring
+  and back on close. The ring is a labelled group; its items are buttons.
+- **R22. R2 holds.** One halo at a time across all three levels. Escape, a
+  tap on the view or the object's icon closes it, and that tap does nothing
+  else. A right-click or long press on another object moves the halo to it.
+- **R23. The classic page.** `?bars=classic` stays as it is: no object halo,
+  no new icon. The harness's existing checks are unchanged.
+
+### 5.6 Recursion, in H2 only as far as the contract
+The operator's note: a halo can open on anything, including an item in a
+halo, so halos nest without limit, and going deeper dims the halo you came
+from. H2 builds R13 so that an item *can* answer "what are my items?", but
+opening a halo on a halo item waits for H3, where the trail gives the way
+back up (HL-L16).
+
+## 6. The small fixes folded in (the operator, 2026-12-11, §6a)
+1. **The world halo's padlock stays stale** until Public and Delete opens:
+   fetch the saved worlds when the planet's halo opens too
+   (`refreshWorldsFromElsewhere`, today called from `onOpenSheet` for
+   `worlds` and `visibility` only, `app.js` L5741).
+2. **A dropped file while in a world** could leave the world and open the
+   file. The fresh check (§3d S2) found the disconnect's own static reload
+   would race the dropped file, so the file is held and opened after the
+   disconnect settles. The message's "⚙" goes either way (the gear is gone).
+3. **A failed Connect while connected** leaves you in no world: offer Go back,
+   reusing the teleport failure panel (`showTeleportFailurePanel`, L1910).
+
+## 7. Decisions (for the operator)
+- **HL-L0 / HL-L1 again. Process, and a sketch first.** (a) **Recommended:**
+  as H1: a throwaway sketch behind `?halo-proto` on DEV first, since the long
+  press and the ring are about feel on a phone (open, follow, a far object, an
+  object at the edge), then the round from the revised brief, the harness, a
+  fresh-agent check, an outside review, DEV, PROD. (b) Build straight from
+  this brief.
+- **HL-L14. Does opening an object's halo turn Edit on?** (a)
+  **Recommended for H2:** for an owner, yes: the halo opens with Edit on and
+  the object selected, so every verb is today's button under today's rules;
+  a visitor gets Inspect the same way. The toggles stay. (b) The verbs work
+  without Edit mode; the panel shows only for Details. Closer to where this is
+  going (the toggles may go), but new code paths for every verb; a later round.
+- **HL-L15. The "opens something" mark.** (a) **Recommended:** a small dot or
+  "…" on the item's rim, as menus used "…" for a dialog. (b) A different ring
+  or outline for verbs. (c) Leave it for later.
+- **HL-L16. Halos on halo items.** (a) **Recommended:** the contract in H2,
+  the nesting with H3's trail. (b) A first step in H2: a long press on any
+  halo item shows a one-line "what this does", which already answers most of
+  the need.
+- **HL-L17. The far item's name.** "Go to" already names the main halo's
+  address sheet. (a) **Recommended:** **Go near**. (b) Approach. (c) Bring me
+  closer.
+- **HL-L18. The long press's length.** (a) **Recommended:** 500 ms, the
+  existing `TAP_MAX_MS`, so a tap and a long press never overlap. (b) Shorter
+  (350–400 ms), which feels quicker but needs `TAP_MAX_MS` lowered with it.
+
+## 8. Files (expected)
+- `apps/client/src/halo-model.js`: `objectItems`, `ringLayout`, the mark.
+- `apps/client/src/halo-view.js`: the ring, its following, the new icon.
+- `apps/client/src/halo-press.js` (new, pure): right-click and long-press
+  timing and slop, tested in Node like `edit-press.js` and `touch-nav.js`.
+- `apps/client/src/app.js`: wiring (R14–R16, R19, R21), the three fixes.
+- `apps/client/index.html`: the ring's CSS, the canvas's touch CSS.
+- Tests: `halo-model.test.js` (extended), `halo-press.test.js` (new).
+- Harness: `devtasks/harness/checks/halos-2/`.
+
+## 9. Checks (expected)
+- **Unit:** each state's object items (owner, visitor, group or not, hidden or
+  not, near or far, an action or not); the ring's radius, its minimum, its
+  clamping at each edge; the press: a right release under and over the slop,
+  a long press held, moved, lifted early, on the stick and on a handle.
+- **Browser:** at 390 × 844 and 844 × 390 with touch, desktop-site mode, and
+  1280 × 800: a right-click opens the ring and selects; a right-drag still
+  looks; no browser menu; a long press opens it and a moved finger doesn't; a
+  short tap still activates or selects; a double-click still goes into a group;
+  a far object's ring is at least the minimum and Go near brings it within
+  10 m; the ring follows and closes when the object goes; each verb does what
+  its panel button does; under pointer lock, a right-click aims from the
+  centre and leaves the lock; Ctrl-click on a Mac (by hand, at DEV); the new
+  icon at 52 px; the three fixes; `?bars=classic` unchanged.
+
+## 10. Release notes (draft)
+- Right-click an object, or press and hold it on a phone, to see what you can
+  do with it. Your own worlds' objects can be moved, copied, grouped, hidden
+  or deleted from there; in other worlds you can see what an object is and
+  copy it.
+- Far-off objects get a full-size halo too, with Go near to walk you over.
+- Your menu's icon is now a little figure in a ring, beside the world's planet.

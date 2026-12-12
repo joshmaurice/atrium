@@ -306,7 +306,8 @@ ids, for example Wikidata's).
   right on desktop, bottom right on touch screens. (c) Top right everywhere.
 - **HL-L3. The gear** opens the main halo. **Decided** (the operator). A
   small ring icon could replace it later, since the halo holds more than
-  settings.
+  settings. **For H2** (the operator, 2026-12-12): a small human figure in a
+  tilted ring replaces the gear (`PREBRIEF-halos-2.md` §2).
 - **HL-L4. The planet,** blue and green with a ring, opens the world halo.
   **Decided** (the operator). **Built as (a), the recommendation** (the
   operator may change it): (a) it also shows the
@@ -331,7 +332,8 @@ ids, for example Wikidata's).
 - **HL-L9. Double-tap** (H2, §6). (a) Opens the halo, and going into a group
   becomes a halo verb. (b) Keeps going into a group. Claude leans to (a),
   but it changes released behaviour, so it is the operator's call. No need
-  to decide before H2.
+  to decide before H2. **Decided (b)** (the operator, 2026-12-12): right-click
+  and long press only; see `PREBRIEF-halos-2.md` §2.
 - **HL-L10. A Home item** in the main halo. **Built as (a)** (the operator, 22:26
   PT, "let's start the real round", answering a description of the round
   that included making Home work): yes, it's
