@@ -14,7 +14,9 @@
  *   finds its element.
  * - HL-L2 (a): the gear (your halo) and the ringed planet (the world's halo) sit
  *   in the bottom-right corner on every screen. HL-L5 (a): an item opens a sheet
- *   beside the corner, with the halo's items as tabs along its top.
+ *   beside the corner. The icon again, with a sheet open, goes back to the
+ *   arc; on the arc it closes (the operator at DEV, 2026-12-11: the halo
+ *   itself is how you reach the other items, so the sheet has no tabs).
  * - R2: one halo open at a time; Escape, the icon again, ✕ or a tap on the view
  *   closes it, and that tap does nothing else (the scrim takes it).
  * - R3: opening a halo leaves pointer lock.
@@ -61,9 +63,13 @@ export function createHaloView(deps) {
   const scrim = el('div', { id: 'halo-scrim', hidden: '' })
   const arc = el('div', { id: 'halo-arc', hidden: '', role: 'group' })
   const sheet = el('div', { id: 'halo-sheet', hidden: '', role: 'region' })
-  const tabs = el('div', { class: 'halo-tabs', role: 'group', 'aria-label': 'Sections' })
+  const head = el('div', { class: 'halo-head' })
+  const closeX = el('button', { class: 'halo-close', type: 'button', title: 'Close', 'aria-label': 'Close' }, '✕')
+  closeX.addEventListener('click', () => close({ focusIcon: true }))
+  head.append(closeX)
   const body = el('div', { class: 'halo-body' })
-  sheet.append(tabs, body)
+  sheet.setAttribute('tabindex', '-1')
+  sheet.append(head, body)
   viewport.append(scrim, arc, sheet, cluster)
   // The fresh check's M1 — a click on the halos is theirs alone. They live
   // inside #viewport, whose click asks for the pointer lock when mouse lock is
@@ -79,7 +85,6 @@ export function createHaloView(deps) {
   // small-fixes' Public switch and Delete go to the world halo; the app's
   // `renderWorldList` draws them into this element instead of the row.
   const worldActionsEl = el('div', { id: 'wb-world-actions', class: 'wb-item wb-row' })
-  const editNote = note('')
   const hereBox = el('div', { class: 'halo-info' })
   const hereName = el('b', { id: 'halo-world-name' })
   const hereAddr = el('code', { id: 'halo-world-address' })
@@ -105,10 +110,15 @@ export function createHaloView(deps) {
       note('Mouse lock [M] and first or third person [V] stay on their keys.'),
     ]),
     here: section('This world', [hereBox]),
-    edit: section('Edit', [row('', E['edit-toggle-btn'], E['inspect-toggle-btn']), editNote]),
     visibility: section('Public and Delete', [E['wb-visibility-note'], worldActionsEl]),
   }
   for (const s of Object.values(sections)) { s.hidden = true; body.append(s) }
+  // The Edit and Inspect toggles: the world halo's Edit (or Inspect) item
+  // presses them, in one tap (the operator at DEV). They stay in the document,
+  // hidden, so app.js goes on showing, hiding and marking them as before (R6).
+  const toggles = el('div', { id: 'halo-toggles', hidden: '' })
+  toggles.append(...[E['edit-toggle-btn'], E['inspect-toggle-btn']].filter(Boolean))
+  body.append(toggles)
   // The saved worlds' one error line goes with whichever of its two sheets is
   // open (opening a world, creating one; the switch, Delete), and otherwise
   // sits beside the icons: the fresh check's S1, a failed open (or Home)
@@ -164,7 +174,7 @@ export function createHaloView(deps) {
     const was = open
     // N1 — focus inside what is about to hide goes back to the icon
     const focusInside = arc.contains(document.activeElement) || sheet.contains(document.activeElement)
-    open = null; openItem = null; arcKey = ''; tabsKey = ''
+    open = null; openItem = null; arcKey = ''
     arc.hidden = true; sheet.hidden = true; scrim.hidden = true
     arc.replaceChildren()
     for (const b of [gearBtn, planetBtn]) { b.setAttribute('aria-expanded', 'false'); b.classList.remove('halo-on') }
@@ -175,7 +185,10 @@ export function createHaloView(deps) {
   }
 
   function openHalo(which) {
-    if (open === which) { close({ focusIcon: true }); return }   // the icon again closes it (R2)
+    if (open === which) {
+      if (openItem) { backToArc(); return }   // the icon again, from a sheet: back to the halo
+      close({ focusIcon: true }); return      // and on the halo itself, it closes (R2)
+    }
     close()
     open = which
     if (document.pointerLockElement) document.exitPointerLock()   // R3
@@ -190,8 +203,18 @@ export function createHaloView(deps) {
     arc.querySelector('button:not(:disabled)')?.focus({ preventScroll: true })
   }
 
+  /** From a sheet back to its halo's arc. */
+  function backToArc() {
+    openItem = null
+    sheet.hidden = true
+    sendHome()
+    drawArc()
+    arc.hidden = false
+    arc.querySelector('button:not(:disabled)')?.focus({ preventScroll: true })
+  }
+
   /** What the arc shows, as one string: a refresh redraws it only when this changes. */
-  const keyOf = (items) => items.map((i) => `${i.id}:${i.label}:${i.enabled}:${i.title}`).join('|')
+  const keyOf = (items) => items.map((i) => `${i.id}:${i.label}:${i.enabled}:${i.title}:${!!i.pressed}`).join('|')
 
   function drawArc() {
     const s = getState()
@@ -233,6 +256,9 @@ export function createHaloView(deps) {
     setIfChanged(b, 'disabled', !item.enabled)
     setIfChanged(b.firstChild, 'textContent', item.icon)
     setIfChanged(b.lastChild, 'textContent', item.label)
+    // a mode item (Edit, Inspect) shows whether its mode is on
+    if ('pressed' in item) setAttrIfChanged(b, 'aria-pressed', String(!!item.pressed))
+    b.classList.toggle('halo-pressed', !!item.pressed)
   }
 
   function choose(item) {
@@ -240,25 +266,12 @@ export function createHaloView(deps) {
     if (item.kind === 'run') {
       close()
       if (item.id === 'home') onHome()
+      // one tap for Edit or Inspect: the item presses the page's own toggle
+      // (its handler, its rules); the same item, or Done, turns it off
+      if (item.id === 'edit') (item.label === 'Inspect' ? E['inspect-toggle-btn'] : E['edit-toggle-btn'])?.click()
       return
     }
     openSheet(item.id)
-  }
-
-  let tabsKey = ''         // the drawn tabs' items, for the same reason as arcKey
-
-  function drawTabs(items, id) {
-    tabsKey = keyOf(items) + '#' + id
-    tabs.replaceChildren()
-    for (const item of items) {
-      const t = el('button', { class: 'halo-tab' + (item.id === id ? ' halo-current' : ''), type: 'button', 'data-id': item.id, title: item.label, 'aria-label': item.label }, item.icon)
-      if (item.id === id) t.setAttribute('aria-current', 'true')
-      t.addEventListener('click', () => openSheet(item.id))
-      tabs.append(t)
-    }
-    const x = el('button', { class: 'halo-close', type: 'button', title: 'Close', 'aria-label': 'Close' }, '✕')
-    x.addEventListener('click', () => close({ focusIcon: true }))
-    tabs.append(x)
   }
 
   function openSheet(id) {
@@ -267,7 +280,6 @@ export function createHaloView(deps) {
     if (!items.some((i) => i.id === id)) { close(); return }
     openItem = id
     arc.hidden = true
-    drawTabs(items, id)
     for (const [key, sec] of Object.entries(sections)) sec.hidden = key !== id
     sendHome()
     for (const v of visitorsFor[id] ?? []) if (v) sections[id].querySelector('.halo-title').after(v)
@@ -275,9 +287,9 @@ export function createHaloView(deps) {
     sheet.hidden = false
     layout()
     refreshSheet(s)
-    // R5 — focus moves into the sheet, onto its tab: not into a text field,
-    // which would pop a phone's keyboard up over the view
-    tabs.querySelector('.halo-current')?.focus({ preventScroll: true })
+    // R5 — focus moves into the sheet itself: not into a text field, which
+    // would pop a phone's keyboard up over the view
+    sheet.focus({ preventScroll: true })
   }
 
   function refreshSheet(s) {
@@ -286,16 +298,6 @@ export function createHaloView(deps) {
       setIfChanged(hereName, 'textContent', connected ? (s.worldName || '—') : 'Not in a world')
       setIfChanged(hereAddr, 'textContent', connected ? (s.worldAddress || '—') : '—')
       setIfChanged(hereState, 'textContent', { off: 'Not connected', connecting: 'Connecting…', connected: 'Connected', error: 'The connection failed' }[connectionOf(s)])
-    }
-    if (openItem === 'edit') {
-      const text = s.editOn
-        ? 'Edit is on. Done, beside the gear, turns it off.'
-        : s.inspectOn
-          ? 'Inspect is on. Done, beside the gear, turns it off.'
-          : s.editAllowed
-            ? 'You can change this world.'
-            : 'You can look at what is in this world and copy it.'
-      setIfChanged(editNote, 'textContent', text)
     }
   }
 
@@ -331,23 +333,6 @@ export function createHaloView(deps) {
         const sheetItems = itemsOf(open, s).filter((i) => i.kind === 'sheet')
         if (!sheetItems.some((i) => i.id === openItem)) close()
         else {
-          // the tabs follow (Public becomes Private when the switch flips)
-          if (keyOf(sheetItems) + '#' + openItem !== tabsKey) {
-            const ts = [...tabs.querySelectorAll('.halo-tab')]
-            if (ts.length === sheetItems.length && sheetItems.every((it, i) => it.id === ts[i].dataset.id)) {
-              // same tabs: update in place (S2)
-              sheetItems.forEach((it, i) => {
-                setIfChanged(ts[i], 'textContent', it.icon)
-                setIfChanged(ts[i], 'title', it.label)
-                setAttrIfChanged(ts[i], 'aria-label', it.label)
-              })
-              tabsKey = keyOf(sheetItems) + '#' + openItem
-            } else {
-              const focused = tabs.contains(document.activeElement) ? document.activeElement.dataset.id : null
-              drawTabs(sheetItems, openItem)
-              if (focused) tabs.querySelector(`[data-id="${focused}"]`)?.focus({ preventScroll: true })
-            }
-          }
           refreshSheet(s)
         }
       } else {
@@ -382,11 +367,20 @@ export function createHaloView(deps) {
     e.preventDefault()
     close({ focusIcon: true })
   }, true)
-  // A control that takes you somewhere, or into Edit or Inspect, closes the
-  // halo once pressed, so the world is in view.
-  for (const id of ['connectBtn', 'loadBtn', 'edit-toggle-btn', 'inspect-toggle-btn']) {
-    $(id)?.addEventListener('click', () => queueMicrotask(() => close()))
-  }
+  // A control that takes you somewhere closes the halo once pressed, so the
+  // world is in view. Connect only when the press STARTS a connect: the same
+  // button is Disconnect while connected, and after a Disconnect the Go to
+  // sheet stays open for the next address (the operator at DEV). The state is
+  // read in the capture phase, before the button's own handler changes it.
+  let connectStarts = false
+  sections.goto.addEventListener('click', (e) => {
+    if (e.target === E.connectBtn) {
+      const c = connectionOf(getState())
+      connectStarts = c === 'off' || c === 'error'
+    }
+  }, true)
+  E.connectBtn?.addEventListener('click', () => { if (connectStarts) queueMicrotask(() => close()) })
+  E.loadBtn?.addEventListener('click', () => queueMicrotask(() => close()))
   sections.worlds.addEventListener('change', (e) => {
     if (e.target?.id === 'wb-select') queueMicrotask(() => close())
   })

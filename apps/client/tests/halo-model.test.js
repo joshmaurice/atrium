@@ -49,15 +49,22 @@ describe('the world halo', () => {
     assert.deepEqual(ids(items), ['here'])
     assert.equal(items[0].title, 'Not in a world')
   })
-  test('where you can edit: Edit', () => {
+  test('where you can edit: Edit, a verb (one tap), showing whether it is on', () => {
     const items = worldItems({ ...alice, editAllowed: true })
     assert.deepEqual(ids(items), ['here', 'edit'])
     assert.equal(items[1].label, 'Edit')
+    assert.equal(items[1].kind, 'run')
+    assert.equal(items[1].pressed, false)
+    const on = worldItems({ ...alice, editAllowed: true, editOn: true })[1]
+    assert.equal(on.pressed, true)
+    assert.equal(on.title, 'Stop editing')
   })
-  test('where you can only look: Inspect, in the same place', () => {
+  test('where you can only look: Inspect, in the same place, the same way', () => {
     const items = worldItems({ ...alice, inspectAllowed: true })
     assert.deepEqual(ids(items), ['here', 'edit'])
     assert.equal(items[1].label, 'Inspect')
+    assert.equal(items[1].kind, 'run')
+    assert.equal(worldItems({ ...alice, inspectAllowed: true, inspectOn: true })[1].pressed, true)
   })
   test('Edit wins when both are (wrongly) set: the app offers exactly one', () => {
     assert.equal(worldItems({ ...alice, editAllowed: true, inspectAllowed: true })[1].label, 'Edit')

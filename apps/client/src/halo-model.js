@@ -14,7 +14,8 @@
  *
  * An item is `{ id, icon, label, title, kind, enabled }`:
  *   - `kind: 'sheet'` opens the item's sheet (a section of moved controls);
- *   - `kind: 'run'` is a verb that runs at once (Home).
+ *   - `kind: 'run'` is a verb that runs at once (Home; Edit or Inspect, which
+ *     also carry `pressed`, whether their mode is on).
  * R7 — an item with nothing to offer in this state is LEFT OUT, not greyed:
  * a guest has no saved worlds and no home; a world that isn't one of your saved
  * worlds has no Public or Delete for you. An item that can't run right now but
@@ -87,10 +88,14 @@ export function worldItems(s) {
   const items = [
     { id: 'here', icon: '📍', kind: 'sheet', enabled: true, label: 'This world', title: connected ? (s.worldName || 'This world') : 'Not in a world' },
   ]
+  // Edit or Inspect is a verb: one tap turns the mode on, the same item (or
+  // Done) turns it off (the operator at DEV, 2026-12-11). `pressed` shows it.
   if (bool(s?.editAllowed)) {
-    items.push({ id: 'edit', icon: '✏️', kind: 'sheet', enabled: true, label: 'Edit', title: bool(s?.editOn) ? 'Editing this world' : 'Edit this world' })
+    const on = bool(s?.editOn)
+    items.push({ id: 'edit', icon: '✏️', kind: 'run', enabled: true, pressed: on, label: 'Edit', title: on ? 'Stop editing' : 'Edit this world' })
   } else if (bool(s?.inspectAllowed)) {
-    items.push({ id: 'edit', icon: '🔍', kind: 'sheet', enabled: true, label: 'Inspect', title: 'Look at and copy what is in this world' })
+    const on = bool(s?.inspectOn)
+    items.push({ id: 'edit', icon: '🔍', kind: 'run', enabled: true, pressed: on, label: 'Inspect', title: on ? 'Stop inspecting' : 'Look at and copy what is in this world' })
   }
   if (bool(s?.signedIn) && bool(s?.inOwnWorld)) {
     items.push({

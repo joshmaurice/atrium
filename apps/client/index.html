@@ -734,10 +734,15 @@
     width: min(360px, calc(100% - 24px)); max-height: calc(100% - 100px); overflow-y: auto; overscroll-behavior: contain;
     background: rgba(10,10,14,0.95); border: 1px solid #444; border-radius: 10px; padding: 8px 10px 10px; font-size: 12px;
   }
-  .halo-tabs { display: flex; gap: 4px; align-items: center; margin-bottom: 8px; position: sticky; top: -8px; background: rgba(10,10,14,0.98); padding: 4px 0; z-index: 1; }
-  .halo-tab { width: 44px; height: 40px; padding: 0; font-size: 17px; border-radius: 8px; }   /* the outside review's N2: thumb-sized */
-  .halo-tab.halo-current { border-color: #a78bfa; background: #2e1065; }
-  .halo-close { margin-left: auto; width: 40px; height: 40px; padding: 0; }
+  /* No tabs (the operator at DEV): the halo itself is how you reach the other
+     items. The sheet's head holds Close, thumb-sized (the outside review's N2). */
+  .halo-head { position: sticky; top: -8px; height: 0; display: flex; justify-content: flex-end; z-index: 1; }
+  .halo-close { width: 40px; height: 40px; padding: 0; margin-top: -2px; background: rgba(10,10,14,0.98); }
+  #halo-sheet .halo-title { padding-right: 48px; min-height: 36px; display: flex; align-items: center; }
+  #halo-sheet:focus { outline: none; }
+  #halo-sheet:focus-visible { outline: 2px solid #a78bfa; }
+  /* a mode item (Edit, Inspect) while its mode is on */
+  .halo-item.halo-pressed { background: #5b21b6; border-color: #c4b5fd; }
   .halo-title { color: #a78bfa; font-weight: 600; font-size: 13px; margin-bottom: 8px; }
   .halo-sub { color: #94a3b8; font-size: 11px; margin: 10px 0 4px; }
   .halo-row { display: flex; align-items: center; gap: 6px; margin-bottom: 8px; flex-wrap: wrap; }
@@ -750,13 +755,13 @@
     color: #e2e8f0; padding: 7px 9px; font-size: 14px;
   }
   #halo-sheet input:focus, #halo-sheet select:focus { outline: none; border-color: #a78bfa; }
-  #halo-sheet button:not(.halo-tab):not(.halo-close) { padding: 7px 12px; font-size: 13px; }
+  #halo-sheet button:not(.halo-close) { padding: 7px 12px; font-size: 13px; }
   #halo-sheet #auth-logged-out, #halo-sheet #auth-logged-in, #halo-sheet #subbar-worlds .wb-create { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
   #halo-sheet #subbar-worlds { display: block; }
   #halo-sheet #subbar-worlds .wb-header { display: none; }
   #halo-sheet .wb-note { padding: 0 0 6px; }
   #halo-sheet #auth-error { max-width: none; width: 100%; }
-  #halo-sheet #edit-toggle-btn.active, #halo-sheet #inspect-toggle-btn.active { background: #5b21b6; border-color: #7c3aed; }
+  #halo-toggles[hidden] { display: none; }
   /* The Edit and Inspect panels reach the bottom of the view when tall (seen in
      landscape on a phone, §3.2): they stop above the corner, by its measured
      height (halo-view.js publishes it; the chips' column grows with Edit, S2). */
