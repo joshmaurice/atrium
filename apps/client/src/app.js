@@ -5621,6 +5621,67 @@ function haloState() {
   }
 }
 
+/**
+ * halos-1 (the operator at DEV, 2026-12-11) — rename the world you're in, when
+ * it is one of yours (This world, in the world halo). Two names change: the
+ * one inside the world's document (`extras.atrium.name`: the HUD's, and every
+ * visitor's, through the World Info leaf the server already allows), and its
+ * name in your saved worlds (`PUT /api/worlds/:id`, the request the Public
+ * switch makes). The address (the slug) stays. The commons can be renamed by
+ * its owner the same way; its slug never changes.
+ *
+ * @returns {Promise<{ ok: boolean, message?: string }>}
+ */
+async function renameWorld(typed) {
+  const name = String(typed ?? '').trim()
+  if (!name) return { ok: false, message: 'Give the world a name' }
+  if (name.length > 100) return { ok: false, message: 'A name can be at most 100 characters' }
+  const w = wbWorlds.find((x) => x.id === wbChosenId) ?? null
+  if (!w || !client.connected || !client.som) return { ok: false, message: 'Open one of your worlds to rename it' }
+  const previous = client.som.extras?.atrium?.name
+  // The document first: the list's request also saves the live world, so it
+  // goes once the server has the new name (or has refused it).
+  const doc = previous === name ? { status: 'accepted' } : await sendWorldName(name)
+  const list = doc.status === 'rejected' || w.name === name ? { ok: true } : await fetch(`/api/worlds/${encodeURIComponent(w.id)}`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name }),
+  }).then(async (res) => res.ok ? { ok: true } : { ok: false, message: (await res.json().catch(() => ({}))).error || `status ${res.status}` },
+    (err) => ({ ok: false, message: err?.message ?? String(err) }))
+  if (doc.status === 'rejected' && client.som && client.som.extras?.atrium?.name === name) {
+    // The client keeps what it sent; a refusal puts the old name back, without sending
+    const back = structuredClone(client.som.extras)
+    back.atrium.name = previous ?? ''
+    client.applyLocally(() => { client.som.extras = back })
+    showWorldName(previous)
+  }
+  refreshWorldList()
+  if (doc.status === 'rejected') return { ok: false, message: `Couldn’t rename the world: ${doc.message || 'refused'}` }
+  if (!list.ok) return { ok: false, message: `Renamed in the world, but not in My worlds: ${list.message}` }
+  return { ok: true }
+}
+
+/** The document's name, sent as a World Info change; resolves with the server's answer. */
+function sendWorldName(name) {
+  const next = structuredClone(client.som.extras ?? {})
+  next.atrium = { ...(next.atrium ?? {}), name }
+  client.som.extras = next          // assigning extras sends it (the sky picker's path)
+  const seq = client.lastSendSeq
+  showWorldName(name)               // the server's echo of our own send emits no som:set
+  return new Promise((resolve) => {
+    const done = (answer) => {
+      client.off('edit:accepted', onOk); client.off('edit:rejected', onNo); client.off('edit:unknown', onUnknown)
+      clearTimeout(timer)
+      resolve(answer)
+    }
+    const onOk = (e) => { if (e.seq === seq) done({ status: 'accepted' }) }
+    const onNo = (e) => { if (e.seq === seq) done({ status: 'rejected', message: e.message || e.code }) }
+    const onUnknown = (e) => { if (e.seq === seq) done({ status: 'unknown' }) }
+    const timer = setTimeout(() => done({ status: 'unknown' }), 15000)
+    client.on('edit:accepted', onOk); client.on('edit:rejected', onNo); client.on('edit:unknown', onUnknown)
+  })
+}
+
 /** Home's verb (HL-L10 (a)): the home world, by the path a sign-in reconnect or a delete takes. */
 function goHome() {
   if (!currentUser?.username) return
@@ -5643,6 +5704,7 @@ if (HALOS_ON) {
     canPaste: () => !!epPaste && !epPaste.disabled && modes.edit,
     onPaste: () => epPaste?.click(),
     onOpenSheet: (id) => { if (id === 'worlds' || id === 'visibility') refreshWorldsFromElsewhere() },
+    onRename: renameWorld,
   })
   // A list drawn before the view existed put its switch and Delete in the row.
   if (wbWorlds.length) renderWorldList(wbWorlds)

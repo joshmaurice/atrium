@@ -141,6 +141,7 @@ with sync_playwright() as p:
     check("a guest in alice's public world: This world, Inspect", items(pg) == ['here', 'edit'] and pg.text_content('#halo-arc .halo-item[data-id="edit"] .halo-label') == 'Inspect', items(pg))
     press(pg, '#halo-arc .halo-item[data-id="here"]'); time.sleep(0.2)
     check('This world names the world and its address', 'garden' in pg.text_content('#halo-world-address'), pg.text_content('#halo-world-address'))
+    check('a guest gets no Rename (not her world)', not shown(pg, '#halo-rename'))
     shot(pg, 'this-world')
     check('the sheet has no tabs (the operator at DEV)', pg.evaluate("document.querySelectorAll('#halo-sheet .halo-tab').length") == 0)
     press(pg, '#halo-planet'); time.sleep(0.35)
@@ -176,6 +177,26 @@ with sync_playwright() as p:
     check('My worlds holds the drop-down, showing garden, and no switch or Delete',
           pg.evaluate("(() => { const s = document.getElementById('wb-select'); return !!s && s.selectedOptions[0]?.textContent.startsWith('Garden') && !document.querySelector('#wb-list .wb-vis-toggle') && !document.querySelector('#wb-list button.danger') })()"))
     shot(pg, 'my-worlds')
+    pg.keyboard.press('Escape'); time.sleep(0.2)
+
+    # renaming her world from This world (the operator at DEV)
+    def rename(page, new):
+        open_sheet(page, 'world', 'here')
+        page.fill('#halo-rename-input', new); press(page, '#halo-rename-btn')
+        wait(page, "['Renamed.'].includes(document.getElementById('halo-rename-msg').textContent) || /Couldn/.test(document.getElementById('halo-rename-msg').textContent)", 15000)
+        return page.text_content('#halo-rename-msg')
+    open_sheet(pg, 'world', 'here')
+    check('in her own world, This world offers Rename, starting from the name it has', shown(pg, '#halo-rename') and pg.input_value('#halo-rename-input') == 'Garden', pg.input_value('#halo-rename-input'))
+    pg.keyboard.press('Escape'); time.sleep(0.2)
+    msg = rename(pg, 'Rose Garden'); time.sleep(0.8)
+    shot(pg, 'renamed')
+    names = pg.evaluate("fetch('/api/worlds').then(r => r.json()).then(a => (a.worlds ?? a).find(w => w.slug === 'garden').name)")
+    hud = pg.text_content('#hud-world')
+    opt = pg.evaluate("document.getElementById('wb-select').selectedOptions[0]?.textContent || ''")
+    check('Rename: the HUD, My worlds and the saved list all say Rose Garden; the address stays', msg == 'Renamed.' and hud == 'World: Rose Garden' and names == 'Rose Garden' and opt.startswith('Rose Garden') and pg.evaluate('window.atriumClient.wsUrl').endswith('/alice/garden'), (msg, hud, names, opt))
+    pg.keyboard.press('Escape'); time.sleep(0.2)
+    msg = rename(pg, 'Garden'); time.sleep(0.8)
+    check('and back to Garden', msg == 'Renamed.' and pg.text_content('#hud-world') == 'World: Garden', (msg, pg.text_content('#hud-world')))
     pg.keyboard.press('Escape'); time.sleep(0.2)
 
     # the switch from the world halo: private, then public again
@@ -357,6 +378,19 @@ with sync_playwright() as p:
     open_sheet(rp, 'you', 'worlds')
     rp.select_option('#wb-select', label=rp.evaluate("[...document.getElementById('wb-select').options].find(o => o.textContent.startsWith('Garden')).textContent"))
     wait(rp, "window.atriumClient.connected && (window.atriumClient._wsUrl || '').endsWith('/alice/garden') && window.atriumClient.som", 15000); time.sleep(1.0)
+    # a visitor in the world sees a rename at once
+    vc = br.new_context(ignore_https_errors=True, **VIEW)
+    vp = vc.new_page(); vp.goto(A + '/apps/client/local.html?connect=manual'); vp.wait_for_function('window.__halos', timeout=30000)
+    vp.evaluate("(u) => { document.getElementById('wsUrl').value = u; document.getElementById('connectBtn').click() }", GARDEN)
+    wait(vp, 'window.atriumClient.connected && window.atriumClient.som', 15000); time.sleep(1.0)
+    open_sheet(rp, 'world', 'here'); rp.fill('#halo-rename-input', 'Night Garden'); press(rp, '#halo-rename-btn')
+    wait(rp, "document.getElementById('halo-rename-msg').textContent === 'Renamed.'", 15000); time.sleep(1.0)
+    vh = vp.text_content('#hud-world')
+    check("a visitor's HUD follows the owner's rename at once", vh == 'World: Night Garden', vh)
+    rp.fill('#halo-rename-input', 'Garden'); press(rp, '#halo-rename-btn')
+    wait(rp, "document.getElementById('halo-rename-msg').textContent === 'Renamed.'", 15000); time.sleep(0.5)
+    rp.keyboard.press('Escape'); time.sleep(0.2)
+    vc.close()
     setvis = "async (v) => { const a = await (await fetch('/api/worlds')).json(); const w = (a.worlds ?? a).find(x => x.slug === 'garden'); await fetch('/api/worlds/' + w.id, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ visibility: v }) }) }"
     rp.evaluate(setvis, 'private'); time.sleep(0.3)   # as another device would
     open_halo(rp, 'world'); press(rp, '#halo-arc .halo-item[data-id="visibility"]'); time.sleep(1.0)

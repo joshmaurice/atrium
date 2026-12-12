@@ -42,7 +42,7 @@ import { setIfChanged } from './dom-write.js'
  * @param {(id: string) => HTMLElement|null} [deps.byId]
  */
 export function createHaloView(deps) {
-  const { viewport, getState, onHome, onDone, canPaste, onPaste, onOpenSheet } = deps
+  const { viewport, getState, onHome, onDone, canPaste, onPaste, onOpenSheet, onRename } = deps
   const $ = deps.byId ?? ((id) => document.getElementById(id))
 
   // ── The corner: notices, chips, then the planet and the gear ─────────────
@@ -90,6 +90,33 @@ export function createHaloView(deps) {
   const hereAddr = el('code', { id: 'halo-world-address' })
   const hereState = el('span', { id: 'halo-world-state' })
   hereBox.append(row('Name', hereName), row('Address', hereAddr), row('State', hereState))
+  // The operator at DEV — the owner of a saved world renames it here: the name
+  // inside the world (the HUD's, every visitor's) and its name in My worlds.
+  const renameInput = el('input', { id: 'halo-rename-input', type: 'text', maxlength: '100', placeholder: 'New name', 'aria-label': 'New name for this world' })
+  const renameBtn = el('button', { id: 'halo-rename-btn', type: 'button' }, 'Rename')
+  const renameMsg = el('div', { id: 'halo-rename-msg', class: 'halo-note', role: 'status' })
+  const renameBox = el('div', { id: 'halo-rename', hidden: '' })
+  renameBox.append(row('Rename', renameInput, renameBtn), renameMsg)
+  hereBox.append(renameBox)
+  let renaming = false
+  async function rename() {
+    if (renaming || !onRename) return
+    renaming = true
+    renameBtn.disabled = true
+    renameMsg.textContent = 'Renaming…'
+    let answer
+    try {
+      answer = await onRename(renameInput.value)
+    } catch (error) {
+      answer = { ok: false, message: String(error?.message ?? error) }
+    }
+    renaming = false
+    renameBtn.disabled = false
+    renameMsg.textContent = answer?.ok ? 'Renamed.' : (answer?.message || 'Couldn’t rename the world')
+    refresh()
+  }
+  renameBtn.addEventListener('click', rename)
+  renameInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); rename() } })
 
   // Every element is looked up BEFORE any is moved: a section isn't in the
   // document until the end, and `getElementById` can't find an element inside
@@ -291,6 +318,10 @@ export function createHaloView(deps) {
     // R5 — focus moves into the sheet itself: not into a text field, which
     // would pop a phone's keyboard up over the view
     sheet.focus({ preventScroll: true })
+    if (id === 'here') {   // the rename box starts from the name the world has now
+      renameInput.value = s.worldName || ''
+      renameMsg.textContent = ''
+    }
     // the operator at DEV — the app may bring a sheet's content up to date
     // (My worlds and Public and Delete fetch the saved worlds again)
     onOpenSheet?.(id)
@@ -302,6 +333,7 @@ export function createHaloView(deps) {
       setIfChanged(hereName, 'textContent', connected ? (s.worldName || '—') : 'Not in a world')
       setIfChanged(hereAddr, 'textContent', connected ? (s.worldAddress || '—') : '—')
       setIfChanged(hereState, 'textContent', { off: 'Not connected', connecting: 'Connecting…', connected: 'Connected', error: 'The connection failed' }[connectionOf(s)])
+      setIfChanged(renameBox, 'hidden', !(connected && s.inOwnWorld && onRename))
     }
   }
 
