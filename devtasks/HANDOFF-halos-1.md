@@ -167,6 +167,22 @@ might or might not be worth addressing … might be superseded"):
   reads as intended. This will come up again with object halos, which are
   mostly verbs.
 
+- **"World: Space" in the HUD** (the operator, 18:01 PT: why "Space", why
+  "home"; show the world's name, or its address). The HUD shows the name
+  saved inside the world's own document (`extras.atrium.name`), not the
+  saved-worlds list's name. A home world's template says "Home"; worlds
+  created since step 0b get the name typed at Create; **"Space" is the old
+  test template's name** (`tests/fixtures/generate-space.js`), which the
+  commons and worlds created before step 0b (copied from the live world)
+  still carry. Options for later: show the list's name for your own worlds,
+  let an owner rename a world (the document's name with it), and, with the
+  address idea above, show the address under the name.
+- **Create asks for a slug and a name** (the operator: one should be
+  enough). The server already makes the name optional (it falls back to the
+  slug). For later: ask only for the name, and derive the slug from it
+  (lowercase, spaces to dashes, other characters dropped), shown as the
+  address-to-be and editable if wanted.
+
 ## 4. Known limits (for the release notes)
 - The Edit panel and the Inspect panel are unchanged (H2 replaces them).
 - Mouse lock and first or third person are still keys ([M], [V]).
