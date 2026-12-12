@@ -158,6 +158,15 @@ might or might not be worth addressing … might be superseded"):
   type the next address. It should close only when the press starts a
   connect.
 
+- **Home is missing from the sheet's tabs** (the operator, 17:57 PT: "a
+  little bit of an asymmetry or inconsistency … okay for now"). By design in
+  this round: Home is a verb that runs at once (`kind: 'run'`), so it has no
+  sheet, and the tabs list only items with sheets. Options for later: show
+  Home in the tab strip too, as a button that runs it; or mark verbs apart
+  from sheets in the arc (a different ring or outline), so the difference
+  reads as intended. This will come up again with object halos, which are
+  mostly verbs.
+
 ## 4. Known limits (for the release notes)
 - The Edit panel and the Inspect panel are unchanged (H2 replaces them).
 - Mouse lock and first or third person are still keys ([M], [V]).
