@@ -102,7 +102,8 @@ export function createHaloView(deps) {
     account: section('Account', [E['auth-logged-out'], E['auth-logged-in']]),
     worlds: section('My worlds', [E['world-browser'], sub('New world', E['subbar-worlds'])]),
     goto: section('Go to', [
-      row('World', E.wsUrl, E.connectBtn, E.disconnectBtn),
+      row('World', E.wsUrl),
+      indented(E.connectBtn, E.disconnectBtn),
       row('File', E.worldUrl, E.loadBtn),
     ]),
     view: section('View', [
@@ -460,6 +461,11 @@ export function createHaloView(deps) {
   function row(label, ...controls) {
     const r = el('div', { class: 'halo-row' })
     r.append(el('span', {}, label), ...controls.filter(Boolean))
+    return r
+  }
+  function indented(...controls) {
+    const r = el('div', { class: 'halo-row halo-indent' })
+    r.append(...controls.filter(Boolean))
     return r
   }
   function sub(label, child) {

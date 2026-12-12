@@ -437,8 +437,8 @@ stand-in in `apps/client/tests/copy-objects-wiring.test.js`. The sketch
   `autoConnectToHomeWorld`. Shown only to a signed-in user; off, with the
   reason as its title, while you're home or a connect is under way.
 - **R2.** A control that takes you somewhere or into a mode closes the halo
-  once pressed: Connect (only when the press starts a connect; Disconnect
-  leaves Go to open for the next address), Load, Edit, Inspect, and choosing a
+  once pressed: Connect (Disconnect, its own button since §3c, leaves Go to
+  open for the next address), Load, Edit, Inspect, and choosing a
   saved world.
 - **Edit and Inspect are verbs** (from the operator's look at DEV): the world
   halo's Edit (or Inspect, for a visitor) item turns the mode on in one tap,
@@ -466,6 +466,13 @@ stand-in in `apps/client/tests/copy-objects-wiring.test.js`. The sketch
   `setup.sh` copies `h.py` into `$HARNESS_ROOT/harness/` at setup, so a
   harness built before this commit has the old page path until it is set up
   again or the file is copied.
+
+- **Before the release, from the operator's DEV notes** (`HANDOFF-halos-1.md`
+  §3c): a guest starts in the commons (`?connect=manual` doesn't); Connect
+  works while connected, and Disconnect is its own button; the world's address
+  in the HUD; the saved worlds fetched again when My worlds or Public and
+  Delete opens and when the page comes back into view; Create from a name,
+  the address part made from it.
 
 **Not in H1 (unchanged from §2):** the object halo, the trail, settings,
 related things; the Edit panel, the Inspect panel, the HUD and the hint line

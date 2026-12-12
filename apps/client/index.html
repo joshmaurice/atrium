@@ -250,6 +250,9 @@
   }
   .wb-create input:focus { outline: none; border-color: #a78bfa; }
   .wb-create input#wb-slug { width: 150px; }
+  /* halos-1 — the address part, after its owner's name: …/alice/spare-room */
+  .wb-slug-wrap { display: inline-flex; align-items: center; gap: 2px; }
+  #wb-slug-prefix { color: #64748b; font-size: 11px; white-space: nowrap; }
   .wb-create input#wb-name { width: 160px; }
 
   #wb-error {
@@ -747,6 +750,8 @@
   .halo-item.halo-pressed { background: #5b21b6; border-color: #c4b5fd; }
   .halo-title { color: #a78bfa; font-weight: 600; font-size: 13px; margin-bottom: 8px; }
   .halo-sub { color: #94a3b8; font-size: 11px; margin: 10px 0 4px; }
+  /* halos-1 — Go to's Connect and Disconnect, under the address */
+  .halo-row.halo-indent { padding-left: 58px; }
   .halo-row { display: flex; align-items: center; gap: 6px; margin-bottom: 8px; flex-wrap: wrap; }
   .halo-row > span:first-child { width: 52px; color: #94a3b8; flex-shrink: 0; }
   .halo-row > span:first-child:empty { display: none; }
@@ -844,7 +849,7 @@
     <div class="wb-header">My Worlds</div>
     <div class="wb-create">
       <input id="wb-name" type="text" placeholder="World name" />
-      <input id="wb-slug" type="text" placeholder="address (from the name)" title="The last part of the world's address. It is made from the name; change it if you like." />
+      <span class="wb-slug-wrap" title="The end of the world's address. It is made from the name; change it if you like."><span id="wb-slug-prefix"></span><input id="wb-slug" type="text" placeholder="address" aria-label="Address (made from the name)" /></span>
       <button id="wb-create-btn" class="primary">Create</button>
     </div>
   </div>

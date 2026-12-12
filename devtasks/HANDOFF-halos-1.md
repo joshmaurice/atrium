@@ -213,13 +213,59 @@ The three items above that belong to this round's own design:
 Checked at `c65b6f6`: the app suite 1,942 pass, 0 fail; `h1.py` all pass at
 phone, landscape and desktop (updated for the three).
 
-Still for the next round, from §3a: the visibility refresh across devices,
-the address in the HUD, Connect without Disconnect, verbs marked apart from
-sheets, the world's name ("Space") and rename, and the slug from the name.
+(Then superseded for Connect by §3c: Connect no longer doubles as
+Disconnect.)
+
+## 3c. More before the release (the operator, 2026-12-11, ~19:10 PT)
+On `ce73bd86` at DEV ("it's all working"), the operator asked to fold the rest
+of §3a into this round, and added one: connect when the page loads.
+- **A guest starts in the commons.** Signed in, the page already went home on
+  load; signed out, it now connects to `wss://<this host>/` (the server's
+  default world, the commons) through the one connect path
+  (`autoConnectToCommons`, `guestStartUrl` in `wsUrl.js`). Only on a definite
+  "signed out" (not when the sign-in check fails), only on an http(s) page.
+  **`?connect=manual`** keeps the old start (nothing connects until Connect):
+  every harness page uses it, beside `?bars=classic`.
+- **Connect while connected.** Connect always reads Connect and goes to the
+  address in the box; the client's connect replaces the current connection
+  (the teleport's path), so there is no Disconnect first. The address you're
+  already in does nothing. **Disconnect is its own button** (`#disconnectBtn`),
+  shown while connected; it leaves Go to open. In the halo, Connect closes it
+  whenever the box has an address. The harness checks that disconnected with
+  `#connectBtn` now press `#disconnectBtn` (10 lines).
+- **The address in the HUD**, under the world's name, while connected
+  (`#hud-address`, from `client.wsUrl`).
+- **Public or Private changed elsewhere.** The saved worlds are fetched again
+  when My worlds or Public and Delete opens, and when the page becomes visible
+  again (`refreshWorldsFromElsewhere`). The same worlds update the switch in
+  place (`wbApplyFresh`), so nothing is rebuilt under a finger; while the
+  switch's own request is in flight its answer decides. The server's rule was
+  always right; only the other device's switch was stale.
+- **Create from a name.** The name comes first; the address part fills from it
+  as you type (`slugFromName` in `world-names.js`: lower case, a Latin
+  letter's accents dropped, letters and digits of any language kept, one dash
+  between words, 48 at most, Home → `home-world`), shown after `…/<you>/`.
+  Typing in the address box yourself stops the filling; emptying it hands it
+  back to the name.
+
+Checks: the app suite 1,952 pass, 0 fail (new: `world-names.test.js`,
+`guestStartUrl` in `wsUrl.test.js`; the one-connect-path count is 8). `h1.py`
+gains §0 (the guest start, the HUD address), 6b (Connect from a connected
+world with no disconnect, the same address doing nothing, Disconnect keeping
+Go to open), Create from a name, and the cross-device refresh (on opening
+Public and Delete, and on the page coming back into view).
+
+**Still for later:** renaming a world (there is no rename control in the app;
+the HUD shows the name inside the world's document, and "Space" is the old
+template's name the commons still carries) and marking one-tap items apart
+from those that open a section. **The reviews** (§2a, §2b) were of the code
+before §3b and §3c.
 
 ## 4. Known limits (for the release notes)
 - The Edit panel and the Inspect panel are unchanged (H2 replaces them).
 - Mouse lock and first or third person are still keys ([M], [V]).
 - `?bars=classic` gives the old bars, for anyone who needs them meanwhile.
-- A world's Public or Private, changed on another device, shows here after
-  signing in again (§3a; older than this round).
+- A world's Public or Private, changed on another device, shows here when My
+  worlds or Public and Delete opens, or the page comes back into view (§3c);
+  not pushed while you watch.
+- A guest page connects to the commons on load; `?connect=manual` doesn't.

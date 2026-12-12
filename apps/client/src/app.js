@@ -143,6 +143,7 @@ const authWebsite   = document.getElementById('auth-website')
 const worldBrowser  = document.getElementById('world-browser')
 const subbarWorlds  = document.getElementById('subbar-worlds')
 const wbSlug        = document.getElementById('wb-slug')
+const wbSlugPrefix  = document.getElementById('wb-slug-prefix')
 const wbName        = document.getElementById('wb-name')
 const wbCreateBtn   = document.getElementById('wb-create-btn')
 const wbError       = document.getElementById('wb-error')
@@ -165,6 +166,7 @@ function renderAuthState(user) {
     authLoggedOut.style.display = 'none'
     authLoggedIn.style.display  = ''
     authUserLabel.textContent   = user.displayName || user.username
+    if (wbSlugPrefix) wbSlugPrefix.textContent = `…/${user.username}/`   // halos-1 — Create's address part
     authError.textContent       = ''
     // Show world browser and subbar worlds, refresh list
     worldBrowser.style.display = ''
