@@ -296,8 +296,10 @@ must-fix.** Fixed at `967b9898` and re-probed with the reviewer's probes:
   the halos, says where Disconnect is (⚙ → Go to → Disconnect). Making a drop
   leave the world and open the file is left for later: the disconnect's own
   static reload would race the dropped file.
-- **S3** (the DEV smoke now joins the DEV commons): **the operator's decision**
-  (keep it, or add `?connect=manual` to `PUBLIC_CLIENT_PAGE` on the host).
+- **S3** (the DEV smoke now joins the DEV commons): **the operator decided
+  (21:00 PT) to leave the smoke as it is.** If it ever rolls a deploy back for
+  something in the commons, add `?connect=manual` to `PUBLIC_CLIENT_PAGE` on
+  the host then.
 - **Nits fixed:** a failed guest start leaves the dot red (`p_homefail.py`:
   badge `error`); the guest start skips a visitor who already started a connect
   or loaded a file; a failed home start on load is no page error (outside the
