@@ -282,6 +282,34 @@ so it is the sandbox, not this round.
 section. **The reviews** (§2a, §2b) were of the code
 before §3b and §3c.
 
+## 3d. The second fresh check (at `5fcfc6a6`, §3b–§3c and Rename)
+`devtasks/REVIEW-halos-1-fresh-2.md`: **APPROVED, four should-fixes, no
+must-fix.** Fixed at `967b9898` and re-probed with the reviewer's probes:
+- **S1** (the list fetched as another account when the page comes back):
+  `refreshWorldsFromElsewhere` fetches only after `syncAuth()` answers with no
+  change. `p_lists.py`: at 0.6 s the page keeps erin's own home; fred's list
+  arrives with the switch to fred.
+- **S4** (the in-place update almost never ran): matched by id; labels and
+  order updated on the same options. `p_inplace.py` (65 s later): the switch
+  and the select kept, the labels moved on.
+- **S2** (a guest's drop refused on the default start): the drop's message, with
+  the halos, says where Disconnect is (⚙ → Go to → Disconnect). Making a drop
+  leave the world and open the file is left for later: the disconnect's own
+  static reload would race the dropped file.
+- **S3** (the DEV smoke now joins the DEV commons): **the operator's decision**
+  (keep it, or add `?connect=manual` to `PUBLIC_CLIENT_PAGE` on the host).
+- **Nits fixed:** a failed guest start leaves the dot red (`p_homefail.py`:
+  badge `error`); the guest start skips a visitor who already started a connect
+  or loaded a file; a failed home start on load is no page error (outside the
+  range; `.catch`); `slugFromName` cuts by whole characters; addresses shown
+  decoded (`readableAddress`); the HUD address at most 300 px; Create's
+  `…/<you>/` prefix at most 90 px; Rename's 401 re-checks through `syncAuth()`.
+- **Nits left:** a failed Connect while connected leaves you out of any world
+  (no Go back, unlike a teleport); "slug" in the server's messages.
+
+At `967b9898`: the app suite 1,953 pass, 0 fail; `h1.py` all pass at phone,
+landscape and desktop; signin-sync `c.py` 22/22.
+
 ## 4. Known limits (for the release notes)
 - The Edit panel and the Inspect panel are unchanged (H2 replaces them).
 - Mouse lock and first or third person are still keys ([M], [V]).
