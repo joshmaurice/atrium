@@ -3,13 +3,15 @@
 **Read with:** `devtasks/PREBRIEF-halos.md` Rev 1.0 (the design, the
 decisions, §11 the sketch, §12 as built).
 
-## 1. Where things stand (2026-12-10, late evening PT)
+## 1. Where things stand (2026-12-11, evening PT)
 - **Branch:** `claude/halos-1`, from `main` at `6656e296`. Built, checked in
-  the harness, **not yet reviewed, not on DEV.**
-- **DEV** runs the sketch (`74d4db2`'s code at tip `da9db68`), deployed by
-  the operator at 21:3x PT; release state `WAITING_FOR_HUMAN_DEV_ACCEPTANCE`
-  with that SHA. **Nothing about the sketch goes to MAIN or PROD.** The next
-  DEV deploy replaces it.
+  the harness, a fresh-agent check (§2a) and an outside review (§2b), both
+  fixed.
+- **DEV** runs `cce5aea7`; the operator passed the phone checklist on it
+  (§3a). Since then, three changes from his look (§3b), to deploy and try
+  before the release.
+- **History:** DEV first ran the sketch (`da9db68`); nothing about the sketch
+  goes to MAIN or PROD.
 - **PROD and MAIN** are unchanged: PROD `e129086f` (small-fixes), MAIN
   `6656e296`.
 
@@ -183,7 +185,7 @@ might or might not be worth addressing … might be superseded"):
   (lowercase, spaces to dashes, other characters dropped), shown as the
   address-to-be and editable if wanted.
 
-- **The sheet's tabs** (the operator, 18:07 PT: possibly "overly
+- **Done (§3b): the sheet's tabs** (the operator, 18:07 PT: possibly "overly
   complicated"; the halo itself is how you reach the other items). They
   were added so switching sections takes one tap, not two (the icon, then
   the item). A simpler shape that keeps the one tap: **no tabs; the arc
@@ -191,10 +193,29 @@ might or might not be worth addressing … might be superseded"):
   Another item switches the sheet; the current item, the icon, Escape or the
   view closes. The halo is then its own navigation. To check on a phone: the
   arc and the sheet together, without crowding.
-- **Edit and Inspect take two taps** (the planet, Edit, then the Edit button
+- **Done (§3b): Edit and Inspect take two taps** (the planet, Edit, then the Edit button
   in its sheet). For later or now: make the arc's Edit (or Inspect) item a
   verb, like Home: one tap turns it on, and Done turns it off. Its sheet
   would go.
+
+## 3b. Done before the release (the operator agreed, 2026-12-11, ~18:15 PT)
+The three items above that belong to this round's own design:
+- **Disconnect keeps Go to open.** Connect closes the halo only when the press
+  starts a connect (the connection was off or failed when it began).
+- **No tabs.** A sheet has its title and a ✕. A tap on the gear or the planet
+  while one of its sheets is open goes back to its arc; a second tap closes.
+  The dimmed-arc-beside-the-sheet idea was not built: on a phone the two crowd
+  each other.
+- **Edit and Inspect in one tap.** The arc's Edit (Inspect, for a visitor) is
+  a verb; it shows pressed while on, and a tap on it or Done turns it off. Its
+  sheet is gone; the panels' toggles stay, hidden, and are what it presses.
+
+Checked at `c65b6f6`: the app suite 1,942 pass, 0 fail; `h1.py` all pass at
+phone, landscape and desktop (updated for the three).
+
+Still for the next round, from §3a: the visibility refresh across devices,
+the address in the HUD, Connect without Disconnect, verbs marked apart from
+sheets, the world's name ("Space") and rename, and the slug from the name.
 
 ## 4. Known limits (for the release notes)
 - The Edit panel and the Inspect panel are unchanged (H2 replaces them).

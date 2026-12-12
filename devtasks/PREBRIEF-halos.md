@@ -412,11 +412,16 @@ stand-in in `apps/client/tests/copy-objects-wiring.test.js`. The sketch
   connection, the sign-in, Edit or Inspect, the saved worlds, the clipboard
   or the world's name changes, and at the end of `refreshEditActions` (so the
   clipboard chip says whether a tap pastes). A refresh writes only what
-  changed and redraws an open arc or its sheet's tabs only when their items
-  change, so a press is never lost to a rebuild under it (the app refreshes
-  on every edit tick).
-- **R5.** Opening a sheet puts focus on its tab, not in a text field: on a
-  phone a focused field pops the keyboard up over the view.
+  changed: an arc item's label, title, glyph and pressed state are updated in
+  place, and the arc is redrawn only when its items come or go, so a press is
+  never lost to a rebuild under it (the app refreshes on every edit tick).
+- **R5.** Opening a sheet puts focus on the sheet itself, not in a text
+  field: on a phone a focused field pops the keyboard up over the view.
+- **The sheet (from the operator's look at DEV, 2026-12-11).** No tabs: a
+  sheet has its title and a ✕. The halo is how you reach the other items: a
+  tap on the gear or the planet while one of its sheets is open goes back to
+  its arc, and a second tap closes it. (A dimmed arc beside the open sheet was
+  considered and not built: on a phone the two crowd each other.)
 - **R6.** Every control is looked up before any is moved: a section isn't in
   the document until the view is built, and `getElementById` can't find an
   element inside one (the visibility note sits inside `#world-browser`). The
@@ -425,14 +430,21 @@ stand-in in `apps/client/tests/copy-objects-wiring.test.js`. The sketch
   the halos it then moves the switch and Delete into `#wb-world-actions` (the
   world halo's sheet), so the drop-down stays in My worlds. The classic layout
   keeps them in the row. `#wb-error` goes with whichever of the two sheets is
-  open. The world halo's item reads Public or Private and its tab follows the
-  switch.
+  open. The world halo's item reads Public or Private (🔓 or 🔒) and follows
+  the switch.
 - **§4, Home.** `goHome()`: connected, `reconnectSignedIn(home)` (the path a
   delete of the world you're in takes); not connected,
   `autoConnectToHomeWorld`. Shown only to a signed-in user; off, with the
   reason as its title, while you're home or a connect is under way.
 - **R2.** A control that takes you somewhere or into a mode closes the halo
-  once pressed: Connect, Load, Edit, Inspect, and choosing a saved world.
+  once pressed: Connect (only when the press starts a connect; Disconnect
+  leaves Go to open for the next address), Load, Edit, Inspect, and choosing a
+  saved world.
+- **Edit and Inspect are verbs** (from the operator's look at DEV): the world
+  halo's Edit (or Inspect, for a visitor) item turns the mode on in one tap,
+  like Home, and shows as pressed while it is on; a tap on it then, or Done,
+  turns it off. They have no sheet; the panels' own toggles are kept, hidden,
+  so every path into the mode is the one that was there.
 - **R9.** The sign-in notice hides while a halo is open and comes back on
   close (§11).
 - **R11 and the DEV finding.** Undo and Redo are the panel's own `#ep-undo`
