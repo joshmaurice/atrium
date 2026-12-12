@@ -263,10 +263,23 @@ scripting-4c `c2.py` fails check 11's visitor click and its browser then
 crashes for memory in this sandbox; **main (`6656e296`) does the same here**,
 so it is the sandbox, not this round.
 
-**Still for later:** renaming a world (there is no rename control in the app;
-the HUD shows the name inside the world's document, and "Space" is the old
-template's name the commons still carries) and marking one-tap items apart
-from those that open a section. **The reviews** (§2a, §2b) were of the code
+- **Renaming** (the operator, 20:07 PT: "go ahead with the renaming in this
+  round"). This world (the planet) has a Rename row for the owner of the saved
+  world you're in. It changes the name inside the world's document
+  (`extras.atrium.name`, a World Info leaf the server already allows: the HUD,
+  and every visitor's HUD at once) and then the saved list's name (`PUT
+  /api/worlds/:id { name }`, after the document's answer, since that request
+  also saves the live world). A refusal puts the old name back locally. The
+  address (slug) never changes. `renameWorld` and `sendWorldName` in app.js.
+  The commons: its owner opens it from My worlds (its `/worlds/<owner>/<slug>`
+  address, so it counts as one of theirs) and renames it there; "Space" is the
+  old test template's name it still carries. No rename in `?bars=classic`.
+  `h1.py`: no Rename for a guest; Rename offered with the current name; Rose
+  Garden in the HUD, My worlds and the saved list with the address unchanged;
+  back to Garden; a visitor's HUD following the owner's rename at once.
+
+**Still for later:** marking one-tap items apart from those that open a
+section. **The reviews** (§2a, §2b) were of the code
 before §3b and §3c.
 
 ## 4. Known limits (for the release notes)

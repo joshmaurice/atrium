@@ -472,7 +472,7 @@ stand-in in `apps/client/tests/copy-objects-wiring.test.js`. The sketch
   works while connected, and Disconnect is its own button; the world's address
   in the HUD; the saved worlds fetched again when My worlds or Public and
   Delete opens and when the page comes back into view; Create from a name,
-  the address part made from it.
+  the address part made from it; Rename in This world for a world you own.
 
 **Not in H1 (unchanged from §2):** the object halo, the trail, settings,
 related things; the Edit panel, the Inspect panel, the HUD and the hint line
