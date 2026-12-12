@@ -1039,7 +1039,9 @@ function autoConnectToCommons() {
   trackConnect(url, { avatar: buildAvatarDescriptor() }, {
     onError: (msg) => {
       console.warn(`[app] commons connect failed: ${msg}`)
-      if (!client.connected) setConnectionState('error')   // the planet's dot says so
+      // the planet's dot says so (red, not grey). The failed socket's own
+      // 'disconnected' sets the plain state after this answer, so a moment later.
+      setTimeout(() => { if (!client.connected && haloConnection === 'disconnected') setConnectionState('error') }, 300)
     },
   }).catch(() => {})
 }
