@@ -16,7 +16,7 @@ import { TransformControls } from 'three/addons/controls/TransformControls.js'
 import { resolveScopedSelection, topLevelAncestor } from '@atrium/interaction'   // selection-parts T13
 import { createEditModes } from './edit-modes.js'
 import { createEditTracker, createBehaviorHold, handleUpdate, TRANSFORM_FIELDS, REMOVED_MESSAGE } from './edit-gesture.js'
-import { pickEditSelection, isSelectClick, nodeForHitObject, findNodeObject, selectionPath, breadcrumbItems, escapeTarget, DUPLICATE_NAME_MESSAGE } from './edit-selection.js'
+import { CLICK_SLOP_PX, pickEditSelection, isSelectClick, nodeForHitObject, findNodeObject, selectionPath, breadcrumbItems, escapeTarget, DUPLICATE_NAME_MESSAGE } from './edit-selection.js'
 import { createHandlePress } from './edit-press.js'   // selection-parts T17
 import { createTouchNav, TOUCH_LOOK_SLOP_PX, STICK_RADIUS_PX } from './touch-nav.js'       // touch-nav T2
 import { createBehaviorForm, behaviorRowAction, NONE_LABEL, CUSTOM_LABEL } from './behavior-form.js'
@@ -66,6 +66,7 @@ import { hostStatusText } from './host-status.js'        // scripting-4b-1 E8
 import { setIfChanged } from './dom-write.js'   // small-fixes R4
 import { createAuthSync, createConnectPath, NOTICE, ownLoginPlan } from './auth-sync.js'   // signin-sync I2–I4, r2 J1/J2; small-fixes R1
 import { createHaloView } from './halo-view.js'   // halos-1
+import { installObjectHaloProto } from './object-halo-proto.js'   // halos-2 sketch, ?halo-proto only
 import { homeReason } from './halo-model.js'
 import { slugFromName } from './world-names.js'
 
@@ -5749,4 +5750,29 @@ if (HALOS_ON) {
   // key that isn't held changes nothing). The classic page is unchanged.
   document.addEventListener('keyup', (e) => { if (e.target !== canvas) nav.onKeyUp(e.code) })
   window.__halos = halos   // for the harness checks, like window.atriumClient
+  // halos-2 SKETCH (throwaway, PREBRIEF-halos-2.md) — only with ?halo-proto.
+  if (new URLSearchParams(window.location.search).has('halo-proto')) {
+    window.__objectHaloProto = installObjectHaloProto({
+      THREE, viewportEl, canvas, nav,
+      camera: () => stage.camera,
+      pick: (x, y) => pickEditTarget({ clientX: x, clientY: y, altKey: false, detail: 1 },
+        { includeHidden: modes.edit, current: modes.edit ? selected : null }),
+      objectFor: (n) => (sceneGroup ? findNodeObject(sceneGroup, n.name) : null),
+      avatarNode: () => avatar.localNode,
+      canEdit: canEditNow,
+      canInspect: canInspectNow,
+      selectForHalo: (n) => {
+        if (canEditNow()) { setEditMode(true); selectForEdit(n); return modes.edit ? 'edit' : null }
+        if (canInspectNow()) { setInspectMode(true); inspectSelect(n); return modes.inspect ? 'inspect' : null }
+        return null
+      },
+      currentSelection: () => (modes.edit ? selected : modes.inspect ? inspected : null),
+      closeCornerHalo: () => halos.close(),
+      onHandle: () => !!gizmo?.dragging,
+      resetTouch,
+      pageScale,
+      touchSlop: touchSlopPx,
+      clickSlop: CLICK_SLOP_PX,
+    })
+  }
 }
