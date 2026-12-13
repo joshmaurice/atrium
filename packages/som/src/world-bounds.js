@@ -91,8 +91,12 @@ function measure(somNode, isExternal, budget) {
         }
       }
     }
+    // the fresh check's S-1: the budget is spent BEFORE a child's matrix is
+    // built, so a group of 100,000 children costs no more than the budget
     for (const c of n.children ?? []) {
-      if (c?._node) stack.push([c, mul(m, c._node.getMatrix())])
+      if (!c?._node || isExternal(c)) continue
+      if (count + stack.length + 1 > budget) return null
+      stack.push([c, mul(m, c._node.getMatrix())])
     }
   }
   return any ? { min, max } : null

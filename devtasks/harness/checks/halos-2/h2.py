@@ -228,11 +228,17 @@ with sync_playwright() as p:
         if h and h['node'] == 'ground-plane':
             check('§11a 3: the ground\'s ring is at most the maximum', bool(gm) and gm['R'] <= 151, gm)
             check('§11a 3: its label is on screen', pg.evaluate("(() => { const r = document.getElementById('ohalo-label').getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight && r.left >= 0 && r.right <= innerWidth })()"))
-            covers = pg.evaluate("""() => { const T = window.__THREE_Box3, o = stage.scene.getObjectByName('ground-plane'), cam = stage.camera
-              const box = new T().setFromObject(o), v = o.position.clone(); let x0 = 1, y0 = 1, x1 = -1, y1 = -1, front = 0
-              for (let i = 0; i < 8; i++) { v.set(i & 1 ? box.max.x : box.min.x, i & 2 ? box.max.y : box.min.y, i & 4 ? box.max.z : box.min.z).project(cam)
-                if (v.z < 1) front++; x0 = Math.min(x0, v.x); x1 = Math.max(x1, v.x); y0 = Math.min(y0, v.y); y1 = Math.max(y1, v.y) }
-              return front < 8 || (x0 <= -1 && x1 >= 1 && y0 <= -1 && y1 >= 1) }""")
+            pg.evaluate("() => import('three').then(T => { window.__T = T })"); pg.wait_for_function('!!window.__T')
+            covers = pg.evaluate("""(name) => { const T = window.__T, o = stage.scene.getObjectByName(name), cam = stage.camera
+  cam.updateMatrixWorld(); const box = new T.Box3().setFromObject(o), near = -cam.near, c = [], pts = []
+  for (let i = 0; i < 8; i++) c.push(new T.Vector3(i & 1 ? box.max.x : box.min.x, i & 2 ? box.max.y : box.min.y, i & 4 ? box.max.z : box.min.z).applyMatrix4(cam.matrixWorldInverse))
+  for (const v of c) if (v.z <= near) pts.push(v.clone())
+  for (let i = 0; i < 8; i++) for (const b of [1, 2, 4]) { const j = i | b; if (j === i) continue
+    const a = c[i], d = c[j]; if ((a.z <= near) === (d.z <= near)) continue; pts.push(a.clone().lerp(d, (near - a.z) / (d.z - a.z))) }
+  if (!pts.length) return false
+  let x0 = 9, y0 = 9, x1 = -9, y1 = -9
+  for (const p of pts) { p.applyMatrix4(cam.projectionMatrix); x0 = Math.min(x0, p.x); x1 = Math.max(x1, p.x); y0 = Math.min(y0, p.y); y1 = Math.max(y1, p.y) }
+  return x0 <= -1 && x1 >= 1 && y0 <= -1 && y1 >= 1 }""", 'ground-plane')
             check('§13.1: the ground\'s outline is hidden exactly when its box covers the view', (pg.evaluate(THICK)[1] == 0) == covers, (pg.evaluate(THICK), covers))
             check('§13.2: the ground lights the ground', (halo(pg) or {}).get('spotlight') == 'shape', halo(pg))
             shot(pg, 'ground')

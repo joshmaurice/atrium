@@ -751,7 +751,7 @@
      view, so the scrim only catches presses, and the page's other layers over
      the view are dimmed here as the scrim dimmed them */
   #ohalo-scrim.ohalo-shape { background: transparent !important; }
-  #viewport.ohalo-shape-on > :not(canvas):not(#ohalo-scrim):not(#ohalo-ring):not(#ohalo-hint) { opacity: 0.55; }
+  #viewport.ohalo-shape-on > :not(canvas):not(#ohalo-scrim):not(#ohalo-ring):not(#ohalo-hint) { filter: brightness(0.55); }
   #ohalo-ring { position: absolute; inset: 0; z-index: 14; pointer-events: none; transition: opacity 120ms; }
   #ohalo-ring.ohalo-under, #halo-arc.ohalo-under, .ohalo-card.ohalo-under { opacity: 0.35; }
   /* R25 — the label */

@@ -71,6 +71,7 @@ import { createHaloView } from './halo-view.js'   // halos-1
 import { createObjectHalo } from './object-halo.js'               // halos-2
 import { createThickOutline } from './thick-outline.js'           // halos-2 R26
 import { createHaloSpotlight } from './halo-spotlight.js'         // halos-2 §13.2
+import { goNearSpot } from './go-near.js'                          // halos-2 §13.3
 import { homeReason } from './halo-model.js'
 import { slugFromName } from './world-names.js'
 
@@ -5931,25 +5932,21 @@ function haloGoNear(node) {
   const drawn = haloSphere(obj)
   if (!drawn) return
   if (nav.mode === 'ORBIT') nav.setMode('WALK')
-  // §13.3 (Duet's S-2): aimed within the behaviour node's reach, as the server
-  // measures it; the drawn object (node) still sets the framing
-  const target = activateClickTarget(node) ?? node
-  const stored = boundsSphere(storedBounds(target))
-  const origin = worldPosition(target)
-  const aim = stored ? stored.center : origin
+  // R19 — framed from the part the halo is on; §13.3 (Duet's S-2, the fresh
+  // check's S-4): landed within the BEHAVIOUR node's reach, as the server
+  // measures it, without framing from the group's centre
+  const stored = boundsSphere(storedBounds(node))
+  const aim = stored ? stored.center : worldPosition(node)
   const reach = stored ? activateReachOf(stored.radius) : 10
+  const target = activateClickTarget(node) ?? node
+  const targetBox = storedBounds(target)
+  const targetOrigin = worldPosition(target)
   const c = drawn.center, p = a.translation
-  let dx = p[0] - aim[0], dz = p[2] - aim[2]
-  const h = Math.hypot(dx, dz) || 1
-  dx /= h; dz /= h
   const cam = stage.camera
   const half = ((cam.fov || 60) * Math.PI / 180) / 2
   const wanted = Math.max(drawn.radius + 2, (drawn.radius / Math.sin(half)) * 1.1, 1.5)
-  // the horizontal distance that keeps the 3D distance within 90 % of the reach
-  const dy = aim[1] - p[1]
-  const flat = Math.sqrt(Math.max(1, (0.9 * reach) ** 2 - dy * dy))
-  const dist = Math.min(wanted, flat)
-  const nx = aim[0] + dx * dist, nz = aim[2] + dz * dist, ny = p[1]
+  const { at } = goNearSpot({ avatar: p, aim, reach, wanted, within: (q) => withinActivateReach(q, targetOrigin, targetBox) })
+  const [nx, ny, nz] = at
   // aim the pitch from the real camera (third person sits behind and above)
   const camPos = cam.getWorldPosition(new THREE.Vector3())
   const yaw = Math.atan2(-(c.x - nx), -(c.z - nz))
@@ -6082,7 +6079,7 @@ if (HALOS_ON) {
     canRename: () => !!epName && !epName.disabled,
     onOpenChange: haloOpenChange,
     // §13.2 — the object's own shape stays bright; the outline over the dimming
-    spotlight: createHaloSpotlight({ THREE, renderer, scene: threeScene }),
+    spotlight: createHaloSpotlight({ THREE, renderer }),
     spotlightOverlays: () => [outlineThick?.lines, inspectOutlineThick?.lines].filter(Boolean),
   })
   window.__objectHalo_ = objectHalo   // for the harness checks

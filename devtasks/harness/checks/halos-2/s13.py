@@ -30,6 +30,17 @@ def check(label, ok, seen=''):
 
 THICK = "(() => { let vis = 0; stage.scene.traverse(c => { if (c.name === '__selection-outline' && c.visible) vis++ }); return vis })()"
 HALO = 'window.__objectHalo'
+# §13.1 — the box clipped at the near plane, then projected (as object-halo.js does)
+COVERS_JS = """(name) => { const T = window.__T, o = stage.scene.getObjectByName(name), cam = stage.camera
+  cam.updateMatrixWorld(); const box = new T.Box3().setFromObject(o), near = -cam.near, c = [], pts = []
+  for (let i = 0; i < 8; i++) c.push(new T.Vector3(i & 1 ? box.max.x : box.min.x, i & 2 ? box.max.y : box.min.y, i & 4 ? box.max.z : box.min.z).applyMatrix4(cam.matrixWorldInverse))
+  for (const v of c) if (v.z <= near) pts.push(v.clone())
+  for (let i = 0; i < 8; i++) for (const b of [1, 2, 4]) { const j = i | b; if (j === i) continue
+    const a = c[i], d = c[j]; if ((a.z <= near) === (d.z <= near)) continue; pts.push(a.clone().lerp(d, (near - a.z) / (d.z - a.z))) }
+  if (!pts.length) return false
+  let x0 = 9, y0 = 9, x1 = -9, y1 = -9
+  for (const p of pts) { p.applyMatrix4(cam.projectionMatrix); x0 = Math.min(x0, p.x); x1 = Math.max(x1, p.x); y0 = Math.min(y0, p.y); y1 = Math.max(y1, p.y) }
+  return x0 <= -1 && x1 >= 1 && y0 <= -1 && y1 >= 1 }"""
 
 # The on-screen box and centre of a named object, and of every visible mesh's centre.
 BOX_JS = """(name) => {
@@ -130,8 +141,8 @@ with sync_playwright() as p:
     print(f'   brightness after/before: inside {inside:.2f}, outside {outside and round(outside, 2)} ({len(ratios)} points)')
     check('§13.2: the object stays bright', inside > 0.9, inside)
     check('§13.2: the view outside is dimmed (about 45 %)', outside is not None and 0.4 < outside < 0.7, outside)
-    check('§13.2: the page\'s other layers are dimmed by CSS', pg.evaluate("getComputedStyle(document.getElementById('hud')).opacity") == '0.55',
-          pg.evaluate("getComputedStyle(document.getElementById('hud')).opacity"))
+    check('§13.2: the page\'s other layers are dimmed by CSS', pg.evaluate("getComputedStyle(document.getElementById('hud')).filter") == 'brightness(0.55)',
+          pg.evaluate("getComputedStyle(document.getElementById('hud')).filter"))
 
     # 2. an item's halo keeps the spotlight (R27)
     loc = pg.locator('#ohalo-ring .ohalo-item').first
@@ -144,7 +155,7 @@ with sync_playwright() as p:
     pg.keyboard.press('Escape'); time.sleep(0.3)
     check('closed: no spotlight left behind', pg.evaluate(HALO) is None
           and not pg.evaluate("document.getElementById('viewport').classList.contains('ohalo-shape-on')")
-          and pg.evaluate("getComputedStyle(document.getElementById('hud')).opacity") == '1')
+          and pg.evaluate("getComputedStyle(document.getElementById('hud')).filter") == 'none')
 
     # 3. the whole shape, through something in front: the lamp moved (on this page only) before the crate
     if lamp:
@@ -177,14 +188,27 @@ with sync_playwright() as p:
         hl = pg.evaluate(HALO)
         if hl and hl['node'] == 'ground-plane':
             check('§13.2: the ground lights the ground', hl.get('spotlight') == 'shape', hl)
-            g = pg.evaluate(BOX_JS, 'ground-plane')
-            covers = g['x0'] <= 0 and g['y0'] <= 0 and g['x1'] >= W and g['y1'] >= H
-            print(f"   the ground's box on screen: {g['x0']:.0f},{g['y0']:.0f} – {g['x1']:.0f},{g['y1']:.0f}; covers the view: {covers}")
+            covers = pg.evaluate(COVERS_JS, 'ground-plane')
+            print(f"   the ground's box covers the view: {covers}")
             check('§13.1: the ground\'s outline is hidden exactly when its box covers the view', (pg.evaluate(THICK) == 0) == covers, (pg.evaluate(THICK), covers))
             snap(pg).save(f'{SHOTS}/{SIZE}-s13-03-ground.png')
         else:
             check('the ground opens its own halo', False, hl)
         pg.keyboard.press('Escape'); time.sleep(0.2)
+
+    # 5. N-1 (the fresh check of §13): a wall beside you that runs behind you
+    #    keeps its outline (it doesn't cover the view)
+    pg.evaluate("""(n) => { const o = stage.scene.getObjectByName(n); o.scale.set(0.5, 8, 120); o.position.set(3, 1, 0) }""", crate)
+    stand(pg, [0, 0], [0, 0, -10])
+    pg.evaluate("(n) => window.__objectHalo_.openOn(atriumClient.som.getNodeByName(n), null)", crate)
+    time.sleep(0.4)
+    if pg.evaluate(HALO):
+        covers = pg.evaluate(COVERS_JS, crate)
+        check('N-1: a wall beside you, running behind you, keeps its outline', not covers and pg.evaluate(THICK) >= 1, (covers, pg.evaluate(THICK)))
+        snap(pg).save(f'{SHOTS}/{SIZE}-s13-04-wall.png')
+    else:
+        check('the wall\'s halo opens', False, pg.evaluate(HALO))
+    pg.keyboard.press('Escape'); time.sleep(0.2)
 
     check('no page errors', not errors, errors[:3])
     br.close()

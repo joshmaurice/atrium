@@ -242,7 +242,10 @@ export function createObjectHalo(deps) {
     for (const it of items) it.el.remove()
     items = []
     if (outlineHidden) { deps.setOutlineHidden(false); outlineHidden = false }
-    setShape(false)
+    // the fresh check's N-2: a ring that reopens at once keeps its spotlight
+    // (no frame of the old scrim between); a real close clears it, as does
+    // the next frame if nothing reopens
+    if (!keep) setShape(false)
     if (!keep) deps.onOpenChange(false)
     window.__objectHalo = null
   }
@@ -311,6 +314,45 @@ export function createObjectHalo(deps) {
     return { box: { minX, minY, maxX, maxY }, view: { w: b.width, h: b.height } }
   }
 
+  /**
+   * §13.1 — does this world box cover the whole view? Its edges are clipped at
+   * the near plane in view space before they are projected, and corners past
+   * the far plane still count (the fresh check's N-1: a wall beside you that
+   * runs behind you, or a road past the far plane, doesn't cover the view).
+   */
+  const corners = Array.from({ length: 8 }, () => new THREE.Vector3())
+  const clipped = []
+  const tmp = new THREE.Vector3()
+  function coversView(box) {
+    const cam = deps.camera()
+    cam.updateMatrixWorld()
+    const near = -(cam.near ?? 0.01)
+    for (let i = 0; i < 8; i++) {
+      corners[i].set(i & 1 ? box.max.x : box.min.x, i & 2 ? box.max.y : box.min.y, i & 4 ? box.max.z : box.min.z)
+        .applyMatrix4(cam.matrixWorldInverse)
+    }
+    clipped.length = 0
+    for (const c of corners) if (c.z <= near) clipped.push(c.clone())
+    // the twelve edges: corners that differ in one bit
+    for (let i = 0; i < 8; i++) {
+      for (const bit of [1, 2, 4]) {
+        const j = i | bit
+        if (j === i) continue
+        const a = corners[i], b = corners[j]
+        if ((a.z <= near) === (b.z <= near)) continue
+        const t = (near - a.z) / (b.z - a.z)
+        clipped.push(tmp.copy(a).lerp(b, t).clone())
+      }
+    }
+    if (!clipped.length) return false
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity
+    for (const p of clipped) {
+      p.applyMatrix4(cam.projectionMatrix)
+      x0 = Math.min(x0, p.x); x1 = Math.max(x1, p.x); y0 = Math.min(y0, p.y); y1 = Math.max(y1, p.y)
+    }
+    return x0 <= -1 && x1 >= 1 && y0 <= -1 && y1 >= 1
+  }
+
   function place() {
     const obj = node && deps.objectFor(node)
     const s = obj && screenBox(obj)
@@ -332,8 +374,7 @@ export function createObjectHalo(deps) {
     const r = L.hole.r
     scrim.style.background = `radial-gradient(circle at ${L.hole.x}px ${L.hole.y}px, rgba(0,0,0,0) ${r}px, rgba(0,0,0,${DIM}) ${r + 28 * k}px)`
     // §13.1 — the outline stays unless the object's box covers the whole view
-    const b = s.box
-    const covers = b.minX <= 0 && b.minY <= 0 && b.maxX >= s.view.w && b.maxY >= s.view.h
+    const covers = coversView(box3)
     if (covers !== outlineHidden) { deps.setOutlineHidden(covers); outlineHidden = covers }
   }
 

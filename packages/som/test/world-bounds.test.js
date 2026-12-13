@@ -146,3 +146,23 @@ test('N-5: a node that throws while measured gives null, never a throw', () => {
   const bad = { _node: { getWorldMatrix() { throw new Error('broken') } }, children: [] }
   assert.equal(worldBounds(bad), null)
 })
+
+test('S-1 (the fresh check of §13): a wide group is refused within the budget, before its children\'s matrices are built', () => {
+  const doc = new Document()
+  const scene = doc.createScene('Scene')
+  const g = doc.createNode('Wide')
+  for (let i = 0; i < 200; i++) g.addChild(doc.createNode(`W${i}`).setMesh(boardMesh(doc, 1)))
+  scene.addChild(g)
+  const som = new SOMDocument(doc)
+  const wide = som.getNodeByName('Wide')
+  let reads = 0
+  for (const c of wide.children) {
+    const own = c._node.getMatrix.bind(c._node)
+    c._node.getMatrix = () => { reads++; return own() }
+  }
+  assert.equal(worldBounds(wide, { budget: 50 }), null, 'past the budget: null')
+  assert.ok(reads <= 50, `no more than the budget's matrices were built (${reads})`)
+  reads = 0
+  assert.ok(worldBounds(wide, { budget: 201 }), 'the whole group fits a budget of 201')
+  assert.equal(reads, 200)
+})

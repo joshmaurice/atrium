@@ -634,7 +634,7 @@ test('AC3/AC-L4: the world bucket is 20 a second — 20 of 30 forwards, the rest
   }
 })
 
-test('AC3/AC-L4: attempts refused for DISTANCE do not charge the world bucket', async () => {
+test('AC3/AC-L4: attempts refused for DISTANCE do not charge the world bucket (they spend the measure bucket, §13.3)', async () => {
   const clock = { t: 1000 }
   const { world, port, sessions } = await startWorld({ clock })
   addNodes(world, [behaviourNode('Switch')])
