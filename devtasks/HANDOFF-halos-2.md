@@ -6,9 +6,8 @@
 
 ## 1. Where things stand
 - **PROD and MAIN:** `967da46f` (the halos-1 release), healthy.
-- **DEV:** last deployed with the sketch (`5a6b3f8`); the real build is ready
-  for DEV at the branch tip (`0a9efba` or later):
-  `atrium-deploy-gate "dev <the 40-character tip SHA>"`
+- **DEV:** `8443b75b` (the build with the fresh check's fixes), deployed by
+  the operator at ~19:40 PT, healthy; state `WAITING_FOR_HUMAN_DEV_ACCEPTANCE`.
 - **The branch:** the brief (0.1 → 0.3), the sketch (removed again), the
   build, the browser checks, R24 as its own pair of commits (HL-L20).
 
@@ -33,7 +32,9 @@ the object left bright; and §7's recommendations accepted (~18:39 PT).
    fixed at `07853ab` (`devtasks/REVIEW-halos-2-fresh.md`, with what was done).
 2. **The operator's look at DEV**, at the tip after those fixes.
 3. **The outside review** (HL-L0), pinned to the code after the fresh check's
-   fixes; R24 reviewed apart (HL-L20).
+   fixes; R24 reviewed apart (HL-L20): the prompt is
+   `devtasks/OUTSIDE-REVIEW-PROMPT-halos-2-reach.md` (for Claude Duet, the
+   operator's choice, ~19:40 PT). The page side is judged by the operator on DEV.
 4. **Then MAIN and PROD.**
 
 ## 5. Open, for later rounds
