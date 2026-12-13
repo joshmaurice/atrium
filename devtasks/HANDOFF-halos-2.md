@@ -72,6 +72,9 @@ no must-fix), all in H2 (the operator: one round, one build).
   320, every server file one at a time 1,073; `s13.py` (now with the
   wall beside you) and `h2.py` pass at all three sizes.
 - **To deploy to DEV:** `atrium-deploy-gate "dev 2fbe1f9ce8a61b9100149728377ac27bdedb3878"`.
+- **DEV accepted** (the operator, 2026-12-13 ~07:56 PT): `2fbe1f9` on DEV,
+  healthy; "it looks good"; the ground's halo looked all right. MAIN and then
+  PROD get `2fbe1f9`; the notes after it stay on the branch for the next round.
 
 ## 5. Open, for later rounds
 - §11a.2: the object's own sections as ring items (Behaviour, Animation,
