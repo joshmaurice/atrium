@@ -443,7 +443,7 @@ describe('AC6 — the click branch, and the ONE connect path', () => {
       'performActivateClick runs the behaviour in the host’s tab')
     assert.match(clickSource, /if \(outcome === 'too-far' \|\| outcome === 'no-avatar'\) \{ notice\?\.show\(activateNoticeText\(\{ by: 'page', reason: outcome \}\)\) \}/,
       'and shows the page’s own notice for the two outcomes it can see')
-    assert.match(clickSource, /const text = activateClickNotice\(\{ avatarNode, avatarPosition, targetPosition \}\) if \(text\) \{ notice\?\.show\(text\) return \{ action: 'notice', notice: text \} \}/,
+    assert.match(clickSource, /const text = activateClickNotice\(\{ avatarNode, avatarPosition, targetPosition, targetBox \}\) if \(text\) \{ notice\?\.show\(text\) return \{ action: 'notice', notice: text \} \}/,
       'a pre-check refusal shows the notice and sends NOTHING')
     assert.match(clickSource, /client\?\.activate\(resolved\.name\)/,
       'and only then does a non-host tab call activate()')

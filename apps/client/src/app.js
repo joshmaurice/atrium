@@ -62,7 +62,8 @@ import { withNewObjectId } from './object-identity.js'   // scripting-4b-1 E7
 // scripting-4c AC6 — the pure parts of a click outside Edit mode: the aim, the
 // page's pre-check, the notice texts, and the transient notice element.
 import { behaviorAim, activateNoticeText, activateClickTarget, performActivateClick, createActivateNotice } from './activate-click.js'
-import { withinActivateDistance } from '@atrium/behaviors/behavior-spec'   // halos-2 R19
+import { withinActivateReach, ACTIVATE_LOOKS_SMALL } from '@atrium/behaviors/behavior-spec'   // halos-2 R19, R24
+import { worldBounds } from '@atrium/som'                                     // halos-2 R24
 import { hostStatusText } from './host-status.js'        // scripting-4b-1 E8
 import { setIfChanged } from './dom-write.js'   // small-fixes R4
 import { createAuthSync, createConnectPath, NOTICE, ownLoginPlan } from './auth-sync.js'   // signin-sync I2–I4, r2 J1/J2; small-fixes R1
@@ -3020,6 +3021,7 @@ viewportEl.addEventListener('click', (e) => {
       avatarNode,
       avatarPosition: avatarNode ? worldPosition(avatarNode) : undefined,
       targetPosition: worldPosition(target),
+      targetBox: worldBounds(target),   // halos-2 R24
       notice: activateNotice,
     })
     return
@@ -4929,6 +4931,8 @@ runner = createBehaviorRunner({
   // scripting-4c AC-L3 (a)/AC5 — the local avatar node, so the host's OWN click
   // obeys the same 10 m rule as every visitor's.
   localAvatar: () => avatar?.localNode ?? null,
+  // halos-2 R24 — and the same reach by stored size as the server's
+  bounds: (node) => (node ? worldBounds(node) : null),
   onEntry: () => { if (behaviorForm?.openState) behaviorForm.render() },
 })
 
@@ -5859,26 +5863,30 @@ function haloObjectState(node, mode) {
   }
 }
 
-/** R19, R24 — is it out of reach, or does it look small, from your avatar? */
+/**
+ * R19, R24 — is it out of reach, or does it look small, from your avatar? The
+ * SAME rule and the same stored bounds as the server's step 8, so Go near is
+ * offered exactly when a tap would be refused (or the object looks small).
+ */
 function haloReach(node) {
   const a = avatar?.localNode
+  if (!a?.translation || !node) return null
+  const p = worldPosition(a)
+  const box = worldBounds(node)
+  const inReach = withinActivateReach(p, worldPosition(node), box)
+  // looks small: measured on what is drawn (a Model's geometry included)
   const obj = sceneGroup ? findNodeObject(sceneGroup, node.name) : null
-  if (!a?.translation || !obj) return null
-  const sphere = haloSphere(obj)
-  if (!sphere) return null
-  return haloReachOf(sphere, a.translation, node)
+  const sphere = obj ? haloSphere(obj) : null
+  const c = sphere?.center
+  const d = c ? Math.hypot(c.x - p[0], c.y - p[1], c.z - p[2]) : 0
+  const small = !!sphere && d > 0 && sphere.radius / d < ACTIVATE_LOOKS_SMALL
+  return { inReach, small }
 }
 function haloSphere(obj) {
   obj.updateWorldMatrix(true, true)
   const box = new THREE.Box3().setFromObject(obj)
   if (box.isEmpty()) return null
   return box.getBoundingSphere(new THREE.Sphere())
-}
-function haloReachOf(sphere, p, _node) {
-  const c = sphere.center
-  const d = Math.hypot(c.x - p[0], c.y - p[1], c.z - p[2])
-  const r = sphere.radius
-  return { inReach: withinActivateDistance(p, [c.x, c.y, c.z]), small: d > 0 && r / d < 0.02, d, r }
 }
 
 /** R19 — Go near: about 2 m from the side facing you, or far enough to fit the view. */
@@ -5951,6 +5959,7 @@ function haloRun(id, node, point) {
         runner, client, avatarNode,
         avatarPosition: avatarNode ? worldPosition(avatarNode) : undefined,
         targetPosition: worldPosition(target),
+        targetBox: worldBounds(target),
         notice: activateNotice,
       })
       return

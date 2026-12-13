@@ -22,7 +22,7 @@
  *   - `createActivateNotice` — the 3 s transient notice, one at a time.
  */
 
-import { selectTargetFor, withinActivateDistance } from '@atrium/behaviors/behavior-spec'
+import { selectTargetFor, withinActivateReach } from '@atrium/behaviors/behavior-spec'
 
 // ---------------------------------------------------------------------------
 // Aiming
@@ -92,9 +92,10 @@ export function activateNoticeText({ by, code, reason } = {}) {
  * @param {{avatarNode?: object|null, avatarPosition?: number[], targetPosition?: number[]}} input
  * @returns {string} the notice text, or '' when the click may be sent
  */
-export function activateClickNotice({ avatarNode = null, avatarPosition, targetPosition } = {}) {
+export function activateClickNotice({ avatarNode = null, avatarPosition, targetPosition, targetBox = null } = {}) {
   if (!avatarNode) return activateNoticeText({ by: 'page', reason: 'no-avatar' })
-  if (!withinActivateDistance(avatarPosition, targetPosition)) {
+  // halos-2 R24 — the server's rule: reach grows with the stored size, capped
+  if (!withinActivateReach(avatarPosition, targetPosition, targetBox)) {
     return activateNoticeText({ by: 'page', reason: 'too-far' })
   }
   return ''
@@ -145,6 +146,7 @@ export function performActivateClick({
   avatarNode = null,
   avatarPosition,
   targetPosition,
+  targetBox = null,
   notice = null,
 } = {}) {
   const resolved = target ?? activateClickTarget(hit)
@@ -158,7 +160,7 @@ export function performActivateClick({
     return { action: 'select', outcome }
   }
 
-  const text = activateClickNotice({ avatarNode, avatarPosition, targetPosition })
+  const text = activateClickNotice({ avatarNode, avatarPosition, targetPosition, targetBox })
   if (text) {
     notice?.show(text)
     return { action: 'notice', notice: text }
