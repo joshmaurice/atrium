@@ -20,7 +20,7 @@ export { CREATABLE_PATHS } from './SOMDocument.js'
 // distance check and the page's pre-check measure with the same code.
 export { worldPosition } from './world-position.js'
 // halos-2 R24 — the bounds the reach is measured from, one implementation for both sides
-export { worldBounds } from './world-bounds.js'
+export { worldBounds, BOUNDS_NODE_BUDGET } from './world-bounds.js'
 // scripting-4d-1 G-L4 — the read-only `matrix` and `globalMatrix` pointers, ONE
 // implementation for the page and the server, beside worldPosition.
 export { localMatrix, worldMatrix } from './world-matrix.js'

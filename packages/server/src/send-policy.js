@@ -1482,7 +1482,7 @@ export function boundsSphere(box) {
   if (box.max[0] < box.min[0] || box.max[1] < box.min[1] || box.max[2] < box.min[2]) return null
   const center = [0, 1, 2].map((i) => (box.min[i] + box.max[i]) / 2)
   const dx = box.max[0] - box.min[0], dy = box.max[1] - box.min[1], dz = box.max[2] - box.min[2]
-  return { center, radius: Math.sqrt(dx * dx + dy * dy + dz * dz) / 2 }
+  return { center, radius: Math.hypot(dx, dy, dz) / 2 }
 }
 
 /** R24 — the reach for an object of this radius: at least 10 m, at most the cap. */

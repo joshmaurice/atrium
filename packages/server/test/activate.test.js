@@ -508,6 +508,29 @@ test('R24 (halos-2): a big object reaches farther, up to the cap; a small one ke
   }
 })
 
+test('§13.3 S-3 (halos-2): a group whose mesh sits away from its origin is measured from the geometry\'s centre', async () => {
+  const { world, port, sessions } = await startWorld()
+  // the behaviour lives on the group at z = 2000; its 5 m-radius part sits
+  // 50 m nearer, at z = 1950: reach 50 m from THAT centre, not from the origin
+  addNodes(world, [behaviourNode('Kiosk', { translation: [0, 0, 2000] })])
+  const part = { name: 'KioskPart', translation: [0, 0, -50], mesh: cubeMesh(5 / Math.sqrt(3)) }
+  addNodes(world, [part], 'Kiosk')
+  const host = await open(port, 'owner-1', { as: OWNER })
+  const visitor = await open(port, 'visitor-1')
+  try {
+    host.ready(); await host.barrier()
+    await placeAvatar(port, sessions, visitor, [0, 0, 1905])   // 45 m from the centre, 95 m from the origin
+    visitor.activate('Kiosk')
+    assert.ok(await host.next(isActivateFor('Kiosk', 'visitor-1', 1)), 'in reach from the centre')
+    await placeAvatar(port, sessions, visitor, [0, 0, 1895])   // 55 m from the centre
+    const far = await answerTo(visitor, visitor.activate('Kiosk'))
+    assert.equal(far?.code, 'PERMISSION_DENIED', 'and refused 55 m from the centre')
+  } finally {
+    await visitor.close()
+    await host.close()
+  }
+})
+
 test('AC3/P7: a nested object is measured at its WORLD position', async () => {
   const { world, port, sessions } = await startWorld()
   // Group at [10, 0, 0], rotated 90° about Y and scaled 2; Switch at local
@@ -627,9 +650,13 @@ test('AC3/AC-L4: attempts refused for DISTANCE do not charge the world bucket', 
       far.push(peer)
     }
     host.forget()
-    for (const peer of far) {
+    // halos-2 §13.3 (Duet's S-1) — each far click spends a token of the
+    // world's MEASURE bucket (20, frozen clock): 20 are measured and refused
+    // as too far, the last 5 are refused by that bucket before any measure.
+    for (const [i, peer] of far.entries()) {
       const answer = await answerTo(peer, peer.activate('Switch'), 1500)
-      assert.equal(answer?.code, 'PERMISSION_DENIED', 'too far')
+      if (i < 20) assert.equal(answer?.code, 'PERMISSION_DENIED', `too far (${i + 1})`)
+      else assert.equal(answer?.code, 'RATE_LIMITED', `the measure bucket is spent (${i + 1})`)
     }
     assertNothingForwarded(host, 'a refused-for-distance click never reaches the host')
 

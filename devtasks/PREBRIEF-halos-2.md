@@ -570,3 +570,56 @@ the server never has them), and come from accessor min/max, measured only
 after the 10 m from the origin fails.
 
 **Not yet:** the outside review (HL-L0), the operator's look at DEV.
+
+## 13. The operator's DEV look, and the outside review (2026-12-12, ~20:25 PT)
+
+Built into H2 itself, one build before MAIN (the operator, voice, ~20:25 PT).
+The outside review is Claude Duet's, of R24 at `8443b75`: no must-fix
+(`REVIEW-halos-2-reach-duet.md`).
+
+### 13.1 The outline stays (the operator's DEV note)
+**Seen on DEV:** after a right-click the pink box stays on some objects and
+not on others. For some it shows while the button is held and goes when it
+is let go. **Why:** R26 hid a big object's outline while its ring was open,
+and "big" was measured on screen (a box more than about 230 px across), so a
+medium object near you counted. The ring opens on the release, so the box
+went then.
+
+**R26 amended.** The outline is drawn while a ring is open, for every object,
+**unless its box covers the whole view** (on screen it reaches past all four
+edges, or part of it is behind the camera): the ground seen from on it, a
+room you're inside. The maximum ring (R25's big object) is unchanged.
+
+### 13.2 The object lights up, not a circle (the operator's DEV note)
+**The operator:** the halo's items act on the whole object, not on the point
+that was clicked, so the object itself should stay bright, not a circle.
+
+**R26 amended.** While a ring is open, the view outside **the object's own
+shape** is dimmed (about 45 %, as before); the object stays at full
+brightness. **The whole shape**, even where something stands in front of it
+(the operator, ~20:24 PT: a pillar before a statue is lit in the statue's
+shape), since the halo acts on the whole object. The selection outline is
+drawn over the dimming, at full brightness. It follows the object, and holds
+under an item's halo (R27). The ground's halo lights the ground.
+
+- **How:** after each frame, the object's meshes mark the stencil buffer (no
+  colour, no depth test), and one quad over the view dims where they didn't.
+  The outline is drawn again on top. The renderer is made with a stencil
+  buffer (`Stage`'s new `stencil` option; three.js 0.163 has none by
+  default).
+- **The page's other layers** over the view (name labels and the like) are
+  dimmed as before, by CSS, not by the quad.
+- **Fallback:** with no stencil buffer, or an object with nothing drawn (an
+  empty group), the soft circle as before.
+- **The classic page** has no ring, so it is unchanged (R23).
+
+### 13.3 The outside review (Duet), what is done
+| ID | Done |
+| --- | --- |
+| S-1 | `worldBounds` carries the parent's matrix down the walk (O(nodes)), and gives up past **4,096 nodes** (null: the plain 10 m), on both sides alike. On the server, a measure costs a token from a **per-world measure bucket** (20/s, burst 20) spent whatever the answer; an empty bucket answers `RATE_LIMITED`. No cache (the bucket bounds the cost). |
+| S-2 | Go near and "out of reach" measure the behaviour node (`activateClickTarget(node) ?? node`), as the server does; "looks small" and the framing keep the drawn object. |
+| S-3 | New vectors pin "from the centre" and the 10 m floor around it (origin far, geometry near; an offset object refused at 10.1 m; exactly 10 m and 100 m; a zero box; NaN, Infinity, 1e308), run against both copies; a server case with a group whose mesh sits away from its origin; `world-bounds.test.js` with a rotation, nesting, a mixed stored and external subtree, a replaced array and the budget. |
+| S-4 | Step 8 skips a file world's ingested models (`world.externalNodes`), as the page does. |
+| N-2 | `Math.hypot` in both copies, with a vector. |
+| N-5 | `worldBounds` catches: a bad mesh is the plain 10 m on both sides. |
+| N-1, N-3, N-4 | Accepted for H2, as notes: a sparse group's centre can be empty space; Go near aims at the stored centre only; skins, morphs and instancing are measured at rest. All owner-built content; none extends reach past the cap. |

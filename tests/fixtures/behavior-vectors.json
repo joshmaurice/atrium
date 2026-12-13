@@ -24018,6 +24018,214 @@
         ]
       },
       "expected": false
+    },
+    {
+      "name": "§13.3 S-3: origin 50 m away, geometry at your feet: in reach only from the centre",
+      "avatar": [
+        0,
+        0,
+        0
+      ],
+      "origin": [
+        50,
+        0,
+        0
+      ],
+      "box": {
+        "min": [
+          -0.5,
+          -0.5,
+          -0.5
+        ],
+        "max": [
+          0.5,
+          0.5,
+          0.5
+        ]
+      },
+      "expected": true
+    },
+    {
+      "name": "§13.3 S-3: a small object 9.9 m from its centre, origin 30 m: in reach by the 10 m floor around the centre",
+      "avatar": [
+        0,
+        0,
+        0
+      ],
+      "origin": [
+        30,
+        0,
+        0
+      ],
+      "box": {
+        "min": [
+          9.85,
+          -0.05,
+          -0.05
+        ],
+        "max": [
+          9.950000000000001,
+          0.05,
+          0.05
+        ]
+      },
+      "expected": true
+    },
+    {
+      "name": "§13.3 S-3: a small object 10.1 m from its centre, origin 30 m: refused",
+      "avatar": [
+        0,
+        0,
+        0
+      ],
+      "origin": [
+        30,
+        0,
+        0
+      ],
+      "box": {
+        "min": [
+          10.049999999999999,
+          -0.05,
+          -0.05
+        ],
+        "max": [
+          10.15,
+          0.05,
+          0.05
+        ]
+      },
+      "expected": false
+    },
+    {
+      "name": "§13.3 S-3: exactly 10 m from a small object's centre: in reach",
+      "avatar": [
+        0,
+        0,
+        0
+      ],
+      "origin": [
+        40,
+        0,
+        0
+      ],
+      "box": {
+        "min": [
+          9.5,
+          -0.5,
+          -0.5
+        ],
+        "max": [
+          10.5,
+          0.5,
+          0.5
+        ]
+      },
+      "expected": true
+    },
+    {
+      "name": "§13.3 S-3: exactly 100 m from a huge object's centre (the cap): in reach",
+      "avatar": [
+        0,
+        0,
+        0
+      ],
+      "origin": [
+        300,
+        0,
+        0
+      ],
+      "box": {
+        "min": [
+          80,
+          -20,
+          -20
+        ],
+        "max": [
+          120,
+          20,
+          20
+        ]
+      },
+      "expected": true
+    },
+    {
+      "name": "§13.3 S-3: a zero-size box 5 m away, origin 20 m: the 10 m floor",
+      "avatar": [
+        0,
+        0,
+        0
+      ],
+      "origin": [
+        20,
+        0,
+        0
+      ],
+      "box": {
+        "min": [
+          5,
+          0,
+          0
+        ],
+        "max": [
+          5,
+          0,
+          0
+        ]
+      },
+      "expected": true
+    },
+    {
+      "name": "§13.3 S-3: a ±1e308 box overflows to the plain 10 m around its centre",
+      "avatar": [
+        50,
+        0,
+        0
+      ],
+      "origin": [
+        200,
+        0,
+        0
+      ],
+      "box": {
+        "min": [
+          -1e+308,
+          -1e+308,
+          -1e+308
+        ],
+        "max": [
+          1e+308,
+          1e+308,
+          1e+308
+        ]
+      },
+      "expected": false
+    },
+    {
+      "name": "§13.3 N-2: a cube of half-side 1e154 still reaches 100 m (no overflow to Infinity)",
+      "avatar": [
+        60,
+        0,
+        0
+      ],
+      "origin": [
+        500,
+        0,
+        0
+      ],
+      "box": {
+        "min": [
+          -1e+154,
+          -1e+154,
+          -1e+154
+        ],
+        "max": [
+          1e+154,
+          1e+154,
+          1e+154
+        ]
+      },
+      "expected": true
     }
   ]
 }

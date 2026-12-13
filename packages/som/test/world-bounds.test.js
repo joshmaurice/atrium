@@ -59,3 +59,90 @@ test('M-2: an ingested external model is skipped when isExternal says so, as the
   assert.equal(worldBounds(container, { isExternal: (n) => som.isExternalNode(n) }), null,
     'with it, the page measures what the server does: nothing')
 })
+
+// ── halos-2 §13.3 (Duet's S-1, S-3, N-5) ───────────────────────────────────
+
+const close = (a, b, msg) => a.forEach((v, i) => assert.ok(Math.abs(v - b[i]) < 1e-9, `${msg}: ${a} vs ${b}`))
+
+test('S-3: a rotated child in a moved, scaled, rotated group (the matrix carried down the walk)', () => {
+  const doc = new Document()
+  const scene = doc.createScene('Scene')
+  const s = Math.SQRT1_2
+  // the group turns 90° about Y and doubles; the child turns 90° about Z
+  const g = doc.createNode('Group').setTranslation([10, 0, 0]).setRotation([0, s, 0, s]).setScale([2, 2, 2])
+  const c = doc.createNode('Part').setMesh(boardMesh(doc, 1)).setTranslation([0, 0, 3]).setRotation([0, 0, s, s])
+  g.addChild(c)
+  scene.addChild(g)
+  const som = new SOMDocument(doc)
+  const b = worldBounds(som.getNodeByName('Group'))
+  // the same eight corners through glTF-Transform's own world matrix
+  const m = c.getWorldMatrix()
+  const min = [Infinity, Infinity, Infinity], max = [-Infinity, -Infinity, -Infinity]
+  for (const [x, y] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+    const w = [0, 1, 2].map((i) => m[i] * x + m[4 + i] * y + m[12 + i])
+    for (let i = 0; i < 3; i++) { min[i] = Math.min(min[i], w[i]); max[i] = Math.max(max[i], w[i]) }
+  }
+  close(b.min, min, 'min'); close(b.max, max, 'max')
+  close(b.min, [16, -2, -2], 'by hand min'); close(b.max, [16, 2, 2], 'by hand max')
+})
+
+test('S-3: a deep chain measures what getWorldMatrix gives at its tip', () => {
+  const doc = new Document()
+  const scene = doc.createScene('Scene')
+  let parent = doc.createNode('Root').setTranslation([1, 2, 3])
+  scene.addChild(parent)
+  let tip = parent
+  for (let i = 0; i < 20; i++) {
+    const n = doc.createNode(`L${i}`).setTranslation([0.5, 0, 0]).setRotation([0, 0, Math.sin(0.05), Math.cos(0.05)])
+    tip.addChild(n); tip = n
+  }
+  tip.setMesh(boardMesh(doc, 1))
+  const som = new SOMDocument(doc)
+  const b = worldBounds(som.getNodeByName('Root'))
+  const ref = getBounds(tip)
+  close(b.min, Array.from(ref.min), 'min'); close(b.max, Array.from(ref.max), 'max')
+})
+
+test('S-3: a mixed subtree counts only its stored parts', () => {
+  const doc = new Document()
+  const scene = doc.createScene('Scene')
+  const g = doc.createNode('Kiosk')
+  g.addChild(doc.createNode('Panel').setMesh(boardMesh(doc, 1)))
+  g.addChild(doc.createNode('Holder').setTranslation([0, 0, 2]))
+  scene.addChild(g)
+  const ext = new Document()
+  ext.createScene('Ext').addChild(ext.createNode('Huge').setMesh(boardMesh(ext, 50)))
+  const som = new SOMDocument(doc)
+  som.ingestExternalScene('Holder', ext)
+  const b = worldBounds(som.getNodeByName('Kiosk'), { isExternal: (n) => som.isExternalNode(n) })
+  assert.deepEqual(b, { min: [-1, -1, 0], max: [1, 1, 0] })
+})
+
+test('S-3: an accessor whose array is replaced is measured again', () => {
+  const doc = new Document()
+  const scene = doc.createScene('Scene')
+  const mesh = boardMesh(doc, 1)
+  scene.addChild(doc.createNode('Board').setMesh(mesh))
+  const som = new SOMDocument(doc)
+  const node = som.getNodeByName('Board')
+  assert.deepEqual(worldBounds(node).max, [1, 1, 0])
+  mesh.listPrimitives()[0].getAttribute('POSITION').setArray(new Float32Array([-3, -3, 0, 3, 3, 0]))
+  assert.deepEqual(worldBounds(node).max, [3, 3, 0])
+})
+
+test('S-1: past the node budget the measure gives up (null, the plain 10 m)', () => {
+  const doc = new Document()
+  const scene = doc.createScene('Scene')
+  const g = doc.createNode('Many')
+  for (let i = 0; i < 20; i++) g.addChild(doc.createNode(`P${i}`).setMesh(boardMesh(doc, 1)).setTranslation([i, 0, 0]))
+  scene.addChild(g)
+  const som = new SOMDocument(doc)
+  const many = som.getNodeByName('Many')
+  assert.ok(worldBounds(many, { budget: 21 }), '21 nodes fit a budget of 21')
+  assert.equal(worldBounds(many, { budget: 20 }), null, 'one past the budget: null')
+})
+
+test('N-5: a node that throws while measured gives null, never a throw', () => {
+  const bad = { _node: { getWorldMatrix() { throw new Error('broken') } }, children: [] }
+  assert.equal(worldBounds(bad), null)
+})

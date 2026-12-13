@@ -494,6 +494,10 @@ export function attachSessionHandlers({
   // AC-L4 — the per-WORLD bucket, one per world host, beside `scriptHost`. The
   // per-session bucket lives on the session object (it dies with the session).
   const activateWorldBucket = createTokenBucket(ACTIVATE_WORLD_TOKENS, ACTIVATE_WORLD_REFILL, now)
+  // halos-2 §13.3 (Duet's S-1) — step 8's measure of an object's stored size
+  // walks its subtree, and refusals never reach the world bucket above. So each
+  // measure spends a token from this per-world bucket, whatever its answer.
+  const activateMeasureBucket = createTokenBucket(ACTIVATE_WORLD_TOKENS, ACTIVATE_WORLD_REFILL, now)
 
   /** The keepalive sweep terminates a session at this many missed pings. */
   const MISSED_PING_LIMIT = 2
@@ -1202,13 +1206,22 @@ export function attachSessionHandlers({
             //    halos-2 R24 — the reach grows with the object's stored size,
             //    capped (never less than the 10 m from its origin).
             //    The bounds are measured only when the 10 m from the origin
-            //    fails (the fresh check's S-1).
+            //    fails (the fresh check's S-1), and each measure spends a token
+            //    of the world's measure bucket (§13.3, Duet's S-1). A file
+            //    world's ingested models are skipped, as the page skips them
+            //    (Duet's S-4).
             const avatarAt = session.avatarNode.translation
             const originAt = worldPosition(activateNode)
-            if (!withinActivateDistance(avatarAt, originAt) &&
-                !withinActivateReach(avatarAt, originAt, worldBounds(activateNode))) {
-              sendError(ws, msg.seq, 'PERMISSION_DENIED', ACTIVATE_TOO_FAR_MESSAGE)
-              break
+            if (!withinActivateDistance(avatarAt, originAt)) {
+              if (!activateMeasureBucket.take()) {
+                sendError(ws, msg.seq, 'RATE_LIMITED', ACTIVATE_RATE_MESSAGE)
+                break
+              }
+              const box = worldBounds(activateNode, { isExternal: (n) => world.externalNodes?.has(n) === true })
+              if (!withinActivateReach(avatarAt, originAt, box)) {
+                sendError(ws, msg.seq, 'PERMISSION_DENIED', ACTIVATE_TOO_FAR_MESSAGE)
+                break
+              }
             }
 
             // 9. THE WORLD'S BUCKET (AC-L4) — charged ONLY here, at the moment of
