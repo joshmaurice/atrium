@@ -563,5 +563,10 @@ the three fixes); `index.html` (CSS); `packages/som/src/world-bounds.js`
   c1, c3, c5 pass; `scripting-4a/sel3.py` printed its usual table with no page
   errors (not compared to a baseline here).
 
-**Not yet:** the fresh-agent check and the outside review (HL-L0), the
-operator's look at DEV.
+**The fresh-agent check** found 2 must-fix, 7 should-fix and 3 nits; all
+fixed at `07853ab` (`REVIEW-halos-2-fresh.md`). Two change the build's
+decisions above: the stored bounds now skip external models on the page (as
+the server never has them), and come from accessor min/max, measured only
+after the 10 m from the origin fails.
+
+**Not yet:** the outside review (HL-L0), the operator's look at DEV.

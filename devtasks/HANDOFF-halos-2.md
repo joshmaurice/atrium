@@ -29,9 +29,9 @@ fine; nesting with a default halo per item (§11a.5); a stronger dimming with
 the object left bright; and §7's recommendations accepted (~18:39 PT).
 
 ## 4. Next
-1. **The fresh-agent check** (running at the time of writing; its report goes
-   to `devtasks/REVIEW-halos-2-fresh.md` with what was done about it).
-2. **The operator's look at DEV.**
+1. **The fresh-agent check: done.** 2 must-fix, 7 should-fix, 3 nits, all
+   fixed at `07853ab` (`devtasks/REVIEW-halos-2-fresh.md`, with what was done).
+2. **The operator's look at DEV**, at the tip after those fixes.
 3. **The outside review** (HL-L0), pinned to the code after the fresh check's
    fixes; R24 reviewed apart (HL-L20).
 4. **Then MAIN and PROD.**
