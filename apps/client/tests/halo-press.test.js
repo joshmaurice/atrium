@@ -73,6 +73,25 @@ describe('R15 — the long press', () => {
   })
 })
 
+describe('the fresh check', () => {
+  test('N-3: two fingers held still open ONE halo; the other is forgotten', () => {
+    const p = make()
+    p.touchDown({ id: 1, x: 0, y: 0, t: 0 })
+    p.touchDown({ id: 2, x: 100, y: 0, t: 0 })
+    assert.ok(p.tick(LONG_PRESS_MS).open)
+    assert.equal(p.tick(LONG_PRESS_MS + 30).open, null)
+    assert.equal(p.armed, false)
+  })
+  test('N-2: reset() frees the items after a release that never came', () => {
+    const p = make()
+    p.touchDown({ id: 1, x: 0, y: 0, t: 0 })
+    p.tick(LONG_PRESS_MS)
+    assert.equal(p.canClick(10_000), false)
+    p.reset()
+    assert.equal(p.canClick(10_000), true)
+  })
+})
+
 describe('R28 — the lifting finger', () => {
   test('no item click while the opening finger is down, nor for 350 ms after', () => {
     const p = make()

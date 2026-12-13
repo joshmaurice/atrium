@@ -39,6 +39,14 @@ with sync_playwright() as p:
         pg.click('#tp-fail-goback')
         pg.wait_for_function('atriumClient.connected', timeout=20000); time.sleep(0.5)
         check('§6.3: Go back returns to the world', pg.evaluate('atriumClient.connected'))
+    # 2a. the fresh check's S-5: a file Atrium can't open leaves no one stranded
+    pg.evaluate("""() => {
+      const file = new File(['hello'], 'notes.txt', { type: 'text/plain' })
+      const dt = new DataTransfer(); dt.items.add(file)
+      document.getElementById('viewport').dispatchEvent(new DragEvent('drop', { dataTransfer: dt, bubbles: true, cancelable: true }))
+    }""")
+    time.sleep(1.5)
+    check('S-5: a dropped .txt keeps you in the world', pg.evaluate('atriumClient.connected'))
     # 2. a drop while connected
     pg.evaluate("""async () => {
       const text = await (await fetch('/tests/fixtures/space.gltf')).text()

@@ -1201,7 +1201,12 @@ export function attachSessionHandlers({
             //    local translation and is wrong inside a group (4b-2 P7).
             //    halos-2 R24 — the reach grows with the object's stored size,
             //    capped (never less than the 10 m from its origin).
-            if (!withinActivateReach(session.avatarNode.translation, worldPosition(activateNode), worldBounds(activateNode))) {
+            //    The bounds are measured only when the 10 m from the origin
+            //    fails (the fresh check's S-1).
+            const avatarAt = session.avatarNode.translation
+            const originAt = worldPosition(activateNode)
+            if (!withinActivateDistance(avatarAt, originAt) &&
+                !withinActivateReach(avatarAt, originAt, worldBounds(activateNode))) {
               sendError(ws, msg.seq, 'PERMISSION_DENIED', ACTIVATE_TOO_FAR_MESSAGE)
               break
             }

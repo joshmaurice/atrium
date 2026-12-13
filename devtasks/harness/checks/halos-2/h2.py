@@ -193,6 +193,13 @@ with sync_playwright() as p:
         yaw0 = pg.evaluate('stage.nav.yaw')
         cdp_press(pg, cdp, W * 0.5, H * 0.3, 0.8, move=40); time.sleep(0.3)
         check('R15: a moved finger is a look, not a halo', halo(pg) is None and pg.evaluate('stage.nav.yaw') != yaw0)
+        yaw1 = pg.evaluate('stage.nav.yaw')
+        cdp.send('Input.dispatchTouchEvent', {'type': 'touchStart', 'touchPoints': [{'x': W * 0.5, 'y': H * 0.2, 'id': 1}]})
+        time.sleep(0.8)
+        for k in range(1, 9):
+            cdp.send('Input.dispatchTouchEvent', {'type': 'touchMove', 'touchPoints': [{'x': W * 0.5 + 15 * k, 'y': H * 0.2, 'id': 1}]}); time.sleep(0.02)
+        cdp.send('Input.dispatchTouchEvent', {'type': 'touchEnd', 'touchPoints': []}); time.sleep(0.3)
+        check('S-4: a finger held still on the sky, then dragged, still looks', halo(pg) is None and pg.evaluate('stage.nav.yaw') != yaw1)
 
     # 4. Duplicate keeps a ring; the corner arc's items have halos too
     count0 = pg.evaluate('atriumClient.som.nodes.length')
@@ -246,6 +253,27 @@ with sync_playwright() as p:
     else:
         check('the far crate is in view', False)
 
+    # 6b. the fresh check: S-2 (Duplicate moves the ring to the copy), S-6
+    # (a right-click or long press on another object moves the ring), S-3 (a
+    # disconnect closes the ring)
+    t = pg.evaluate(FIND_JS, SKIP)[0]
+    open_on(pg, cdp, t)
+    press_item(item(pg, 'Duplicate')); time.sleep(1.5)
+    h = halo(pg)
+    sel = pg.evaluate("__ep().selected?.name")
+    check('S-2: after Duplicate the ring is on the copy, which is selected', bool(h) and h['node'] == sel and sel != t['name'], (h, sel))
+    check('S-2: …with its verbs back once answered', bool(h) and 'duplicate' in h['items'] and 'delete' in h['items'], h)
+    others = [x for x in pg.evaluate(FIND_JS, SKIP) if x['name'] != (h or {}).get('node')]
+    if others and not TOUCH:
+        o = others[0]
+        pg.mouse.click(o['x'], o['y'], button='right'); time.sleep(0.4)
+        h2 = halo(pg)
+        check('S-6: a right-click on another object moves the ring there at once', bool(h2) and h2['node'] != h['node'], h2)
+    pg.evaluate("atriumClient.disconnect()"); time.sleep(1.0)
+    check('S-3: a disconnect closes the ring', halo(pg) is None and pg.evaluate("document.getElementById('ohalo-ring').hidden"))
+    connect(pg, key)
+    cdp = ctx.new_cdp_session(pg) if TOUCH else None
+
     # 7. Delete
     t = pg.evaluate(FIND_JS, SKIP)[0]
     count1 = pg.evaluate('atriumClient.som.nodes.length')
@@ -272,6 +300,14 @@ with sync_playwright() as p:
     # 9. R23: the classic page
     br, ctx, pg, errors = boot(p, '&bars=classic')
     check('R23: ?bars=classic has no object halo', pg.evaluate("!document.getElementById('ohalo-ring') && !window.__objectHalo_"))
+    connect(pg, key + 'c')
+    t = pg.evaluate(FIND_JS, SKIP)[0]
+    pg.click('#edit-toggle-btn'); time.sleep(0.3)
+    (pg.touchscreen.tap if TOUCH else pg.mouse.click)(t['x'], t['y']); time.sleep(0.4)
+    g1 = pg.evaluate(GIZMO)
+    pg.click('#edit-toggle-btn'); time.sleep(0.4)
+    g2 = pg.evaluate(GIZMO)
+    check('M-1: classic Edit shows the handles on a selection, and none after Edit off', bool(g1) and g1['visible'] and g1['enabled'] and not g2['visible'], (g1, g2))
     br.close()
 
 print('FAILS:', fails if fails else 'none')

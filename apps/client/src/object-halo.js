@@ -71,7 +71,15 @@ export function createObjectHalo(deps) {
   let pressTimer = 0
 
   ring.setAttribute('aria-label', 'Object halo')
-  scrim.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); closeAll() })
+  scrim.addEventListener('pointerdown', (e) => {
+    e.preventDefault(); e.stopPropagation()
+    closeAll()
+    // R22 — a right-click or a long press on another object moves the halo
+    // there: the press that closed the ring also arms R14/R15 (the fresh
+    // check's S-6). A left click or a short tap only closes (R2).
+    if (e.pointerType === 'mouse' && e.button === 2) press.rightDown({ x: e.clientX, y: e.clientY, locked: false })
+    else if (e.pointerType === 'touch') armTouch(e, null, false)
+  })
   scrim.addEventListener('click', (e) => e.stopPropagation())
   scrim.addEventListener('contextmenu', (e) => e.preventDefault())
 
@@ -122,6 +130,9 @@ export function createObjectHalo(deps) {
     const target = e.target.closest?.('.ohalo-item, .halo-item, .ohalo-label')
     if (!target) return
     e.preventDefault(); e.stopPropagation()
+    // Chrome on Android sends its own contextmenu for a long press: R15's timer
+    // already answers that one (the fresh check's S-7)
+    if (press.armed || !press.canClick(performance.now())) return
     openCardFor(target)
   }, true)
 
@@ -145,7 +156,12 @@ export function createObjectHalo(deps) {
       if (out.lifted && node && !stack.length) { const n = node; requestAnimationFrame(() => { if (node === n) redraw() }) }
     }, true)
   }
+  // N-2 — a release that never came (a lost pointerup) must not disable the
+  // items until a reload: a new first finger, or the page hidden, starts over
+  document.addEventListener('visibilitychange', () => { if (document.hidden) { press.reset(); pressTargets.clear(); hideHint() } })
+  window.addEventListener('blur', () => { press.reset(); pressTargets.clear(); hideHint() })
   function armTouch(e, target, handle) {
+    if (e.isPrimary) { press.reset(); pressTargets.clear() }
     press.touchDown({ id: e.pointerId, x: e.clientX, y: e.clientY, t: performance.now(), handle })
     pressTargets.set(e.pointerId, target)
     if (!pressTimer) pressTimer = setInterval(tickPress, 30)
@@ -159,9 +175,13 @@ export function createObjectHalo(deps) {
       hideHint()
       if (target) openCardFor(target)
       else {
-        deps.resetTouch()           // the finger is the halo's now, not a look
-        if (open.handle) { const sel = deps.currentSelection(); if (sel) openOn(sel, { x: open.x, y: open.y }) }
-        else openAt(open.x, open.y)
+        // the finger is the halo's now, not a look — but only if a halo opens
+        // (the fresh check's S-4: a still finger on the sky can still look)
+        const b = viewportEl.getBoundingClientRect()
+        const at = { x: open.x - b.left, y: open.y - b.top }
+        const on = open.handle ? deps.currentSelection() : deps.pick(open.x, open.y)
+        if (on) { deps.resetTouch(); openOn(on, at) }
+        else press.touchUp({ id: open.id, t: -Infinity })   // nothing opened: nothing is held
       }
     }
     if (!press.armed) { clearInterval(pressTimer); pressTimer = 0 }
@@ -309,9 +329,23 @@ export function createObjectHalo(deps) {
     if (L.big !== lastBig) { deps.setOutlineHidden(L.big); lastBig = L.big }
   }
 
+  let frames = 0
   function follow() {
     if (!node) return
     if (!deps.objectFor(node)) { close(); return }
+    // S-2 (the fresh check) — the ring and the selection never part: a verb
+    // whose answer selects something else (Duplicate's copy, Group's group)
+    // moves the ring there, and a verb the panel held off while a request was
+    // pending comes back when it is answered
+    if (++frames % 10 === 0 && !stack.length) {
+      const now = deps.currentSelection()
+      if (now !== node) { if (now) openOn(now, openPoint); else close(); return }
+      const s = { ...deps.stateFor(node, mode) }
+      const reach = deps.reachFor(node)
+      s.showGoNear = !!reach && (!reach.inReach || reach.small)
+      const ids = objectItems(s).map((i) => i.id).join(',')
+      if (ids !== items.map((i) => i.id).join(',')) { openOn(node, openPoint); return }
+    }
     place()
     raf = requestAnimationFrame(follow)
   }

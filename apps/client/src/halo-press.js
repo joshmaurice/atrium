@@ -85,13 +85,15 @@ export function createHaloPress({ touchSlop, clickSlop, longMs = LONG_PRESS_MS, 
       for (const [id, p] of touches) {
         if (!open && t - p.t >= longMs) {
           open = { id, x: p.x, y: p.y, handle: p.handle }
-          touches.delete(id)
           holding = id
         } else if (!p.hinted && t - p.t >= hintMs) {
           p.hinted = true
           hint.push({ id, x: p.x, y: p.y })
         }
       }
+      // one halo per long press: the other fingers held still are a look's or a
+      // pinch's, not a second halo (the fresh check's N-3)
+      if (open) touches.clear()
       return { hint, open }
     },
     /** True while a touch is armed (the page keeps its clock running). */

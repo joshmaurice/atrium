@@ -62,7 +62,7 @@ import { withNewObjectId } from './object-identity.js'   // scripting-4b-1 E7
 // scripting-4c AC6 — the pure parts of a click outside Edit mode: the aim, the
 // page's pre-check, the notice texts, and the transient notice element.
 import { behaviorAim, activateNoticeText, activateClickTarget, performActivateClick, createActivateNotice } from './activate-click.js'
-import { withinActivateReach, ACTIVATE_LOOKS_SMALL } from '@atrium/behaviors/behavior-spec'   // halos-2 R19, R24
+import { withinActivateReach, ACTIVATE_LOOKS_SMALL, boundsSphere, activateReachOf } from '@atrium/behaviors/behavior-spec'   // halos-2 R19, R24
 import { worldBounds } from '@atrium/som'                                     // halos-2 R24
 import { hostStatusText } from './host-status.js'        // scripting-4b-1 E8
 import { setIfChanged } from './dom-write.js'   // small-fixes R4
@@ -1254,6 +1254,7 @@ client.on('connecting', () => {
 })
 
 client.on('disconnected', () => {
+  objectHalo?.close()   // halos-2 R17 (the fresh check's S-3)
   wbSyncChoice?.()   // small-fixes SF-L5 — the switch and Delete act on no world now
   endEditSession()
   teardownWorld()
@@ -1551,6 +1552,11 @@ async function loadDroppedFile(file) {
 
 // halos-2 §6.2 — a file dropped while connected, opened once the disconnect is handled
 var pendingDropFile = null
+/** The files `loadDroppedFile` opens. */
+function isOpenableFile(file) {
+  const name = String(file?.name ?? '').toLowerCase()
+  return name.endsWith('.gltf') || name.endsWith('.glb') || name.endsWith('.json')
+}
 async function openDroppedFile(file) {
   overlayEl.textContent = 'Loading…'
   try {
@@ -1581,7 +1587,14 @@ viewportEl.addEventListener('drop', async (e) => {
   if (client.connected) {
     // halos-2 §6.2 (the operator) — a drop leaves the world and opens the file.
     // The file is held until the disconnect is handled, which opens it IN
-    // PLACE OF its own static reload, so the two never race (H1's S2).
+    // PLACE OF its own static reload, so the two never race (H1's S2). Only a
+    // file the page can open, and only with the halos: the classic page keeps
+    // its message (R23), and a picture dragged in leaves no one stranded (the
+    // fresh check's S-5).
+    if (!HALOS_ON || !isOpenableFile(file)) {
+      showOverlay(HALOS_ON ? `${file.name} isn't a world file Atrium can open` : 'Disconnect to open a local file')
+      return
+    }
     pendingDropFile = file
     showOverlay(`Leaving this world to open ${file.name}…`)
     client.disconnect()
@@ -2695,7 +2708,8 @@ function syncGizmoEnabled() {
   if (!on) endHandleDrag()
   gizmo.enabled = on
   // halos-2 R16 — held handles are not drawn either (the outline shows the selection)
-  gizmo.visible = !held
+  // (and never drawn with nothing attached: `detach()` hides it — the fresh check's M-1)
+  gizmo.visible = !held && !!gizmo.object
 }
 
 /**
@@ -3021,7 +3035,7 @@ viewportEl.addEventListener('click', (e) => {
       avatarNode,
       avatarPosition: avatarNode ? worldPosition(avatarNode) : undefined,
       targetPosition: worldPosition(target),
-      targetBox: worldBounds(target),   // halos-2 R24
+      targetBox: storedBounds(target),   // halos-2 R24
       notice: activateNotice,
     })
     return
@@ -4932,7 +4946,7 @@ runner = createBehaviorRunner({
   // obeys the same 10 m rule as every visitor's.
   localAvatar: () => avatar?.localNode ?? null,
   // halos-2 R24 — and the same reach by stored size as the server's
-  bounds: (node) => (node ? worldBounds(node) : null),
+  bounds: (node) => (node ? storedBounds(node) : null),
   onEntry: () => { if (behaviorForm?.openState) behaviorForm.render() },
 })
 
@@ -5436,6 +5450,7 @@ epModel.addEventListener('click', () => {
  * events call the same pair).
  */
 function beginNewWorld() {
+  objectHalo?.close()   // halos-2 R17 — leaving the world closes the ring (the fresh check's S-3)
   endCheck()
   modelBridge.resetWorld()
   modelAnimations?.clear()
@@ -5864,6 +5879,14 @@ function haloObjectState(node, mode) {
 }
 
 /**
+ * R24 — the stored geometry's bounds, as the SERVER measures them: an external
+ * model copied into this page's SOM is skipped (the fresh check's M-2).
+ */
+function storedBounds(node) {
+  return worldBounds(node, { isExternal: (n) => client.som?.isExternalNode?.(n) === true })
+}
+
+/**
  * R19, R24 — is it out of reach, or does it look small, from your avatar? The
  * SAME rule and the same stored bounds as the server's step 8, so Go near is
  * offered exactly when a tap would be refused (or the object looks small).
@@ -5872,7 +5895,7 @@ function haloReach(node) {
   const a = avatar?.localNode
   if (!a?.translation || !node) return null
   const p = worldPosition(a)
-  const box = worldBounds(node)
+  const box = storedBounds(node)
   const inReach = withinActivateReach(p, worldPosition(node), box)
   // looks small: measured on what is drawn (a Model's geometry included)
   const obj = sceneGroup ? findNodeObject(sceneGroup, node.name) : null
@@ -5889,23 +5912,35 @@ function haloSphere(obj) {
   return box.getBoundingSphere(new THREE.Sphere())
 }
 
-/** R19 — Go near: about 2 m from the side facing you, or far enough to fit the view. */
+/**
+ * R19 — Go near: about 2 m from the side facing you, or far enough to fit the
+ * view, and always within the reach the SERVER measures (the fresh check's
+ * N-1): aimed at the stored geometry's centre (or the origin, with none), with
+ * the height difference counted, so a tap works afterwards.
+ */
 function haloGoNear(node) {
   const a = avatar?.localNode
   const obj = sceneGroup ? findNodeObject(sceneGroup, node.name) : null
   if (!a?.translation || !obj) return
-  const s = haloSphere(obj)
-  if (!s) return
+  const drawn = haloSphere(obj)
+  if (!drawn) return
   if (nav.mode === 'ORBIT') nav.setMode('WALK')
-  const c = s.center, p = a.translation
-  let dx = p[0] - c.x, dz = p[2] - c.z
+  const stored = boundsSphere(storedBounds(node))
+  const origin = worldPosition(node)
+  const aim = stored ? stored.center : origin
+  const reach = stored ? activateReachOf(stored.radius) : 10
+  const c = drawn.center, p = a.translation
+  let dx = p[0] - aim[0], dz = p[2] - aim[2]
   const h = Math.hypot(dx, dz) || 1
   dx /= h; dz /= h
   const cam = stage.camera
   const half = ((cam.fov || 60) * Math.PI / 180) / 2
-  // within the activate distance, so a tap on it works afterwards
-  const dist = Math.min(9, Math.max(s.radius + 2, (s.radius / Math.sin(half)) * 1.1, 1.5))
-  const nx = c.x + dx * dist, nz = c.z + dz * dist, ny = p[1]
+  const wanted = Math.max(drawn.radius + 2, (drawn.radius / Math.sin(half)) * 1.1, 1.5)
+  // the horizontal distance that keeps the 3D distance within 90 % of the reach
+  const dy = aim[1] - p[1]
+  const flat = Math.sqrt(Math.max(1, (0.9 * reach) ** 2 - dy * dy))
+  const dist = Math.min(wanted, flat)
+  const nx = aim[0] + dx * dist, nz = aim[2] + dz * dist, ny = p[1]
   // aim the pitch from the real camera (third person sits behind and above)
   const camPos = cam.getWorldPosition(new THREE.Vector3())
   const yaw = Math.atan2(-(c.x - nx), -(c.z - nz))
@@ -5959,7 +5994,7 @@ function haloRun(id, node, point) {
         runner, client, avatarNode,
         avatarPosition: avatarNode ? worldPosition(avatarNode) : undefined,
         targetPosition: worldPosition(target),
-        targetBox: worldBounds(target),
+        targetBox: storedBounds(target),
         notice: activateNotice,
       })
       return
