@@ -62,11 +62,13 @@ import { withNewObjectId } from './object-identity.js'   // scripting-4b-1 E7
 // scripting-4c AC6 — the pure parts of a click outside Edit mode: the aim, the
 // page's pre-check, the notice texts, and the transient notice element.
 import { behaviorAim, activateNoticeText, activateClickTarget, performActivateClick, createActivateNotice } from './activate-click.js'
+import { withinActivateDistance } from '@atrium/behaviors/behavior-spec'   // halos-2 R19
 import { hostStatusText } from './host-status.js'        // scripting-4b-1 E8
 import { setIfChanged } from './dom-write.js'   // small-fixes R4
 import { createAuthSync, createConnectPath, NOTICE, ownLoginPlan } from './auth-sync.js'   // signin-sync I2–I4, r2 J1/J2; small-fixes R1
 import { createHaloView } from './halo-view.js'   // halos-1
-import { installObjectHaloProto } from './object-halo-proto.js'   // halos-2 sketch, ?halo-proto only
+import { createObjectHalo } from './object-halo.js'               // halos-2
+import { createThickOutline } from './thick-outline.js'           // halos-2 R26
 import { homeReason } from './halo-model.js'
 import { slugFromName } from './world-names.js'
 
@@ -77,6 +79,13 @@ import { slugFromName } from './world-names.js'
 // the end of this file) call `refreshHalos()` and may run first.
 const HALOS_ON = new URLSearchParams(window.location.search).get('bars') !== 'classic'
 var halos = null
+// halos-2 — the object halo (object-halo.js); null on the classic page (R23)
+var objectHalo = null
+// R16 — the handles wait until Move, Rotate or Scale is picked from a ring
+var handlesHeld = false
+// R26 — the bolder outlines, drawn from the BoxHelpers' own measure
+var outlineThick = null
+var inspectOutlineThick = null
 var haloConnection = 'off'   // the last `setConnectionState`, for the planet
 /** halos-1 — bring the halos up to date; nothing in the classic layout. */
 function refreshHalos() { halos?.refresh() }
@@ -2420,6 +2429,7 @@ function setInspectMode(on) {
     modes.setInspect(false)
     inspectPanel.style.display = 'none'
     inspectToggleBtn.classList.remove('active')
+    haloShowPanels()   // halos-2 R16
   }
   inspectSelect(null)
   ipStatus.textContent = ''
@@ -2443,12 +2453,15 @@ function inspectSelect(node) {
     inspectOutline.material.dispose()
     inspectOutline = null
   }
+  inspectOutlineThick?.dispose()
+  inspectOutlineThick = null
   const obj = inspected && sceneGroup ? findNodeObject(sceneGroup, inspected.name) : null
   if (obj) {
     obj.updateWorldMatrix(true, false)
     obj.updateMatrixWorld(true)
     inspectOutline = new THREE.BoxHelper(obj, 0x22d3ee)
     threeScene.add(inspectOutline)
+    inspectOutlineThick = createThickOutline(inspectOutline, { color: 0x22d3ee, scene: threeScene })
   }
   renderInspectPanel()
 }
@@ -2538,6 +2551,7 @@ function setEditMode(on) {
     // copy-objects K4 — Inspect and Edit are exclusive.
     if (modes.inspect) setInspectMode(false)
     modes.setEdit(true)
+    handlesHeld = false   // halos-2 R16 — Edit by its own toggle is unchanged
     if (document.pointerLockElement) document.exitPointerLock()
     ensureGizmo()
     syncGizmoEnabled()
@@ -2577,6 +2591,8 @@ function setEditMode(on) {
     syncGizmoEnabled()
     editPanel.style.display = 'none'
     editToggleBtn.classList.remove('active')
+    handlesHeld = false
+    haloShowPanels()   // halos-2 R16 — the panel is back for the next Edit
   }
   clearEditError()
   refreshEditPanel()
@@ -2619,13 +2635,15 @@ editToggleBtn.addEventListener('click', () => setEditMode(!modes.edit))
 function syncGizmoEnabled() {
   if (!gizmo) return
   const renaming = !!pendingRename && pendingRename.node === selected
-  const on = modes.edit && !!selectedObj && !renaming && !editDispatchBlocked()
+  const on = modes.edit && !!selectedObj && !renaming && !editDispatchBlocked() && !handlesHeld
   // selection-parts T18 — a control turned off mid-drag never hears the
   // release (its onPointerUp returns when disabled), so its drag would stay
   // on and every later press would be refused until a reload (SP-L12). End
   // the drag first.
   if (!on) endHandleDrag()
   gizmo.enabled = on
+  // halos-2 R16 — held handles are not drawn either (the outline shows the selection)
+  gizmo.visible = !handlesHeld
 }
 
 /**
@@ -2780,9 +2798,11 @@ function tickEditMode() {
   // copy-objects K4 — Inspect's outline follows its object too (Inspect and
   // Edit are never on together, so this comes before Edit's guard).
   if (inspectOutline) inspectOutline.update()
+  if (inspectOutlineThick) inspectOutlineThick.follow(viewportEl.clientWidth, viewportEl.clientHeight)
   if (!modes.edit) return
   if (gizmo && gizmo.camera !== stage.camera) gizmo.camera = stage.camera
   if (outline) outline.update()
+  if (outlineThick) outlineThick.follow(viewportEl.clientWidth, viewportEl.clientHeight)
 }
 
 // ── Selection (B2) ──────────────────────────────────────────────────────
@@ -2817,6 +2837,8 @@ function attachSelected() {
     outline.material.dispose()
     outline = null
   }
+  outlineThick?.dispose()
+  outlineThick = null
   if (selectedObj) {
     // W2 (round 3) — a node selected before its first render (Duplicate and Undo
     // select the new node at once) still carries stale world matrices, and
@@ -2829,6 +2851,8 @@ function attachSelected() {
     selectedObj.updateMatrixWorld(true)
     outline = new THREE.BoxHelper(selectedObj, 0xa78bfa)
     threeScene.add(outline)
+    // halos-2 R26 — drawn bolder; the BoxHelper stays the measure
+    outlineThick = createThickOutline(outline, { color: 0xa78bfa, scene: threeScene })
   }
 }
 
@@ -2966,6 +2990,8 @@ viewportEl.addEventListener('click', (e) => {
   // the selected object's top-level object (drilling and siblings); a press
   // over the floor or the sky behind a handle changes nothing.
   if (fromHandle && selected && !(node && topLevelAncestor(node) === topLevelAncestor(selected))) return
+  // halos-2 R16 — an Edit-mode click is today's selection: handles and all
+  if (handlesHeld) { handlesHeld = false; syncGizmoEnabled() }
   selectForEdit(node)
   if (refused) showEditError(refused)
 })
@@ -5731,6 +5757,180 @@ function goHome() {
   reconnectSignedIn(homeUrl, currentUser)
 }
 
+// ── halos-2: the object halo's side of the app (PREBRIEF-halos-2.md) ────────
+
+/** R16 — select with the panel's own rules; Edit's handles wait for a mode. */
+function haloSelect(node) {
+  if (canEditNow()) {
+    setEditMode(true)
+    if (!modes.edit) return null
+    handlesHeld = true
+    selectForEdit(node)
+    syncGizmoEnabled()
+    return selected === node ? 'edit' : null
+  }
+  if (canInspectNow()) {
+    setInspectMode(true)
+    if (!modes.inspect) return null
+    if (inspected !== node) inspectSelect(node)
+    return 'inspect'
+  }
+  return null
+}
+
+/** A panel control that can be used now: enabled and not in a hidden row. */
+function haloUsable(el) {
+  if (!el || el.disabled) return false
+  for (let e = el; e && e !== document.body; e = e.parentElement) {
+    if (e.style?.display === 'none' || e.hidden) {
+      // the panels themselves may be out of sight (R16) or moved into a sheet
+      if (e.id === 'edit-panel' || e.id === 'inspect-panel') continue
+      return false
+    }
+  }
+  return true
+}
+
+/** §4 — what the object halo offers, read from the panel as it is now. */
+function haloObjectState(node, mode) {
+  const name = node?.extras?.displayName || node?.name || ''
+  const isGroup = (node?.children?.length ?? 0) > 0
+  const hasAction = !!activateClickTarget(node)
+  if (mode === 'inspect') return { mode, name, isGroup, hasAction, canCopy: haloUsable(ipCopy) }
+  return {
+    mode, name, isGroup, hasAction,
+    canDuplicate: haloUsable(epDuplicate),
+    canCopy: haloUsable(epCopy),
+    canDelete: haloUsable(epDelete),
+    canGroup: haloUsable(epGroup),
+    canUngroup: haloUsable(epUngroup),
+    visible: epVisible && haloUsable(epVisible) ? epVisible.checked : null,
+  }
+}
+
+/** R19, R24 — is it out of reach, or does it look small, from your avatar? */
+function haloReach(node) {
+  const a = avatar?.localNode
+  const obj = sceneGroup ? findNodeObject(sceneGroup, node.name) : null
+  if (!a?.translation || !obj) return null
+  const sphere = haloSphere(obj)
+  if (!sphere) return null
+  return haloReachOf(sphere, a.translation, node)
+}
+function haloSphere(obj) {
+  obj.updateWorldMatrix(true, true)
+  const box = new THREE.Box3().setFromObject(obj)
+  if (box.isEmpty()) return null
+  return box.getBoundingSphere(new THREE.Sphere())
+}
+function haloReachOf(sphere, p, _node) {
+  const c = sphere.center
+  const d = Math.hypot(c.x - p[0], c.y - p[1], c.z - p[2])
+  const r = sphere.radius
+  return { inReach: withinActivateDistance(p, [c.x, c.y, c.z]), small: d > 0 && r / d < 0.02, d, r }
+}
+
+/** R19 — Go near: about 2 m from the side facing you, or far enough to fit the view. */
+function haloGoNear(node) {
+  const a = avatar?.localNode
+  const obj = sceneGroup ? findNodeObject(sceneGroup, node.name) : null
+  if (!a?.translation || !obj) return
+  const s = haloSphere(obj)
+  if (!s) return
+  if (nav.mode === 'ORBIT') nav.setMode('WALK')
+  const c = s.center, p = a.translation
+  let dx = p[0] - c.x, dz = p[2] - c.z
+  const h = Math.hypot(dx, dz) || 1
+  dx /= h; dz /= h
+  const cam = stage.camera
+  const half = ((cam.fov || 60) * Math.PI / 180) / 2
+  // within the activate distance, so a tap on it works afterwards
+  const dist = Math.min(9, Math.max(s.radius + 2, (s.radius / Math.sin(half)) * 1.1, 1.5))
+  const nx = c.x + dx * dist, nz = c.z + dz * dist, ny = p[1]
+  // aim the pitch from the real camera (third person sits behind and above)
+  const camPos = cam.getWorldPosition(new THREE.Vector3())
+  const yaw = Math.atan2(-(c.x - nx), -(c.z - nz))
+  const t = yaw - nav.yaw, cs = Math.cos(t), sn = Math.sin(t)
+  const ox = camPos.x - p[0], oy = camPos.y - p[1], oz = camPos.z - p[2]
+  const camX = nx + ox * cs + oz * sn, camZ = nz - ox * sn + oz * cs, camY = ny + oy
+  a.translation = [nx, ny, nz]
+  nav.yaw = yaw
+  nav.pitch = Math.max(-1.2, Math.min(1.2, Math.atan2(c.y - camY, Math.hypot(c.x - camX, c.z - camZ))))
+}
+
+/** §4 — every verb is the page's own (R6). `point` is in view px, or null. */
+function haloRun(id, node, point) {
+  const press = (el) => { if (haloUsable(el)) el.click() }
+  switch (id) {
+    case 'move': case 'rotate': case 'scale': {
+      handlesHeld = false
+      epModes?.querySelector(`button[data-mode="${{ move: 'translate', rotate: 'rotate', scale: 'scale' }[id]}"]`)?.click()
+      syncGizmoEnabled()
+      return
+    }
+    case 'duplicate': return press(epDuplicate)
+    case 'copy': return press(modes.inspect ? ipCopy : epCopy)
+    case 'group': return press(epGroup)
+    case 'ungroup': return press(epUngroup)
+    case 'hide': case 'show': {
+      if (epVisible && haloUsable(epVisible) && epVisible.checked !== (id === 'show')) epVisible.click()
+      return
+    }
+    case 'delete': return press(epDelete)
+    case 'inside': {
+      // what a double-click does: one level deeper, at the point it was opened
+      const b = viewportEl.getBoundingClientRect()
+      const at = point ?? { x: b.width / 2, y: b.height / 2 }
+      const ev = { clientX: b.left + at.x, clientY: b.top + at.y, altKey: false, detail: 2 }
+      const current = modes.edit ? selected : inspected
+      let part = pickEditTarget(ev, { includeHidden: modes.edit, current })?.node ?? null
+      if (!part || part === node) part = node.children?.[0] ?? null
+      if (!part) return
+      if (modes.edit) selectForEdit(part)
+      else inspectSelect(part)
+      return
+    }
+    case 'use': {
+      const target = activateClickTarget(node)
+      if (!target) return
+      const avatarNode = avatar?.localNode ?? null
+      performActivateClick({
+        hit: node, target,
+        isHost: client.scriptHost?.active === true,
+        runner, client, avatarNode,
+        avatarPosition: avatarNode ? worldPosition(avatarNode) : undefined,
+        targetPosition: worldPosition(target),
+        notice: activateNotice,
+      })
+      return
+    }
+    case 'near': return haloGoNear(node)
+    case 'details': case 'about': return
+    case 'rename': {
+      requestAnimationFrame(() => { epName?.focus(); epName?.select?.() })
+      return
+    }
+  }
+}
+
+/**
+ * R16 — while a ring is open, and after it until Details… (or About…) asks for
+ * it or the mode ends, the panel is out of sight (on a phone it would cover the
+ * view). It stays in the document, so its buttons keep working.
+ */
+var haloHiddenPanels = new Set()   // var: setEditMode may run before this line
+function haloOpenChange(open, { showPanel = false } = {}) {
+  if (open) {
+    for (const p of [editPanel, inspectPanel]) if (p) { p.style.visibility = 'hidden'; haloHiddenPanels.add(p) }
+    return
+  }
+  if (showPanel) haloShowPanels()
+}
+function haloShowPanels() {
+  for (const p of haloHiddenPanels) p.style.visibility = ''
+  haloHiddenPanels.clear()
+}
+
 if (HALOS_ON) {
   halos = createHaloView({
     viewport: viewportEl,
@@ -5750,30 +5950,35 @@ if (HALOS_ON) {
   // key that isn't held changes nothing). The classic page is unchanged.
   document.addEventListener('keyup', (e) => { if (e.target !== canvas) nav.onKeyUp(e.code) })
   window.__halos = halos   // for the harness checks, like window.atriumClient
-  // halos-2 SKETCH (throwaway, PREBRIEF-halos-2.md) — only with ?halo-proto.
-  if (new URLSearchParams(window.location.search).has('halo-proto')) {
-    window.__objectHaloProto = installObjectHaloProto({
-      THREE, viewportEl, canvas, nav,
-      camera: () => stage.camera,
-      pick: (x, y) => pickEditTarget({ clientX: x, clientY: y, altKey: false, detail: 1 },
-        { includeHidden: modes.edit, current: modes.edit ? selected : null })?.node ?? null,
-      objectFor: (n) => (sceneGroup ? findNodeObject(sceneGroup, n.name) : null),
-      avatarNode: () => avatar.localNode,
-      canEdit: canEditNow,
-      canInspect: canInspectNow,
-      selectForHalo: (n) => {
-        if (canEditNow()) { setEditMode(true); selectForEdit(n); return modes.edit ? 'edit' : null }
-        if (canInspectNow()) { setInspectMode(true); inspectSelect(n); return modes.inspect ? 'inspect' : null }
-        return null
-      },
-      currentSelection: () => (modes.edit ? selected : modes.inspect ? inspected : null),
-      editingOrInspecting: () => modes.edit || modes.inspect,
-      closeCornerHalo: () => halos.close(),
-      onHandle: () => !!gizmo?.dragging,
-      resetTouch,
-      pageScale,
-      touchSlop: touchSlopPx,
-      clickSlop: CLICK_SLOP_PX,
-    })
-  }
+  // halos-2 — the object halo and every item's halo (PREBRIEF-halos-2.md)
+  objectHalo = createObjectHalo({
+    THREE, viewportEl, canvas,
+    camera: () => stage.camera,
+    pick: (x, y) => pickEditTarget({ clientX: x, clientY: y, altKey: false, detail: 1 },
+      { includeHidden: modes.edit, current: modes.edit ? selected : null })?.node ?? null,
+    objectFor: (n) => (sceneGroup ? findNodeObject(sceneGroup, n.name) : null),
+    selectForHalo: haloSelect,
+    stateFor: haloObjectState,
+    reachFor: haloReach,
+    run: haloRun,
+    currentSelection: () => (modes.edit ? selected : modes.inspect ? inspected : null),
+    closeCornerHalo: () => halos.close(),
+    cornerHaloOpen: () => halos.isOpen(),
+    onHandle: () => !!gizmo?.dragging,
+    resetTouch,
+    pageScale,
+    touchSlop: touchSlopPx,
+    clickSlop: CLICK_SLOP_PX,
+    setOutlineHidden: (hidden) => { outlineThick?.setHidden(hidden); inspectOutlineThick?.setHidden(hidden) },
+    canRename: () => !!epName && !epName.disabled,
+    onOpenChange: haloOpenChange,
+  })
+  window.__objectHalo_ = objectHalo   // for the harness checks
+  // R21 — the keyboard: the context-menu key or Shift+F10 opens the selection's halo
+  document.addEventListener('keydown', (e) => {
+    if (!(e.key === 'ContextMenu' || (e.key === 'F10' && e.shiftKey))) return
+    if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return
+    e.preventDefault()
+    objectHalo.openOnSelection()
+  })
 }

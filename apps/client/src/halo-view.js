@@ -28,7 +28,7 @@
  * (the connection, the sign-in, Edit or Inspect, the saved worlds, the
  * clipboard). It is cheap and writes only what changed.
  */
-import { youItems, worldItems, chipsFor, connectionOf, planetTitle, arcLayout } from './halo-model.js'
+import { youItems, worldItems, chipsFor, connectionOf, planetTitle, arcLayout, itemLabel } from './halo-model.js'
 import { setIfChanged } from './dom-write.js'
 
 /**
@@ -57,7 +57,7 @@ export function createHaloView(deps) {
   const badge = el('span', { class: 'halo-badge', 'data-state': 'off' })
   planetBtn.append(badge)
   const gearBtn = el('button', { id: 'halo-gear', class: 'halo-icon', type: 'button', title: 'You', 'aria-label': 'Your menu', 'aria-expanded': 'false' })
-  gearBtn.innerHTML = gearSvg()
+  gearBtn.innerHTML = figureSvg()   // halos-2 HL-L3: the figure in a ring (the id keeps its H1 name)
   icons.append(planetBtn, gearBtn)
 
   const scrim = el('div', { id: 'halo-scrim', hidden: '' })
@@ -264,7 +264,8 @@ export function createHaloView(deps) {
       it.style.left = `${x}px`
       it.style.top = `${y}px`
       it.style.transitionDelay = `${i * 25}ms`
-      it.append(el('span', { class: 'halo-glyph', 'aria-hidden': 'true' }), el('span', { class: 'halo-label' }))
+      // halos-2 R20 — a dot on the rim of an item that opens something
+      it.append(el('span', { class: 'halo-glyph', 'aria-hidden': 'true' }), el('span', { class: 'halo-opens', 'aria-hidden': 'true' }), el('span', { class: 'halo-label' }))
       updateItem(it, item)
       // the item is looked up again on the click: the button may have been
       // updated in place since it was drawn
@@ -280,10 +281,14 @@ export function createHaloView(deps) {
   /** One arc button brought up to date with its item, in place. */
   function updateItem(b, item) {
     setIfChanged(b, 'title', item.title)
-    setAttrIfChanged(b, 'aria-label', item.label)
+    setAttrIfChanged(b, 'aria-label', itemLabel(item))
     setIfChanged(b, 'disabled', !item.enabled)
     setIfChanged(b.firstChild, 'textContent', item.icon)
-    setIfChanged(b.lastChild, 'textContent', item.label)
+    // halos-2 R20 — "…" after an item that opens something; R27 — what its own halo shows
+    setIfChanged(b.lastChild, 'textContent', itemLabel(item))
+    setAttrIfChanged(b, 'data-label', item.label)
+    setAttrIfChanged(b, 'data-kind', item.kind)
+    b.classList.toggle('halo-sheet-item', item.kind === 'sheet')
     // a mode item (Edit, Inspect) shows whether its mode is on
     if ('pressed' in item) setAttrIfChanged(b, 'aria-pressed', String(!!item.pressed))
     b.classList.toggle('halo-pressed', !!item.pressed)
@@ -520,10 +525,19 @@ function el(tag, attrs = {}, text) {
   return e
 }
 
-function gearSvg() {
-  let teeth = ''
-  for (let i = 0; i < 8; i++) teeth += `<rect x="10.6" y="1.2" width="2.8" height="5" rx="0.8" transform="rotate(${i * 45} 12 12)"/>`
-  return `<svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true" fill="#cbd5e1">${teeth}<circle cx="12" cy="12" r="7.2"/><circle cx="12" cy="12" r="3" fill="#1e1e1e"/></svg>`
+/** halos-2 HL-L3 — a small human figure inside a tilted ring, the planet's pair. */
+function figureSvg() {
+  return `<svg viewBox="0 0 32 32" width="30" height="30" aria-hidden="true">
+  <defs><clipPath id="haloFigureFront"><rect x="0" y="17" width="32" height="15"/></clipPath></defs>
+  <g transform="rotate(-20 16 17)">
+    <ellipse cx="16" cy="17" rx="14.5" ry="4.2" fill="none" stroke="#e2e8f0" stroke-width="1.6" opacity="0.85"/>
+  </g>
+  <circle cx="16" cy="8.2" r="4" fill="#c4b5fd"/>
+  <path d="M9.2 26.5c0-6 3-10.2 6.8-10.2s6.8 4.2 6.8 10.2c0 1-0.8 1.5-1.8 1.5H11c-1 0-1.8-0.5-1.8-1.5z" fill="#c4b5fd"/>
+  <g transform="rotate(-20 16 17)">
+    <ellipse cx="16" cy="17" rx="14.5" ry="4.2" fill="none" stroke="#e2e8f0" stroke-width="1.6" clip-path="url(#haloFigureFront)"/>
+  </g>
+</svg>`
 }
 
 /** HL-L4 — the operator's little blue and green planet with a ring around it. */

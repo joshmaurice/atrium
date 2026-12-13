@@ -1,0 +1,411 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 Tony Parisi / Metatron Studio. See LICENSE in repo root.
+/**
+ * object-halo.js — the object halo, and every item's own halo
+ * (devtasks/PREBRIEF-halos-2.md, halos-2). Built on the sketch (§11), with the
+ * operator's DEV notes (§11a) and rules R14–R28.
+ *
+ * What it holds comes from `halo-model.js` (`objectItems`, `itemHalo`,
+ * `ringLayout`); which presses open it from `halo-press.js`. This module lays
+ * the ring out, follows the object, dims the view around a spotlight, and
+ * keeps a stack of halos so an item's halo opens over the halo it came from
+ * (R27). Every verb is the app's: `deps.run(id, node, point)` presses the
+ * existing panel's button or does what a tap or a double-click does (R6).
+ */
+import { objectItems, itemLabel, itemHalo, ringLayout } from './halo-model.js'
+import { createHaloPress, LONG_PRESS_MS, LONG_PRESS_HINT_MS } from './halo-press.js'
+
+const ITEM_PX = 54
+const MAX_RING_PX = 150      // §11a note 3: a comfortable maximum
+const DIM = 0.45             // R26: the view outside the spotlight
+const CLOSES = new Set(['move', 'rotate', 'scale', 'details', 'about', 'near', 'use', 'delete', 'rename'])
+const REDRAWS = new Set(['duplicate', 'copy', 'group', 'ungroup', 'hide', 'show', 'inside'])
+
+/**
+ * @param {object} deps
+ * @param {typeof import('three')} deps.THREE
+ * @param {HTMLElement} deps.viewportEl
+ * @param {HTMLCanvasElement} deps.canvas
+ * @param {() => import('three').Camera} deps.camera
+ * @param {(x: number, y: number) => object|null} deps.pick       the SOM node a click there selects
+ * @param {(node: object) => import('three').Object3D|null} deps.objectFor
+ * @param {(node: object) => 'edit'|'inspect'|null} deps.selectForHalo   R16
+ * @param {(node: object, mode: string) => object} deps.stateFor          ObjectHaloState minus showGoNear
+ * @param {(node: object) => {inReach: boolean, small: boolean}|null} deps.reachFor  R24
+ * @param {(id: string, node: object, point: {x:number,y:number}|null) => void} deps.run
+ * @param {() => object|null} deps.currentSelection
+ * @param {() => void} deps.closeCornerHalo
+ * @param {() => boolean} deps.cornerHaloOpen
+ * @param {() => boolean} deps.onHandle
+ * @param {() => void} deps.resetTouch
+ * @param {() => number} deps.pageScale
+ * @param {() => number} deps.touchSlop
+ * @param {number} deps.clickSlop
+ * @param {(hidden: boolean) => void} deps.setOutlineHidden
+ * @param {() => boolean} deps.canRename
+ * @param {(open: boolean) => void} deps.onOpenChange   the panels and the handles follow the ring
+ */
+export function createObjectHalo(deps) {
+  const { viewportEl, canvas } = deps
+  const press = createHaloPress({ touchSlop: deps.touchSlop, clickSlop: deps.clickSlop })
+
+  // ── the layer ────────────────────────────────────────────────────────────
+  const scrim = el('div', { id: 'ohalo-scrim', hidden: '' })
+  const ring = el('div', { id: 'ohalo-ring', hidden: '', role: 'group' })
+  const label = el('button', { id: 'ohalo-label', class: 'ohalo-label', type: 'button' })
+  ring.append(label)
+  const hint = el('div', { id: 'ohalo-hint', hidden: '' })
+  const cards = el('div', { id: 'ohalo-cards' })
+  viewportEl.append(scrim, ring, hint)
+  document.body.append(cards)
+
+  let node = null           // the object whose ring is open
+  let mode = null
+  let openPoint = null      // where it was opened (the big-object centre)
+  let items = []            // [{ ...item, el }]
+  let raf = 0
+  let lastBig = false
+  /** R27 — the item halos over the ring (or over a corner arc), innermost last. */
+  const stack = []
+  const pressTargets = new Map()   // touch id → the item element pressed, or null for the view
+  let pressTimer = 0
+
+  ring.setAttribute('aria-label', 'Object halo')
+  scrim.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); closeAll() })
+  scrim.addEventListener('click', (e) => e.stopPropagation())
+  scrim.addEventListener('contextmenu', (e) => e.preventDefault())
+
+  // R14, R15 — the browser's own menu never on the view
+  canvas.addEventListener('contextmenu', (e) => e.preventDefault())
+
+  // R22 — Escape steps back one level (R27), then closes the ring
+  window.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape') return
+    if (stack.length) { e.stopImmediatePropagation(); e.preventDefault(); popCard(); return }
+    if (node) { e.stopImmediatePropagation(); e.preventDefault(); close() }
+  }, true)
+
+  // R28 — no item click while the opening finger is down, nor just after
+  document.addEventListener('click', (e) => {
+    if (press.canClick(performance.now())) return
+    if (e.target.closest?.('.ohalo-item, .halo-item, .ohalo-label, .ohalo-card')) { e.stopPropagation(); e.preventDefault() }
+  }, true)
+
+  // ── R14: the right button on the view ────────────────────────────────────
+  viewportEl.addEventListener('pointerdown', (e) => {
+    if (e.pointerType !== 'mouse' || e.button !== 2) return
+    const locked = !!document.pointerLockElement
+    if (!locked && e.target !== canvas) return
+    press.rightDown({ x: e.clientX, y: e.clientY, locked })
+  }, true)
+  document.addEventListener('pointermove', (e) => {
+    if (e.pointerType === 'mouse') press.rightMove({ dx: e.movementX || 0, dy: e.movementY || 0 })
+    else if (pressTargets.has(e.pointerId) && press.touchMove({ id: e.pointerId, x: e.clientX, y: e.clientY }) === 'cancel') {
+      pressTargets.delete(e.pointerId); hideHint()
+    }
+  }, true)
+  document.addEventListener('pointerup', (e) => {
+    if (e.pointerType !== 'mouse' || e.button !== 2) return
+    const r = press.rightUp({ x: e.clientX, y: e.clientY })
+    if (!r) return
+    let { x, y } = r.open
+    if (r.open.locked) {
+      const b = viewportEl.getBoundingClientRect()
+      x = b.left + b.width / 2; y = b.top + b.height / 2
+      document.exitPointerLock?.()
+    }
+    openAt(x, y)
+  }, true)
+
+  // ── R27: a right-click on any halo item, or a ring's label ──────────────
+  document.addEventListener('contextmenu', (e) => {
+    const target = e.target.closest?.('.ohalo-item, .halo-item, .ohalo-label')
+    if (!target) return
+    e.preventDefault(); e.stopPropagation()
+    openCardFor(target)
+  }, true)
+
+  // ── R15: a long press on the view, on a handle, or on a halo item ───────
+  viewportEl.addEventListener('pointerdown', (e) => {
+    if (e.pointerType !== 'touch' || e.target !== canvas) return
+    // bubble phase: TransformControls has already said whether it took the press
+    armTouch(e, null, deps.onHandle())
+  })
+  document.addEventListener('pointerdown', (e) => {
+    if (e.pointerType !== 'touch') return
+    const target = e.target.closest?.('.ohalo-item, .halo-item, .ohalo-label')
+    if (target) armTouch(e, target, false)
+  }, true)
+  for (const type of ['pointerup', 'pointercancel']) {
+    document.addEventListener(type, (e) => {
+      if (e.pointerType !== 'touch') return
+      const out = press.touchUp({ id: e.pointerId, t: performance.now() })
+      if (out.cancelled) { pressTargets.delete(e.pointerId); hideHint() }
+      // R28 — a press on a handle held some verbs off; draw the ring again
+      if (out.lifted && node && !stack.length) { const n = node; requestAnimationFrame(() => { if (node === n) redraw() }) }
+    }, true)
+  }
+  function armTouch(e, target, handle) {
+    press.touchDown({ id: e.pointerId, x: e.clientX, y: e.clientY, t: performance.now(), handle })
+    pressTargets.set(e.pointerId, target)
+    if (!pressTimer) pressTimer = setInterval(tickPress, 30)
+  }
+  function tickPress() {
+    const { hint: hints, open } = press.tick(performance.now())
+    for (const h of hints) showHint(h.x, h.y)
+    if (open) {
+      const target = pressTargets.get(open.id)
+      pressTargets.delete(open.id)
+      hideHint()
+      if (target) openCardFor(target)
+      else {
+        deps.resetTouch()           // the finger is the halo's now, not a look
+        if (open.handle) { const sel = deps.currentSelection(); if (sel) openOn(sel, { x: open.x, y: open.y }) }
+        else openAt(open.x, open.y)
+      }
+    }
+    if (!press.armed) { clearInterval(pressTimer); pressTimer = 0 }
+  }
+  function showHint(x, y) {
+    const b = viewportEl.getBoundingClientRect()
+    hint.style.left = `${x - b.left}px`
+    hint.style.top = `${y - b.top}px`
+    hint.style.setProperty('--ohalo-k', String(1 / deps.pageScale()))
+    hint.style.setProperty('--ohalo-grow', `${LONG_PRESS_MS - LONG_PRESS_HINT_MS}ms`)
+    hint.hidden = false
+    hint.classList.remove('ohalo-grow'); void hint.offsetWidth; hint.classList.add('ohalo-grow')
+  }
+  function hideHint() { hint.hidden = true; hint.classList.remove('ohalo-grow') }
+
+  // ── opening and closing ──────────────────────────────────────────────────
+  function openAt(clientX, clientY) {
+    const target = deps.pick(clientX, clientY)
+    if (!target) return
+    const b = viewportEl.getBoundingClientRect()
+    openOn(target, { x: clientX - b.left, y: clientY - b.top })
+  }
+
+  /** Open the ring on `target`; `point` is in view px (null: the object's centre). */
+  function openOn(target, point = null) {
+    closeCards()
+    if (node) close({ keep: true })
+    deps.closeCornerHalo()          // R22: one halo at a time
+    const m = deps.selectForHalo(target)
+    if (!m) { deps.onOpenChange(false); return }
+    node = target
+    mode = m
+    openPoint = point
+    build()
+    scrim.hidden = false
+    ring.hidden = false
+    deps.onOpenChange(true)
+    place()
+    requestAnimationFrame(() => ring.classList.add('ohalo-shown'))
+    cancelAnimationFrame(raf)
+    raf = requestAnimationFrame(follow)
+    ;(items[0]?.el ?? label).focus({ preventScroll: true })
+    window.__objectHalo = { node: target.name, mode, items: items.map((i) => i.id) }
+  }
+
+  function close({ keep = false } = {}) {
+    closeCards()
+    if (!node) return
+    node = null
+    mode = null
+    cancelAnimationFrame(raf)
+    ring.classList.remove('ohalo-shown')
+    ring.hidden = true
+    scrim.hidden = true
+    for (const it of items) it.el.remove()
+    items = []
+    if (lastBig) { deps.setOutlineHidden(false); lastBig = false }
+    if (!keep) deps.onOpenChange(false)
+    window.__objectHalo = null
+  }
+  function closeAll() { close() }
+
+  /** Rebuild around whatever is selected now (after a verb that keeps the ring). */
+  function redraw() {
+    const now = deps.currentSelection()
+    const p = openPoint
+    if (now) openOn(now, p)
+    else close()
+  }
+
+  // ── the items (§4) ───────────────────────────────────────────────────────
+  function build() {
+    const s = { ...deps.stateFor(node, mode) }
+    const reach = deps.reachFor(node)
+    s.showGoNear = !!reach && (!reach.inReach || reach.small)
+    label.textContent = s.name || node.name || ''
+    label.title = s.name || node.name || ''
+    label.dataset.label = label.textContent
+    label.dataset.kind = 'label'
+    items = objectItems(s).map((it) => {
+      const b = el('button', {
+        class: 'ohalo-item' + (it.id === 'delete' ? ' ohalo-danger' : ''), type: 'button',
+        title: it.title, 'data-id': it.id, 'data-kind': it.kind, 'data-label': it.label,
+        'aria-label': itemLabel(it),
+      })
+      b.append(el('span', { class: 'ohalo-glyph', 'aria-hidden': 'true' }, it.icon), el('span', { class: 'ohalo-label-text' }, itemLabel(it)))
+      if (it.kind === 'sheet') b.append(el('span', { class: 'ohalo-opens', 'aria-hidden': 'true' }))
+      b.addEventListener('click', (e) => {
+        e.stopPropagation()
+        if (!press.canClick(performance.now())) return
+        const n = node
+        const p = openPoint ? { ...openPoint } : null
+        if (CLOSES.has(it.id)) close({ keep: it.id === 'details' || it.id === 'about' || it.id === 'rename' })
+        deps.run(it.id, n, p)
+        if (REDRAWS.has(it.id) && node) redraw()
+        if (it.id === 'details' || it.id === 'about') deps.onOpenChange(false, { showPanel: true })
+      })
+      ring.append(b)
+      return { ...it, el: b }
+    })
+  }
+
+  // ── where it goes (R17, R25, R26) ────────────────────────────────────────
+  const THREE = deps.THREE
+  const box3 = new THREE.Box3()
+  const v = new THREE.Vector3()
+  function screenBox(obj) {
+    obj.updateWorldMatrix(true, true)
+    box3.setFromObject(obj)
+    if (box3.isEmpty()) return null
+    const cam = deps.camera()
+    const b = viewportEl.getBoundingClientRect()
+    let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity, front = 0
+    for (let i = 0; i < 8; i++) {
+      v.set(i & 1 ? box3.max.x : box3.min.x, i & 2 ? box3.max.y : box3.min.y, i & 4 ? box3.max.z : box3.min.z).project(cam)
+      if (v.z < 1) front++
+      const x = (v.x + 1) / 2 * b.width, y = (1 - v.y) / 2 * b.height
+      minX = Math.min(minX, x); maxX = Math.max(maxX, x); minY = Math.min(minY, y); maxY = Math.max(maxY, y)
+    }
+    if (!front) return null
+    // a box partly behind the camera projects wildly: treat it as filling the view
+    if (front < 8) { minX = Math.min(minX, 0); minY = Math.min(minY, 0); maxX = Math.max(maxX, b.width); maxY = Math.max(maxY, b.height) }
+    return { box: { minX, minY, maxX, maxY }, view: { w: b.width, h: b.height } }
+  }
+
+  function place() {
+    const obj = node && deps.objectFor(node)
+    const s = obj && screenBox(obj)
+    if (!s) { close(); return }
+    const k = 1 / deps.pageScale()
+    const L = ringLayout({
+      n: items.length, box: s.box, view: s.view, click: openPoint,
+      size: ITEM_PX * k, gap: 8 * k, edge: 10 * k, maxR: MAX_RING_PX * k,
+    })
+    ring.style.setProperty('--ohalo-k', String(k))
+    items.forEach((it, i) => {
+      it.el.style.left = `${L.points[i].x}px`
+      it.el.style.top = `${L.points[i].y}px`
+    })
+    label.style.left = `${L.label.x}px`
+    label.style.top = `${L.label.y}px`
+    // R26 — the spotlight
+    const r = L.hole.r
+    scrim.style.background = `radial-gradient(circle at ${L.hole.x}px ${L.hole.y}px, rgba(0,0,0,0) ${r}px, rgba(0,0,0,${DIM}) ${r + 28 * k}px)`
+    if (L.big !== lastBig) { deps.setOutlineHidden(L.big); lastBig = L.big }
+  }
+
+  function follow() {
+    if (!node) return
+    if (!deps.objectFor(node)) { close(); return }
+    place()
+    raf = requestAnimationFrame(follow)
+  }
+
+  // ── R27: item halos ──────────────────────────────────────────────────────
+  /** Open the small halo of a halo item (ring item, corner-arc item, or a ring's label). */
+  function openCardFor(target) {
+    const isObjectLabel = target === label
+    const isCard = !!target.closest('.ohalo-card')
+    const item = {
+      label: target.dataset.label || target.getAttribute('aria-label') || target.textContent.trim(),
+      title: target.getAttribute('title') || '',
+      kind: target.dataset.kind || 'run',
+    }
+    if (isObjectLabel) item.title = ''
+    const h = itemHalo(item, { isObjectLabel, canRename: isObjectLabel && mode === 'edit' && deps.canRename() })
+    const card = el('div', { class: 'ohalo-card', role: 'dialog', 'aria-label': h.label })
+    const name = el('button', { class: 'ohalo-label ohalo-card-label', type: 'button', 'data-label': h.label, 'data-kind': 'label', title: h.label }, h.label)
+    card.append(name)
+    if (h.note) card.append(el('div', { class: 'ohalo-card-note' }, h.note))
+    for (const it of h.items) {
+      const b = el('button', { class: 'ohalo-item ohalo-card-item', type: 'button', title: it.title, 'data-id': it.id, 'data-kind': it.kind, 'data-label': it.label, 'aria-label': itemLabel(it) })
+      b.append(el('span', { class: 'ohalo-glyph', 'aria-hidden': 'true' }, it.icon), el('span', { class: 'ohalo-label-text' }, itemLabel(it)))
+      if (it.kind === 'sheet') b.append(el('span', { class: 'ohalo-opens', 'aria-hidden': 'true' }))
+      b.addEventListener('click', (e) => {
+        e.stopPropagation()
+        if (!press.canClick(performance.now())) return
+        const n = node
+        close({ keep: true })
+        deps.run(it.id, n, null)
+        deps.onOpenChange(false, { showPanel: true })
+      })
+      card.append(b)
+    }
+    // a catcher under the card: a tap outside steps back one level
+    const catcher = el('div', { class: 'ohalo-catcher' })
+    catcher.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); popCard() })
+    catcher.addEventListener('click', (e) => e.stopPropagation())
+    catcher.addEventListener('contextmenu', (e) => { e.preventDefault(); e.stopPropagation() })
+    const level = stack.length + 1
+    catcher.style.zIndex = String(40 + level * 2)
+    card.style.zIndex = String(41 + level * 2)
+    cards.append(catcher, card)
+    // beside what it came from, kept on screen
+    const r = target.getBoundingClientRect()
+    const k = 1 / deps.pageScale()
+    card.style.setProperty('--ohalo-k', String(k))
+    const cw = card.offsetWidth, ch = card.offsetHeight
+    const vw = window.innerWidth, vh = window.innerHeight
+    let x = r.right + 8 * k, y = r.top + r.height / 2 - ch / 2
+    if (x + cw > vw - 8) x = r.left - 8 * k - cw
+    x = Math.min(Math.max(x, 8), Math.max(8, vw - cw - 8))
+    y = Math.min(Math.max(y, 8), Math.max(8, vh - ch - 8))
+    card.style.left = `${x}px`
+    card.style.top = `${y}px`
+    for (const c of stack) c.card.classList.add('ohalo-under')
+    if (node) ring.classList.add('ohalo-under')
+    document.getElementById('halo-arc')?.classList.add('ohalo-under')
+    stack.push({ card, catcher, from: target })
+    ;(card.querySelector('.ohalo-card-item') ?? name).focus({ preventScroll: true })
+    window.__itemHalo = { depth: stack.length, label: h.label, note: h.note, items: h.items.map((i) => i.id) }
+  }
+
+  function popCard() {
+    const top = stack.pop()
+    if (!top) return
+    top.card.remove(); top.catcher.remove()
+    const prev = stack[stack.length - 1]
+    if (prev) prev.card.classList.remove('ohalo-under')
+    else {
+      ring.classList.remove('ohalo-under')
+      document.getElementById('halo-arc')?.classList.remove('ohalo-under')
+    }
+    top.from?.focus?.({ preventScroll: true })
+    window.__itemHalo = prev ? { depth: stack.length } : null
+  }
+  function closeCards() { while (stack.length) popCard() }
+
+  /** R21 — the keyboard: open the halo of what is selected. */
+  function openOnSelection() {
+    const sel = deps.currentSelection()
+    if (sel) openOn(sel, null)
+  }
+
+  return {
+    openOn, openAt, openOnSelection, close, closeCards,
+    isOpen: () => !!node,
+    get depth() { return stack.length },
+  }
+}
+
+function el(tag, attrs = {}, text) {
+  const e = document.createElement(tag)
+  for (const [k, val] of Object.entries(attrs)) e.setAttribute(k, val)
+  if (text !== undefined) e.textContent = text
+  return e
+}

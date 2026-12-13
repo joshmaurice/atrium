@@ -734,6 +734,55 @@
   .halo-item .halo-glyph { font-size: 20px; line-height: 1; }
   .halo-item .halo-label { font-size: 9px; color: #cbd5e1; max-width: 52px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   @media (prefers-reduced-motion: reduce) { .halo-item { transition: none; } }
+  /* ── halos-2 ─────────────────────────────────────────────────────────── */
+  /* R15 — no callout or text selection on a long press on the view */
+  #viewport canvas { -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; }
+  /* R20 — the dot on an item that opens something */
+  .halo-opens { display: none; }
+  .halo-item.halo-sheet-item .halo-opens, .ohalo-opens {
+    display: block; position: absolute; right: 3px; top: 3px; width: 8px; height: 8px; border-radius: 50%;
+    background: #a78bfa; border: 1.5px solid #0f172a;
+  }
+  .halo-item, .ohalo-item { -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; }
+  /* R26 — the spotlight: the gradient is set per frame around the object */
+  #ohalo-scrim { position: absolute; inset: 0; z-index: 13; background: rgba(0,0,0,0.45); }
+  #ohalo-scrim[hidden], #ohalo-ring[hidden], #ohalo-hint[hidden] { display: none; }
+  #ohalo-ring { position: absolute; inset: 0; z-index: 14; pointer-events: none; transition: opacity 120ms; }
+  #ohalo-ring.ohalo-under, #halo-arc.ohalo-under, .ohalo-card.ohalo-under { opacity: 0.35; }
+  /* R25 — the label */
+  .ohalo-label {
+    position: absolute; transform: translate(-50%, -50%) scale(var(--ohalo-k, 1)); white-space: nowrap; max-width: 60vw;
+    overflow: hidden; text-overflow: ellipsis; pointer-events: auto; touch-action: manipulation;
+    font-size: 13px; color: #e2e8f0; background: rgba(15,23,42,0.9); border: 1px solid #475569; border-radius: 11px; padding: 3px 10px;
+    -webkit-touch-callout: none; user-select: none; -webkit-user-select: none;
+  }
+  .ohalo-item {
+    position: absolute; width: 54px; height: 54px; margin: -27px 0 0 -27px; padding: 0;
+    border-radius: 50%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px;
+    background: rgba(30,27,46,0.96); border: 1px solid #7c3aed; color: #e2e8f0; pointer-events: auto; touch-action: manipulation;
+    transform: scale(calc(0.4 * var(--ohalo-k, 1))); opacity: 0; transition: transform 140ms ease-out, opacity 140ms ease-out;
+  }
+  #ohalo-ring.ohalo-shown .ohalo-item { transform: scale(var(--ohalo-k, 1)); opacity: 1; }
+  .ohalo-item:hover { background: rgba(46,16,101,0.96); }
+  .ohalo-item.ohalo-danger { border-color: #ef4444; }
+  .ohalo-glyph { font-size: 19px; line-height: 1; }
+  .ohalo-label-text { font-size: 9px; color: #cbd5e1; max-width: 52px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  /* R15 — the ring that grows under a held finger */
+  #ohalo-hint { position: absolute; z-index: 15; width: 64px; height: 64px; margin: -32px 0 0 -32px; border-radius: 50%;
+    border: 3px solid rgba(167,139,250,0.9); pointer-events: none; transform: scale(calc(0.2 * var(--ohalo-k, 1))); opacity: 0; }
+  #ohalo-hint.ohalo-grow { transition: transform var(--ohalo-grow, 300ms) linear, opacity 120ms; transform: scale(var(--ohalo-k, 1)); opacity: 1; }
+  /* R27 — an item's own halo, over the halo it came from */
+  .ohalo-catcher { position: fixed; inset: 0; background: rgba(0,0,0,0.15); }
+  .ohalo-card {
+    position: fixed; min-width: 140px; max-width: min(280px, calc(100vw - 16px)); padding: 10px 12px 12px;
+    background: rgba(10,10,14,0.96); border: 1px solid #7c3aed; border-radius: 12px; color: #e2e8f0;
+    display: flex; flex-wrap: wrap; align-items: center; gap: 8px; box-shadow: 0 4px 18px rgba(0,0,0,0.5);
+    transform-origin: top left; transform: scale(var(--ohalo-k, 1));
+  }
+  .ohalo-card .ohalo-card-label { position: static; transform: none; flex-basis: 100%; text-align: left; max-width: none; width: fit-content; }
+  .ohalo-card-note { flex-basis: 100%; font-size: 12px; line-height: 1.35; color: #cbd5e1; }
+  .ohalo-card .ohalo-card-item { position: relative; margin: 0; transform: none; opacity: 1; }
+  @media (prefers-reduced-motion: reduce) { .ohalo-item, #ohalo-hint.ohalo-grow, #ohalo-ring { transition: none; } }
   #halo-sheet {
     position: absolute; z-index: 12; right: 12px; bottom: calc(80px + env(safe-area-inset-bottom, 0px));
     width: min(360px, calc(100% - 24px)); max-height: calc(100% - 100px); overflow-y: auto; overscroll-behavior: contain;
