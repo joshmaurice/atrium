@@ -466,3 +466,11 @@ icon; whether the ring's size and the 500 ms feel right.
      or clarify it. Choosing them takes some intelligence (a person or an AI),
      but once chosen they stay until someone replaces them, so the thinking is
      done once per thing. Room for them is left in the item's halo.
+6. **The dimming** (~18:37 PT). While a ring is open the scrim dims the view
+   only slightly (`rgba(0,0,0,0.12)` in the sketch), and it dims the object
+   too, since it covers the whole view. The operator: dim the background more,
+   and keep the object undimmed, so it stands out. For the real build: a
+   stronger scrim with a clear "spotlight" around the object (a radial
+   gradient or mask on the scrim, centred on the object's on-screen box and
+   following it, as the ring does); with note 3, a big object's spotlight sits
+   around the point that was clicked.
