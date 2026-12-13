@@ -143,7 +143,8 @@ with sync_playwright() as p:
     g = pg.evaluate(GIZMO)
     check('R16: no handles while the ring is open', bool(g) and not g['enabled'] and not g['visible'], g)
     check('R26: the bolder outline is drawn', pg.evaluate(THICK)[1] >= 1, pg.evaluate(THICK))
-    check('R26: the spotlight (a radial gradient on the scrim)', 'radial-gradient' in pg.evaluate("document.getElementById('ohalo-scrim').style.background"))
+    time.sleep(0.15)
+    check('§13.2: the spotlight is the object\'s own shape', (halo(pg) or {}).get('spotlight') == 'shape', halo(pg))
     check('R16: the Edit panel is out of sight', pg.evaluate("getComputedStyle(document.getElementById('edit-panel')).visibility") == 'hidden')
     gm = ring_geom(pg)
     check('R17: items 54 px, apart, on screen', bool(gm) and abs(gm['w'] - 54) < 2 and gm['minGap'] >= 54 and gm['onScreen'], gm)
@@ -227,7 +228,13 @@ with sync_playwright() as p:
         if h and h['node'] == 'ground-plane':
             check('§11a 3: the ground\'s ring is at most the maximum', bool(gm) and gm['R'] <= 151, gm)
             check('§11a 3: its label is on screen', pg.evaluate("(() => { const r = document.getElementById('ohalo-label').getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight && r.left >= 0 && r.right <= innerWidth })()"))
-            check('R26: a big object\'s outline is not drawn while its ring is open', pg.evaluate(THICK)[1] == 0, pg.evaluate(THICK))
+            covers = pg.evaluate("""() => { const T = window.__THREE_Box3, o = stage.scene.getObjectByName('ground-plane'), cam = stage.camera
+              const box = new T().setFromObject(o), v = o.position.clone(); let x0 = 1, y0 = 1, x1 = -1, y1 = -1, front = 0
+              for (let i = 0; i < 8; i++) { v.set(i & 1 ? box.max.x : box.min.x, i & 2 ? box.max.y : box.min.y, i & 4 ? box.max.z : box.min.z).project(cam)
+                if (v.z < 1) front++; x0 = Math.min(x0, v.x); x1 = Math.max(x1, v.x); y0 = Math.min(y0, v.y); y1 = Math.max(y1, v.y) }
+              return front < 8 || (x0 <= -1 && x1 >= 1 && y0 <= -1 && y1 >= 1) }""")
+            check('§13.1: the ground\'s outline is hidden exactly when its box covers the view', (pg.evaluate(THICK)[1] == 0) == covers, (pg.evaluate(THICK), covers))
+            check('§13.2: the ground lights the ground', (halo(pg) or {}).get('spotlight') == 'shape', halo(pg))
             shot(pg, 'ground')
         else:
             check('the ground opens its own halo', False, h)
