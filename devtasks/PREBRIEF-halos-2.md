@@ -415,4 +415,20 @@ icon; whether the ring's size and the 500 ms feel right.
    keeps the top ring small (six to eight), with related items gathered under
    one that opens its own ring (Move, Rotate, Scale and the numbers under
    "Arrange", say). *Not yet decided.*
-3. Halos opened from inside halos (the nesting): *to come.*
+3. **A very large object's ring** (the ground plane, on the laptop) fills
+   the screen top to bottom, and its label sits off the top, under the
+   browser's bar. R17's ring grows with the object's on-screen box, and the
+   label isn't clamped. **For the real build** (the operator: note it, don't
+   fix the sketch): the ring gets a comfortable maximum size; an object bigger
+   than that gets its ring around the point that was clicked; the label always
+   stays on screen.
+4. **Showing what's selected.** The operator: the handles do help show what
+   is selected, but they sit at the object's origin, which for many models is
+   at the feet, so they can look misplaced. The Inspect box and Edit's outline
+   don't have that problem: both are `THREE.BoxHelper`s, measured from the
+   object's real geometry (`Box3.setFromObject`), so they wrap the whole
+   object wherever its origin is. **For the real build:** the outline (or the
+   box) shows the selection as soon as a halo opens; the handles appear only
+   when Move, Rotate or Scale is picked (which also settles note 1's handles
+   for the halo, without changing Edit mode itself).
+5. Halos opened from inside halos (the nesting): *to come.*
