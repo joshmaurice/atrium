@@ -623,3 +623,19 @@ under an item's halo (R27). The ground's halo lights the ground.
 | N-2 | `Math.hypot` in both copies, with a vector. |
 | N-5 | `worldBounds` catches: a bad mesh is the plain 10 m on both sides. |
 | N-1, N-3, N-4 | Accepted for H2, as notes: a sparse group's centre can be empty space; Go near aims at the stored centre only; skins, morphs and instancing are measured at rest. All owner-built content; none extends reach past the cap. |
+
+### 13.4 The fresh check of §13 (Claude Duet, ~21:28 PT), what is done
+At `2f8c621`; no must-fix (`REVIEW-halos-2-s13-duet.md`). Fixed at the next commit:
+
+| ID | Done |
+| --- | --- |
+| S-1 | The node budget is spent before a child's matrix is built: a group of 100,000 children costs no more than the budget. A test counts the matrices built. |
+| S-2 | The mask pass renders the object alone (the object as the render root, its meshes' materials swapped and put back), so the scene's lights and render state are untouched, and only the object is walked. |
+| S-3 | One mask per source material, carrying its `map`, `alphaMap`, `alphaTest` (a blended texture cut at 0.5) and `side`: leaves and fences mark their own shape. |
+| S-4 | Go near frames from the part the halo is on again, and only limits the landing point to the behaviour node's reach (`go-near.js`, tested with the review's kiosk: in front of the panel at 8.05 m, not inside the kiosk). |
+| N-1 | The covers test clips the box at the near plane in view space before projecting, and counts corners past the far plane: a wall beside you running behind you keeps its outline (checked in the browser). |
+| N-2 | A ring that reopens at once keeps its spotlight: no frame of the old scrim. |
+| N-4 | A hidden ancestor: nothing is lit, so the circle. |
+| N-5 | The page's other layers are darkened with `filter: brightness(0.55)`, not made see-through (none of them holds a fixed-position element). |
+| N-6 | The bucket test's title says the measure bucket is spent. A per-session measure allowance and a notice on `RATE_LIMITED` are left for later: honest pages pre-check reach. |
+| N-3 | Accepted: a moving object's dimmed outline trails the bright one by a frame (the outline always lagged a frame). |

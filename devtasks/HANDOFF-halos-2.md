@@ -64,8 +64,14 @@ no must-fix), all in H2 (the operator: one round, one build).
   all pass. Browser: `h2.py` (brought up to §13) and the new `s13.py` pass at
   desktop, phone and landscape; `fixes.py`, `touch-nav/tn.py` (59) and
   halos-1's `h1.py` at desktop (74) pass.
-- **The fresh check of §13:** given to Claude Duet (the operator, ~21:04 PT),
-  pinned to `2f8c621`: `OUTSIDE-REVIEW-PROMPT-halos-2-s13.md`.
+- **The fresh check of §13:** Claude Duet (the operator's choice, ~21:04 PT),
+  at `2f8c621`: no must-fix, 4 should-fix, 6 nits
+  (`REVIEW-halos-2-s13-duet.md`). All fixed but N-3 (accepted) and part of
+  N-6 (later), at `2fbe1f9` (brief §13.4). After the fixes: `@atrium/som` 307,
+  the app suite 1,998 (1 skipped), `@atrium/behaviors` 269, `renderer-three`
+  320, every server file one at a time 1,073; `s13.py` (now with the
+  wall beside you) and `h2.py` pass at all three sizes.
+- **To deploy to DEV:** `atrium-deploy-gate "dev 2fbe1f9ce8a61b9100149728377ac27bdedb3878"`.
 
 ## 5. Open, for later rounds
 - §11a.2: the object's own sections as ring items (Behaviour, Animation,
