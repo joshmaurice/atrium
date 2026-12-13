@@ -211,8 +211,10 @@ describe('§6.4 the six connect sites', () => {
     // the same world (`reconnectSignedIn`). halos-1 adds the eighth: a
     // signed-out visitor's start in the commons (`autoConnectToCommons`).
     // halos-2 §6.3 adds the ninth: Go back after a failed Connect
-    // (`showFailureWithGoBack`), through the same path.
-    assert.equal(wrappers, 9, 'the nine call sites (the path itself is in auth-sync.js)')
+    // (`showFailureWithGoBack`), through the same path. reconnect adds the
+    // tenth and eleventh: the reconnector's tries after a drop, and a load
+    // that resumes the world the tab remembers (`resumeRememberedWorld`).
+    assert.equal(wrappers, 11, 'the eleven call sites (the path itself is in auth-sync.js)')
 
     // r2 J1/J2 — the path itself moved into auth-sync.js so it can be driven
     // in a test against the real guard; app.js binds its transport and page
@@ -261,6 +263,12 @@ describe('§6.4 the six connect sites', () => {
     })
     test('7. the own sign-in\'s reconnect to the same world (small-fixes R2)', () => {
       assert.match(near('function reconnectSignedIn'), /return trackConnect\(wsUrl, \{/)
+    })
+    test('reconnect: the tries after a drop', () => {
+      assert.match(near('const reconnector = createReconnector({'), /connect: \(url\) => trackConnect\(url, reconnectOpts\(url\)/)
+    })
+    test('reconnect: a load that resumes the remembered world', () => {
+      assert.match(near('function resumeRememberedWorld'), /trackConnect\(mem\.url, reconnectOpts\(mem\.url\)/)
     })
   })
 })

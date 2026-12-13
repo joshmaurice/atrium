@@ -850,6 +850,11 @@ export class AtriumClient extends EventEmitter {
       if (record.stale || record.closing) return
       let msg
       try { msg = JSON.parse(raw) } catch { return }
+      // reconnect RC3 — any message proves the connection alive to a probe
+      if (record.probes?.size) {
+        for (const answer of record.probes) answer(true)
+        record.probes.clear()
+      }
 
       if (this._debug) this._log(`← ${msg.type}`)
 
@@ -1001,6 +1006,36 @@ export class AtriumClient extends EventEmitter {
    * Disconnect from the current connection.
    * @param {string} [reason] - Optional reason for disconnect
    */
+  /**
+   * reconnect RC3 (devtasks/PREBRIEF-reconnect.md RC-L6) — is this connection
+   * really alive? A ping goes out, and the answer is true as soon as ANY
+   * message arrives on it, false after `timeoutMs` or when there is no open
+   * connection (or it is replaced meanwhile). It never closes anything: the
+   * caller decides what a false means.
+   *
+   * @param {number} [timeoutMs]
+   * @returns {Promise<boolean>}
+   */
+  probe(timeoutMs = 5000) {
+    const record = this._connectionRecord
+    if (!record || !this._connected || !record.ws || record.stale || record.closing) return Promise.resolve(false)
+    return new Promise((resolve) => {
+      if (!record.probes) record.probes = new Set()
+      let timer = null
+      const answer = (alive) => {
+        if (timer !== null) { clearTimeout(timer); timer = null }
+        record.probes.delete(answer)
+        resolve(alive && record === this._connectionRecord)
+      }
+      record.probes.add(answer)
+      timer = setTimeout(() => answer(false), timeoutMs)
+      if (record.clock) this._sendPing(record)
+      else {
+        try { record.ws.send(JSON.stringify({ type: 'ping', clientTime: 0 })) } catch { answer(false) }
+      }
+    })
+  }
+
   disconnect(reason) {
     // 4b-1 E6 (M4) — before anything else on this path, and in particular
     // before the socket is closed below. `disconnect()`'s `disconnected` is

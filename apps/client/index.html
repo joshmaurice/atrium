@@ -751,6 +751,17 @@
      view, so the scrim only catches presses, and the page's other layers over
      the view are dimmed here as the scrim dimmed them */
   #ohalo-scrim.ohalo-shape { background: transparent !important; }
+  /* reconnect RC-L5 — when the tries stop: what happened, and the button */
+  #reconnect-bar {
+    position: absolute; left: 50%; bottom: 84px; transform: translateX(-50%); z-index: 12;
+    display: flex; align-items: center; gap: 10px; padding: 8px 10px 8px 14px;
+    background: rgba(15, 23, 42, 0.92); color: #e2e8f0; border: 1px solid #334155; border-radius: 999px;
+    font-size: 13px; max-width: calc(100% - 32px); pointer-events: auto;
+  }
+  #reconnect-bar[hidden] { display: none; }
+  #reconnect-bar .rc-btn {
+    font: inherit; color: #fff; background: #6d28d9; border: 0; border-radius: 999px; padding: 6px 12px; cursor: pointer;
+  }
   #viewport.ohalo-shape-on > :not(canvas):not(#ohalo-scrim):not(#ohalo-ring):not(#ohalo-hint) { filter: brightness(0.55); }
   #ohalo-ring { position: absolute; inset: 0; z-index: 14; pointer-events: none; transition: opacity 120ms; }
   #ohalo-ring.ohalo-under, #halo-arc.ohalo-under, .ohalo-card.ohalo-under { opacity: 0.35; }

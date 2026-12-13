@@ -72,6 +72,12 @@ import { createObjectHalo } from './object-halo.js'               // halos-2
 import { createThickOutline } from './thick-outline.js'           // halos-2 R26
 import { createHaloSpotlight } from './halo-spotlight.js'         // halos-2 §13.2
 import { goNearSpot } from './go-near.js'                          // halos-2 §13.3
+import { createReconnector, tabMemory, keepAvatarColour, TICK_MS } from './reconnect.js'   // reconnect RC1–RC6
+
+/** reconnect — this tab's sessionStorage, or null where the page has none. */
+const tabStorage = (() => { try { return window.sessionStorage } catch { return null } })()
+/** reconnect RC-L4 — every connect's avatar, in the tab's one colour. */
+function avatarDescriptor() { return keepAvatarColour(buildAvatarDescriptor(), tabStorage) }
 import { homeReason } from './halo-model.js'
 import { slugFromName } from './world-names.js'
 
@@ -323,7 +329,7 @@ function reconnectSignedIn(wsUrl, user) {
   hideTeleportFailurePanel()
   showOverlay('Connecting to world…')
   return trackConnect(wsUrl, {
-    avatar: buildAvatarDescriptor(),
+    avatar: avatarDescriptor(),
     displayName: user.displayName || user.username,
   }, {
     onError: (msg, err) => {
@@ -579,7 +585,7 @@ function renderWorldList(worlds) {
       showOverlay('Connecting to world…')
       try {
         const outcome = await trackConnect(wsUrl, {
-          avatar: buildAvatarDescriptor(),
+          avatar: avatarDescriptor(),
           displayName: currentUser.displayName || currentUser.username,
         }, {
           onError: (msg, err) => {
@@ -805,7 +811,7 @@ const trigger = createTeleportTrigger({
   onTrigger: ({ name, destination, worldUrl }) => {
     // Capture current world URL before connecting
     const prevWorldUrl = currentWorldUrl
-    const connectOpts = { avatar: buildAvatarDescriptor() }
+    const connectOpts = { avatar: avatarDescriptor() }
     // T7: only send displayName when same origin as account
     if (sameOriginAsAccount(worldUrl, accountWsBase)) {
       connectOpts.displayName = client.displayName
@@ -825,7 +831,7 @@ const trigger = createTeleportTrigger({
                   panelGoBack.removeEventListener('click', goBackHandler)
                   hideTeleportFailurePanel()
                   showOverlay('Connecting to previous world\u2026')
-                  const goBackOpts = { avatar: buildAvatarDescriptor() }
+                  const goBackOpts = { avatar: avatarDescriptor() }
                   if (sameOriginAsAccount(prevWorldUrl, accountWsBase)) {
                     goBackOpts.displayName = client.displayName
                   }
@@ -1021,7 +1027,7 @@ function autoConnectToHomeWorld(user, { confirmedUser } = {}) {
   if (!homeWsUrl) return
 
   setConnectionState('connecting')
-  const avatarDesc = buildAvatarDescriptor()
+  const avatarDesc = avatarDescriptor()
   const connectOpts = { avatar: avatarDesc }
   connectOpts.displayName = user.displayName || user.username
   // signin-sync I2 — this is a connect site like the other five: it goes
@@ -1043,14 +1049,18 @@ function autoConnectToHomeWorld(user, { confirmedUser } = {}) {
  * goes through the one connect path, like every other connect site. A failure
  * is only logged: the planet's dot shows it, and Go to is where to try again.
  */
-function autoConnectToCommons() {
+function autoConnectToCommons({ afterResume = false } = {}) {
   // the fresh check's nit — not when the visitor has already started a
-  // connect of their own (or loaded a file) before the sign-in check answered
-  if (client.connected || haloConnection !== 'off' || client.som) return
+  // connect of their own (or loaded a file) before the sign-in check answered.
+  // reconnect RC5a — after a remembered world failed to open, the page's own
+  // attempt is what set the state and the static world, so only `connected`
+  // still counts.
+  if (client.connected) return
+  if (!afterResume && (haloConnection !== 'off' || client.som)) return
   const url = guestStartUrl(window.location)
   if (!url) return
   setConnectionState('connecting')
-  trackConnect(url, { avatar: buildAvatarDescriptor() }, {
+  trackConnect(url, { avatar: avatarDescriptor() }, {
     onError: (msg) => {
       console.warn(`[app] commons connect failed: ${msg}`)
       // the planet's dot says so (red, not grey). The failed socket's own
@@ -1474,7 +1484,7 @@ client.on('som:desync', ({ reason, node, parent }) => {
   console.warn(`[app] som:desync (${reason}) — "${node}" under missing parent "${parent}"; resyncing`)
   const url = currentWorldUrl
   if (!url) return
-  const connectOpts = { avatar: buildAvatarDescriptor() }
+  const connectOpts = { avatar: avatarDescriptor() }
   if (sameOriginAsAccount(url, accountWsBase)) {
     connectOpts.displayName = client.displayName
   }
@@ -1782,7 +1792,7 @@ function handleConnect() {
   hideTeleportFailurePanel()
   setConnectionState('connecting')
   const worldUrl = worldUrlInput.value.trim()
-  const connectOpts = { avatar: buildAvatarDescriptor() }
+  const connectOpts = { avatar: avatarDescriptor() }
 
   // Apply File box base only when HTTP origins match (#1)
   if (worldUrl && shouldUseFileBase(worldUrl, wsUrl)) {
@@ -1969,7 +1979,7 @@ function showFailureWithGoBack(msg, prevWorldUrl) {
     panelGoBack.removeEventListener('click', goBackHandler)
     hideTeleportFailurePanel()
     showOverlay('Connecting to previous world\u2026')
-    const goBackOpts = { avatar: buildAvatarDescriptor() }
+    const goBackOpts = { avatar: avatarDescriptor() }
     if (sameOriginAsAccount(prevWorldUrl, accountWsBase)) goBackOpts.displayName = client.displayName
     trackConnect(prevWorldUrl, goBackOpts, {
       onError: (msg2, err2) => {
@@ -5038,11 +5048,12 @@ me().then(user => {
     if (!client.connected) {
       // the fresh check (outside its range) — a failed home connect is logged by
       // its onError; unhandled, the rejection was a page error
-      autoConnectToHomeWorld(user)?.catch(() => {})
+      // reconnect RC5a — the world this tab was in first, when it remembers one
+      resumeRememberedWorld(() => autoConnectToHomeWorld(user)?.catch(() => {}))
     }
   } else {
     // halos-1 — a definite "signed out" (not a failed check, below): the commons.
-    autoConnectToCommons()
+    resumeRememberedWorld((after) => autoConnectToCommons({ afterResume: after }))
   }
 // Z5 — `auth.js`'s `me()` throws on any status but 401 and on a network error,
 // so a transient 502 from `/api/auth/me` was an UNHANDLED REJECTION: a page
@@ -5067,6 +5078,115 @@ document.addEventListener('visibilitychange', () => {
   authSync.handleVisible()        // shared with the list's own check below (one request)
   refreshWorldsFromElsewhere()   // halos-1 — a change made on another device
 })
+
+// ---------------------------------------------------------------------------
+// reconnect (devtasks/PREBRIEF-reconnect.md) — back into the same world after
+// a drop you didn't ask for. The rules are reconnect.js's; this is wiring.
+// ---------------------------------------------------------------------------
+
+/** The connect options for `url`, landing at the remembered pose (RC-L3). */
+function reconnectOpts(url) {
+  const avatarDesc = avatarDescriptor()
+  const pose = reconnector.poseFor(url)
+  if (Array.isArray(pose?.translation) && pose.translation.length === 3 && pose.translation.every(Number.isFinite)) {
+    avatarDesc.translation = [...pose.translation]
+    pendingPose = { url, yaw: pose.yaw, pitch: pose.pitch }
+  }
+  const opts = { avatar: avatarDesc }
+  if (currentUser && sameOriginAsAccount(url, accountWsBase)) opts.displayName = currentUser.displayName || currentUser.username
+  return opts
+}
+/** RC-L3 — the facing to restore once the avatar is back. */
+let pendingPose = null
+
+const reconnectBar = document.createElement('div')
+reconnectBar.id = 'reconnect-bar'
+reconnectBar.hidden = true
+reconnectBar.innerHTML = '<span class="rc-text">Disconnected</span><button type="button" class="rc-btn">Reconnect</button>'
+document.getElementById('viewport')?.appendChild(reconnectBar)
+const reconnectText = reconnectBar.querySelector('.rc-text')
+let reconnectOverlay = false
+
+const reconnector = createReconnector({
+  now: () => performance.now(),
+  setTimer: (fn, ms) => setTimeout(fn, ms),
+  clearTimer: (t) => clearTimeout(t),
+  isVisible: () => document.visibilityState !== 'hidden',
+  isOnline: () => navigator.onLine !== false,
+  isConnected: () => client.connected === true,
+  connect: (url) => trackConnect(url, reconnectOpts(url), {
+    onError: (msg) => console.warn(`[app] reconnect failed: ${msg}`),
+  }),
+  probe: (ms) => client.probe(ms),
+  memory: tabMemory(tabStorage),
+  // RC-L5 — what you see: the dot and a line while it tries; the bar when it stops
+  onStatus: (status, info) => {
+    if (status === 'reconnecting') {
+      statusDot.className = 'status-dot connecting'
+      haloConnection = 'connecting'
+      refreshHalos()
+      showOverlay('Reconnecting…')
+      reconnectOverlay = true
+      reconnectBar.hidden = true
+    } else {
+      if (reconnectOverlay) { showOverlay(''); reconnectOverlay = false }
+      if (status === 'gave-up') {
+        setConnectionState(info?.why === 'refused' ? 'error' : 'disconnected')
+        const why = info?.why === 'refused' ? codeToReason(info.code) : ''
+        reconnectText.textContent = why ? `Disconnected. ${why}` : 'Disconnected'
+        reconnectBar.hidden = false
+      } else {
+        reconnectBar.hidden = true
+      }
+    }
+  },
+})
+window.__reconnect = reconnector   // the harness's checks read its state
+
+reconnectBar.querySelector('.rc-btn').addEventListener('click', () => {
+  reconnectBar.hidden = true
+  reconnector.retryNow()
+})
+
+client.on('connecting', ({ url } = {}) => reconnector.connecting(url))
+client.on('session:ready', ({ url } = {}) => reconnector.connected(url || currentWorldUrl))
+client.on('disconnected', (info) => reconnector.dropped(info))
+avatar.on('avatar:local-ready', () => {
+  // RC-L3 — facing the same way as before the drop
+  const p = pendingPose
+  pendingPose = null
+  if (!p || !client.connected || p.url !== (client.wsUrl || currentWorldUrl)) return
+  if (Number.isFinite(p.yaw)) nav.yaw = p.yaw
+  if (Number.isFinite(p.pitch)) nav.pitch = p.pitch
+})
+document.addEventListener('visibilitychange', () => reconnector.visibility())
+window.addEventListener('online', () => reconnector.online())
+window.addEventListener('offline', () => reconnector.offline())
+setInterval(() => {
+  reconnector.tick()
+  const n = avatar?.localNode
+  if (client.connected && n?.translation) reconnector.savePose({ translation: [...n.translation], yaw: nav.yaw, pitch: nav.pitch })
+}, TICK_MS)
+
+/**
+ * RC5a (RC-L8) — on a page load, the world this tab remembers (a reload, or
+ * a phone that threw the page away) before home or the commons; any failure
+ * falls back to that start. `?connect=manual` keeps its plain start.
+ */
+function resumeRememberedWorld(fallback) {
+  const mem = reconnector.remembered()
+  const manual = new URLSearchParams(window.location.search || '').get('connect') === 'manual'
+  if (!mem?.url || manual || client.connected) { fallback(false); return }
+  setConnectionState('connecting')
+  trackConnect(mem.url, reconnectOpts(mem.url), {
+    onError: (msg) => console.warn(`[app] the remembered world didn't open (${msg}); starting as usual`),
+  }).then((outcome) => {
+    // 'superseded' or 'auth-changed': another connect, or the sign-in
+    // handling, has taken over; only a plain miss falls back
+    if (outcome?.status === 'ready' || outcome?.status === 'superseded' || outcome?.status === 'auth-changed') return
+    if (!client.connected) fallback(true)
+  }, () => { if (!client.connected) fallback(true) })
+}
 
 // 2. Another tab says the sign-in changed. The message carries no identity;
 //    `me()` stays the only source of truth. A page with no BroadcastChannel
