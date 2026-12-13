@@ -1,0 +1,97 @@
+# Pre-brief: reconnect after a drop (round "reconnect", RC)
+
+**Draft 0.1, 2026-12-13 ~09:00 PT.** Branch `claude/reconnect`, from `main`
+at `2fbe1f9` (halos-2, released). The operator chose this round next
+(~08:46 PT), from `HANDOFF-halos-2.md` §5.
+
+## 1. What's wrong
+**The operator, on a phone:** leave the browser, come back, and you've been
+disconnected from the world you were in.
+
+**Why (by reading):**
+- The page connects by itself only when it loads: `autoConnectToHomeWorld`
+  for a signed-in user, `autoConnectToCommons` for a guest (`app.js` ~5030).
+- After any drop, `client.on('disconnected')` (`app.js` ~1259) tears the
+  world down, reloads it in the plain (static) view, and stops. Nothing
+  reconnects.
+- A phone pauses a page it isn't showing, so it stops answering the server's
+  keepalive (every 30 s), and the server closes the socket
+  (`session.js` keepalive, `terminate()`). The phone may also drop the socket
+  itself. Either way the page, on its return, finds the socket closed, or
+  still believes it's open when it isn't.
+
+**What already exists to build on:**
+- One connect path, `trackConnect` (`app.js` ~1700), with its sign-in check;
+  the `som:desync` resync (`app.js` ~1473) already reconnects to
+  `currentWorldUrl` through it.
+- `disconnected` says why: `reason` is `'client'` (this page called
+  `disconnect()`), `'closed'` (the socket closed, with its `code`), or
+  `'timeout'` (the connect never opened) (`AtriumClient.js` ~800–1061).
+- At `hello` the server replaces a signed-in user's stale session, so no
+  ghost of yourself is left (`TASK-reconnect-session-integrity.md`, deployed
+  2026-09-01). A guest's old avatar stays until the keepalive drops it (up
+  to about a minute).
+
+## 2. The decisions
+Recommendations first; the operator decides.
+
+**RC-L1. When to reconnect.**
+(a) **Recommended:** when the page comes back into view, when the network
+comes back (`online`), and after a drop while you're looking at it, with
+growing waits between tries (1, 2, 4, 8, 15, 30 s). Tries pause while the
+page is hidden and start again when it's shown. After about 2 minutes of
+failed tries in view, stop and offer a button.
+(b) Only when the page comes back into view.
+
+**RC-L2. Which drops.** **Recommended:** every drop you didn't ask for, and
+none of these:
+- you pressed Disconnect, loaded another world, or went home (`reason:
+  'client'`);
+- the server put you out on purpose: signed out elsewhere or evicted (close
+  code 1008), the world full, permission refused, a stale page told to
+  reload, the world gone;
+- a sign-in change (the connect path's own check already cancels these).
+
+**RC-L3. Where you land.** (a) **Recommended:** back where you were
+standing, facing the same way, if that world is the same one. (b) At the
+world's spawn point, as a fresh arrival does now.
+
+**RC-L4. Your avatar's colour.** **Recommended:** keep the same colour
+(today every connect picks a new random one).
+
+**RC-L5. What you see.**
+- **Recommended:** the world stays on screen in its plain view, as it does
+  now after a drop. The connection chip says "Reconnecting…".
+- When the tries stop: "Disconnected", with a Reconnect button.
+- No notice when it comes back, other than the chip.
+
+**RC-L6. A connection that only looks alive.** **Recommended:** when the
+page comes back into view while it believes it's connected, it sends a ping.
+With no answer within 5 s, the connection is treated as dropped (closed and
+reconnected), as in RC-L1.
+
+**RC-L7. No sketch.** **Recommended:** skip the throwaway sketch: there is
+almost nothing to look at. Build, check in the browser (a drop forced by the
+harness, a hidden page, the network switched off and on), then the fresh
+check and DEV as usual.
+
+## 3. What doesn't change
+- An Edit session ends with the drop, and an edit in flight resolves as
+  unknown, as today (A3). Reconnecting doesn't reopen Edit mode.
+- A deliberate Disconnect stays disconnected.
+- The protocol and the server: nothing changes (the page only).
+
+## 4. Rules (to be firmed up once the decisions are made)
+- **RC1** A drop you didn't ask for (RC-L2) starts reconnecting to the same
+  world URL through `trackConnect`, never another path.
+- **RC2** Tries back off (RC-L1), only while the page is in view, and stop
+  after about 2 minutes. Any connect you make yourself, or a drop on purpose,
+  cancels them.
+- **RC3** On the page's return, a connection that seems open is checked with a
+  ping (RC-L6).
+- **RC4** Landing and colour as RC-L3 and RC-L4.
+- **RC5** The chip shows Reconnecting… and Disconnected with a Reconnect
+  button (RC-L5).
+- **RC6** The rules live in a small module with no page in it
+  (`reconnect.js`), tested with a fake clock, a fake client and fake page
+  events; `app.js` only wires it.
