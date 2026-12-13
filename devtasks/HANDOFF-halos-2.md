@@ -1,0 +1,45 @@
+# Handoff: halos-2, the object halo (`claude/halos-2`)
+
+**Written:** 2026-12-12, evening PT. **Read with:** `PREBRIEF-halos-2.md`
+(draft 0.3: the rules R13–R28, §11 the sketch, §11a the operator's DEV notes,
+§12 as built).
+
+## 1. Where things stand
+- **PROD and MAIN:** `967da46f` (the halos-1 release), healthy.
+- **DEV:** last deployed with the sketch (`5a6b3f8`); the real build is ready
+  for DEV at the branch tip (`0a9efba` or later):
+  `atrium-deploy-gate "dev <the 40-character tip SHA>"`
+- **The branch:** the brief (0.1 → 0.3), the sketch (removed again), the
+  build, the browser checks, R24 as its own pair of commits (HL-L20).
+
+## 2. What H2 delivers
+The object halo (right-click, long press), held handles and the bolder
+outline, the spotlight, big and far objects (the maximum ring, Go near),
+every halo item and label haloable (a small card; Escape steps back), the
+figure icon, the "…" mark, reach by apparent size (R24), and the three small
+fixes. Details in the brief's §1 and §12.
+
+## 3. Decisions the operator made this session (all in the brief)
+HL-L9 (b) right-click and long press only; HL-L13 nothing moves by itself, Go
+near; HL-L3 the figure in a ring; HL-L19 reach and Go near by apparent size
+from the avatar, with a hard cap; the sketch first; the guiding principle
+(§1a: things spawning around a thing); Edit mode left as it is for now, as a
+note (§11a.1); the ground opens its own halo; the ring over the chips is
+fine; nesting with a default halo per item (§11a.5); a stronger dimming with
+the object left bright; and §7's recommendations accepted (~18:39 PT).
+
+## 4. Next
+1. **The fresh-agent check** (running at the time of writing; its report goes
+   to `devtasks/REVIEW-halos-2-fresh.md` with what was done about it).
+2. **The operator's look at DEV.**
+3. **The outside review** (HL-L0), pinned to the code after the fresh check's
+   fixes; R24 reviewed apart (HL-L20).
+4. **Then MAIN and PROD.**
+
+## 5. Open, for later rounds
+- §11a.2: the object's own sections as ring items (Behaviour, Animation,
+  Destination…), and how to keep rings uncrowded (an "Arrange" group, say).
+- §11a.1: an Edit mode switch in a halo, and where such a preference is kept.
+- §11a.5: representative images in a halo; full rings for items (the
+  structure is there).
+- The sky's halo; halos on avatars; the trail (H3).
