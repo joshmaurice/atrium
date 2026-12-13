@@ -2635,7 +2635,9 @@ editToggleBtn.addEventListener('click', () => setEditMode(!modes.edit))
 function syncGizmoEnabled() {
   if (!gizmo) return
   const renaming = !!pendingRename && pendingRename.node === selected
-  const on = modes.edit && !!selectedObj && !renaming && !editDispatchBlocked() && !handlesHeld
+  // halos-2 R16 — held handles (typeof: the wiring tests run this body alone)
+  const held = typeof handlesHeld !== 'undefined' && handlesHeld === true
+  const on = modes.edit && !!selectedObj && !renaming && !editDispatchBlocked() && !held
   // selection-parts T18 — a control turned off mid-drag never hears the
   // release (its onPointerUp returns when disabled), so its drag would stay
   // on and every later press would be refused until a reload (SP-L12). End
@@ -2643,7 +2645,7 @@ function syncGizmoEnabled() {
   if (!on) endHandleDrag()
   gizmo.enabled = on
   // halos-2 R16 — held handles are not drawn either (the outline shows the selection)
-  gizmo.visible = !handlesHeld
+  gizmo.visible = !held
 }
 
 /**
@@ -2985,13 +2987,13 @@ viewportEl.addEventListener('click', (e) => {
   if (fromHandle?.drag) return
   const forced = fromHandle?.forced === true && !down?.onHandle
   if (!forced && !isSelectClick(down, { x: e.clientX, y: e.clientY }, { gestureEnded: !!down?.onHandle })) return
+  // halos-2 R16 — an Edit-mode click is today's selection: handles and all
+  if (handlesHeld) { handlesHeld = false; syncGizmoEnabled() }
   const { node, refused } = pickEditTarget(e, { current: selected }) ?? { node: null, refused: null }
   // SP-L10 — a click that began on a handle changes the selection only within
   // the selected object's top-level object (drilling and siblings); a press
   // over the floor or the sky behind a handle changes nothing.
   if (fromHandle && selected && !(node && topLevelAncestor(node) === topLevelAncestor(selected))) return
-  // halos-2 R16 — an Edit-mode click is today's selection: handles and all
-  if (handlesHeld) { handlesHeld = false; syncGizmoEnabled() }
   selectForEdit(node)
   if (refused) showEditError(refused)
 })
@@ -5974,8 +5976,9 @@ if (HALOS_ON) {
     onOpenChange: haloOpenChange,
   })
   window.__objectHalo_ = objectHalo   // for the harness checks
-  // R21 — the keyboard: the context-menu key or Shift+F10 opens the selection's halo
-  document.addEventListener('keydown', (e) => {
+  // R21 — the keyboard: the context-menu key or Shift+F10 opens the selection's
+  // halo (on the window: the document's three keydown listeners are pinned)
+  window.addEventListener('keydown', (e) => {
     if (!(e.key === 'ContextMenu' || (e.key === 'F10' && e.shiftKey))) return
     if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return
     e.preventDefault()
