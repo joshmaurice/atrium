@@ -250,7 +250,9 @@ test('RC5a: the tab remembers the world and where you stood; a new world forgets
   h.r.savePose({ translation: [1, 0, 2], yaw: 0.5, pitch: 0 })
   assert.deepEqual(h.store.v, { url: W, pose: { translation: [1, 0, 2], yaw: 0.5, pitch: 0 } })
   h.r.savePose({ translation: [9, 9, 9], yaw: 0, pitch: 0 })
-  assert.deepEqual(h.store.v.pose.translation, [1, 0, 2], 'written at most every 2 s')
+  assert.deepEqual(h.store.v.pose.translation, [1, 0, 2], 'written at most every second')
+  h.r.savePose({ translation: [7, 0, 7], yaw: 0, pitch: 0 }, { now: true })
+  assert.deepEqual(h.store.v.pose.translation, [7, 0, 7], 'or at once, when the page goes hidden')
   h.now = 2500
   h.r.savePose({ translation: [3, 0, 4], yaw: 1, pitch: 0 })
   assert.deepEqual(h.store.v.pose.translation, [3, 0, 4])

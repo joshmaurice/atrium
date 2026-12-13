@@ -31,8 +31,8 @@ export const PROBE_TIMEOUT_MS = 5000
 export const WAKE_GAP_MS = 10_000
 /** How often the page calls `tick()`. */
 export const TICK_MS = 2000
-/** RC5a — where the remembered pose is written, at most this often. */
-export const POSE_SAVE_MS = 2000
+/** RC5a — the remembered pose is written at most this often (each tick, in practice). */
+export const POSE_SAVE_MS = 1000
 /** RC5a — the tab's storage key (sessionStorage: this tab only). */
 export const RECONNECT_STORAGE_KEY = 'atrium.reconnect'
 
@@ -217,12 +217,16 @@ export function createReconnector(d) {
       if (gap > WAKE_GAP_MS) cameBack()
     },
 
-    /** RC5a — where you stand, kept with the world (at most every POSE_SAVE_MS). */
-    savePose(p) {
+    /**
+     * RC5a — where you stand, kept with the world: at most every POSE_SAVE_MS,
+     * or at once with `now` (the page going hidden, when a phone may throw
+     * it away).
+     */
+    savePose(p, { now: force = false } = {}) {
       if (!ready || !url || !p) return
       pose = p
       const t = d.now()
-      if (t - lastPoseSave < POSE_SAVE_MS) return
+      if (!force && t - lastPoseSave < POSE_SAVE_MS) return
       lastPoseSave = t
       remember()
     },

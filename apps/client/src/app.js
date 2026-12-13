@@ -5159,13 +5159,21 @@ avatar.on('avatar:local-ready', () => {
   if (Number.isFinite(p.yaw)) nav.yaw = p.yaw
   if (Number.isFinite(p.pitch)) nav.pitch = p.pitch
 })
-document.addEventListener('visibilitychange', () => reconnector.visibility())
+/** RC5a — where you stand now, for the tab's memory. */
+function currentPose() {
+  const n = avatar?.localNode
+  return client.connected && n?.translation ? { translation: [...n.translation], yaw: nav.yaw, pitch: nav.pitch } : null
+}
+document.addEventListener('visibilitychange', () => {
+  // a hidden phone page may be thrown away: keep where you stood first
+  if (document.visibilityState === 'hidden') reconnector.savePose(currentPose(), { now: true })
+  reconnector.visibility()
+})
 window.addEventListener('online', () => reconnector.online())
 window.addEventListener('offline', () => reconnector.offline())
 setInterval(() => {
   reconnector.tick()
-  const n = avatar?.localNode
-  if (client.connected && n?.translation) reconnector.savePose({ translation: [...n.translation], yaw: nav.yaw, pitch: nav.pitch })
+  reconnector.savePose(currentPose())
 }, TICK_MS)
 
 /**
