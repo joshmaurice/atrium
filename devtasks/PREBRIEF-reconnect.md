@@ -44,10 +44,13 @@ gap of, say, more than 10 s), and checks the connection as in RC-L6.
 - `disconnected` says why: `reason` is `'client'` (this page called
   `disconnect()`), `'closed'` (the socket closed, with its `code`), or
   `'timeout'` (the connect never opened) (`AtriumClient.js` ~800–1061).
-- At `hello` the server replaces a signed-in user's stale session, so no
-  ghost of yourself is left (`TASK-reconnect-session-integrity.md`, deployed
-  2026-09-01). A guest's old avatar stays until the keepalive drops it (up
-  to about a minute).
+- **Corrected (~11:15 PT):** the server does NOT replace a user's older
+  session at `hello`. That was added in September
+  (`TASK-reconnect-session-integrity.md`) and removed again (`ce41ccd`, "remove
+  same-user eviction"), so one account can be open in two tabs. So after a
+  reconnect over a connection the server hasn't yet dropped, your old avatar
+  stays until the keepalive drops it (2 missed pings, up to about 90 s),
+  signed in or not. Two tabs of one account don't push each other out.
 
 ## 2. The decisions
 Recommendations first; the operator decides.
@@ -180,3 +183,29 @@ offline, a dead-looking connection, a wake, Disconnect, a reload that resumes),
 all pass; `h2.py`, `s13.py`, `fixes.py`, `touch-nav/tn.py` (58), halos-1's
 `h1.py` (74, desktop and phone) and `signin-sync` `c.py` (22) and `c4b.py`
 pass. Nothing on the server changed.
+
+## 6. The fresh check (Claude Duet, ~10:19 PT), what is done
+At `2489159`: 2 must-fix, 6 should-fix, 7 nits (`REVIEW-reconnect-duet.md`).
+
+| ID | Done |
+| --- | --- |
+| M-1 | A probe acts only on a plain false, and only if nothing has connected since it went out (`gen`); `probe()` answers null, not false, when its connection was replaced. |
+| M-2 | Any connect that isn't our own try, to another address, ends our claim on the world we were in: its failure is no drop of it. The same address (a resync) still retries. |
+| S-1 | The connect path tells the page at once, before the sign-in check (`onStart`), and every connect but a try stops the tries; a try is asked again after the check (`isCurrent`). Opening a file or loading a world stops them too. |
+| S-2 | A return (in view, online, awake) starts tries only in view and online; a gap while hidden can still probe an open-looking connection. |
+| S-3 | The wake is measured on the wall clock (`Date.now`), which counts a laptop's sleep; a clock set back no longer stalls the pose's save. **To check on DEV: a real lid close.** |
+| S-4 | A 1008 forgets the world too, and signing out here forgets it at once. |
+| S-5 | A refusal shows the server's own words when there's no known reason; a page older than the server gets Reload, not Reconnect. |
+| S-6 | The probe answers only on the pong to its own ping. |
+| N-1 | Each wait is spread over half to all of its step. |
+| N-2 | After a refusal, only the button tries again (not every return). |
+| N-3 | While it tries, the bar says "Reconnecting…" with Stop (in place of the plain line). |
+| N-4 | The remembered facing goes only with the connect it was set for. |
+| N-6 | `probe()` moved above `disconnect()`'s comment. |
+| N-7 | Only the server's refusal codes end the tries; a socket error's code is the network. |
+| N-5 | Accepted for now: each failed try reloads the world's plain view (its file usually comes from the browser's cache). |
+
+**Checks after the fixes:** the app suite 2,042 (1 skipped), `@atrium/client`
+777; `reconnect/rc.py` (now also a failed Connect elsewhere, and Stop) at
+desktop and phone; `h2.py`, `s13.py`, `fixes.py`, `touch-nav/tn.py` (58),
+`h1.py` (74) and `signin-sync/c.py` (22): all pass.
