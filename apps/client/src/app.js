@@ -1297,7 +1297,12 @@ client.on('disconnected', () => {
   // Reload the world in static mode — clears avatar/peer nodes from the scene
   // and restores NavigationController's localNode for input to work again.
   const url = worldUrlInput.value.trim()
-  if (url) { beginNewWorld(); client.loadWorld(url) }
+  // reconnect — offline (or mid-restart) the plain view can't load either; a
+  // reconnect follows, so it is only logged, not a page error
+  if (url) {
+    beginNewWorld()
+    Promise.resolve(client.loadWorld(url)).catch((err) => console.warn(`[app] the plain view didn't load (${err?.message || err})`))
+  }
 })
 
 // scripting-4b-1 E8 — the role changing hands is the line's main event.
