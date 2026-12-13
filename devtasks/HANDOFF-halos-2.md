@@ -1,13 +1,15 @@
 # Handoff: halos-2, the object halo (`claude/halos-2`)
 
-**Written:** 2026-12-12, evening PT. **Read with:** `PREBRIEF-halos-2.md`
-(draft 0.3: the rules R13–R28, §11 the sketch, §11a the operator's DEV notes,
-§12 as built).
+**Written:** 2026-12-12, evening PT; **updated ~21:15 PT** (§13). **Read
+with:** `PREBRIEF-halos-2.md` (draft 0.3: the rules R13–R28, §11 the sketch,
+§11a the operator's DEV notes, §12 as built, **§13 the second DEV look and
+Duet's review, built**).
 
 ## 1. Where things stand
 - **PROD and MAIN:** `967da46f` (the halos-1 release), healthy.
 - **DEV:** `8443b75b` (the build with the fresh check's fixes), deployed by
-  the operator at ~19:40 PT, healthy; state `WAITING_FOR_HUMAN_DEV_ACCEPTANCE`.
+  the operator at ~19:40 PT, healthy. **Superseded:** the branch tip (§13)
+  is the build to deploy next: `atrium-deploy-gate "dev <tip sha>"`.
 - **The branch:** the brief (0.1 → 0.3), the sketch (removed again), the
   build, the browser checks, R24 as its own pair of commits (HL-L20).
 
@@ -35,12 +37,35 @@ time, 1,072 pass, 0 fail**; the app suite 1,988 pass, 1 skipped (at
 ## 4. Next
 1. **The fresh-agent check: done.** 2 must-fix, 7 should-fix, 3 nits, all
    fixed at `07853ab` (`devtasks/REVIEW-halos-2-fresh.md`, with what was done).
-2. **The operator's look at DEV**, at the tip after those fixes.
+2. **The operator's look at DEV**, at the tip after those fixes: done, two
+   notes, built as §13 (above). **Next: DEV at the new tip, and the
+   operator's look again.**
 3. **The outside review** (HL-L0), pinned to the code after the fresh check's
    fixes; R24 reviewed apart (HL-L20): the prompt is
    `devtasks/OUTSIDE-REVIEW-PROMPT-halos-2-reach.md` (for Claude Duet, the
    operator's choice, ~19:40 PT). The page side is judged by the operator on DEV.
 4. **Then MAIN and PROD.**
+
+## 4a. §13, built (~20:25–21:15 PT)
+The operator's second look at DEV and Duet's review (`REVIEW-halos-2-reach-duet.md`:
+no must-fix), all in H2 (the operator: one round, one build).
+- **The pink box stays** after a right-click on every object, unless its box
+  covers the whole view (§13.1). The cause was R26's "big on screen" rule.
+- **The object's own shape is the spotlight** (§13.2): the whole shape, even
+  through something in front of it (the operator's choice); the outline drawn
+  over the dimming; the circle only as a fallback. A stencil pass after each
+  frame (`halo-spotlight.js`; `Stage`'s new `stencil` option).
+- **Duet's S-1 to S-4, N-2, N-5 done**; N-1, N-3, N-4 accepted as notes (§13.3).
+- **For the operator to judge on DEV:** with the whole shape, things standing
+  on the ground are lit where they overlap it when the ground's halo is open
+  (the screenshot `desktop-s13-03-ground.png` in the harness shows it).
+- **Checks:** `@atrium/som` 306; `@atrium/behaviors` 269; the app suite 1,993
+  (1 skipped); `renderer-three` 320; every server file one at a time 1,073;
+  all pass. Browser: `h2.py` (brought up to §13) and the new `s13.py` pass at
+  desktop, phone and landscape; `fixes.py`, `touch-nav/tn.py` (59) and
+  halos-1's `h1.py` at desktop (74) pass.
+- **Not run:** a fresh-agent check of §13 (offered to the operator: it costs
+  credits).
 
 ## 5. Open, for later rounds
 - §11a.2: the object's own sections as ring items (Behaviour, Animation,

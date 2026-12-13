@@ -52,7 +52,7 @@ export function createThickOutline(helper, { color, scene, width = OUTLINE_WIDTH
   return {
     lines,
     follow,
-    /** R26 — a big object's outline is not drawn while its ring is open. */
+    /** R26, §13.1 — not drawn while a ring is open on an object whose box covers the whole view. */
     setHidden(v) { hidden = !!v; lines.visible = !hidden },
     dispose() {
       scene.remove(lines)
