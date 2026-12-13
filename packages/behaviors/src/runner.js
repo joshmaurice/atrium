@@ -50,7 +50,7 @@
 // ---------------------------------------------------------------------------
 
 import { createBehaviorEngine, loadBehavior, graphReport } from './adapter.js'
-import { selectTargetFor, listensForSelect, withinActivateDistance } from './behavior-spec.js'
+import { selectTargetFor, listensForSelect, withinActivateReach } from './behavior-spec.js'
 // scripting-4d-1 G4 — the server's value rules, imported RELATIVELY: no new
 // package subpath, so no `package.json` or import-map change.
 import { writeValueProblem } from './value-rules.js'
@@ -115,6 +115,10 @@ export function createBehaviorRunner({
   // click obeys the same 10 m rule as every visitor's. The app passes
   // `() => avatar.localNode`.
   localAvatar = () => null,
+  // halos-2 R24 — the stored bounds of a node's subtree, INJECTED like
+  // `position` (`@atrium/som`'s `worldBounds` in production), so the host's own
+  // click obeys the same reach as the server's. None: the plain 10 m.
+  bounds = () => null,
   onEntry = null,
 } = {}) {
   const events = new EventTarget()
@@ -941,7 +945,7 @@ export function createBehaviorRunner({
     if (from === undefined) {
       const avatar = localAvatar()
       if (!avatar) return 'no-avatar'
-      if (!withinActivateDistance(position(avatar), position(target))) return 'too-far'
+      if (!withinActivateReach(position(avatar), position(target), bounds(target))) return 'too-far'
     }
 
     const record = engines.get(target.name)

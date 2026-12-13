@@ -3,7 +3,7 @@
 import { writeFileSync } from 'node:fs'
 import { pathToFileURL } from 'node:url'
 import { templateGraph } from '../src/templates.js'
-import { behaviorCheck, listensForSelect, withinActivateDistance } from '../src/behavior-spec.js'
+import { behaviorCheck, listensForSelect, withinActivateDistance, withinActivateReach } from '../src/behavior-spec.js'
 import { validateInteractivityGraph } from '@khronosgroup/gltf-interactivity-engine'
 
 const OWN = '11111111-1111-4111-8111-111111111111'
@@ -917,6 +917,29 @@ addDistance('two numbers, not three', [0, 0], [0, 0, 0], false)
 addDistance('four numbers, not three', [0, 0, 0, 0], [0, 0, 0], false)
 addDistance('a vector of strings', ['0', '0', '0'], [0, 0, 0], false)
 
+// ---------------------------------------------------------------------------
+// halos-2 R24 — withinActivateReach (reach by apparent size, capped)
+// ---------------------------------------------------------------------------
+export const reachVectors = []
+const addReach = (name, avatar, origin, box, expected) => reachVectors.push({ name, avatar, origin, box, expected })
+const cube = (c, half) => ({ min: c.map((v) => v - half), max: c.map((v) => v + half) })
+// a small object keeps today's 10 m, from its origin
+addReach('a small object at 9.9 m', [0, 0, 0], [9.9, 0, 0], cube([9.9, 0, 0], 0.1), true)
+addReach('a small object at 10.1 m', [0, 0, 0], [10.1, 0, 0], cube([10.1, 0, 0], 0.1), false)
+addReach('no stored geometry: today\'s rule at 10 m', [0, 0, 0], [10, 0, 0], null, true)
+addReach('no stored geometry: today\'s rule at 10.5 m', [0, 0, 0], [10.5, 0, 0], null, false)
+// radius 5 m (a cube of half-side 5/sqrt(3)) reaches 50 m from its centre
+addReach('a 5 m-radius object at 49 m', [0, 0, 0], [49, 0, 0], cube([49, 0, 0], 5 / Math.sqrt(3)), true)
+addReach('a 5 m-radius object at 51 m', [0, 0, 0], [51, 0, 0], cube([51, 0, 0], 5 / Math.sqrt(3)), false)
+// the cap: radius 50 m would reach 500 m, capped at 100 m
+addReach('a huge object at 99 m (the cap)', [0, 0, 0], [99, 0, 0], cube([99, 0, 0], 50 / Math.sqrt(3)), true)
+addReach('a huge object at 101 m (past the cap)', [0, 0, 0], [101, 0, 0], cube([101, 0, 0], 50 / Math.sqrt(3)), false)
+// the origin far from the geometry: either measure is enough
+addReach('origin within 10 m, geometry far', [0, 0, 0], [5, 0, 0], cube([30, 0, 0], 0.1), true)
+addReach('a malformed box: today\'s rule', [0, 0, 0], [12, 0, 0], { min: [0, 0], max: [1, 1, 1] }, false)
+addReach('an inverted box: today\'s rule', [0, 0, 0], [12, 0, 0], { min: [1, 1, 1], max: [0, 0, 0] }, false)
+addReach('a missing avatar', null, [1, 0, 0], cube([1, 0, 0], 1), false)
+
 const fixture = {
   description:
     'F1 vectors for extras.atrium.behavior (scripting-4b-2). Read by the client copy ' +
@@ -937,13 +960,15 @@ const fixture = {
     'is prose of at most 256 characters with no control character but \\n and \\t and ' +
     'no U+2028/U+2029. scripting-4d round-4 R23 adds the two declaration socket maps ' +
     '(`inputValueSockets` and `outputValueSockets`) to that identifier rule: every key of ' +
-    'both maps is 1-64 characters of [A-Za-z0-9_], in both copies.',
+    'both maps is 1-64 characters of [A-Za-z0-9_], in both copies. halos-2 R24 adds ' +
+    '`activateReach` (`withinActivateReach`: reach by apparent size, capped at 100 m).',
   ownId: OWN,
   targetId: TGT,
   accepted,
   refused,
   listensForSelect: listenVectors,
   withinActivateDistance: distanceVectors,
+  activateReach: reachVectors,
 }
 
 // ---------------------------------------------------------------------------
@@ -1029,6 +1054,10 @@ export function main({ distanceVectors: vectors = distanceVectors, outPath = FIX
   for (const { name, value, expected } of listenVectors) {
     const got = listensForSelect(value)
     if (got !== expected) { console.log(`listensForSelect ${name}: expected ${expected}, got ${got}`); bad++ }
+  }
+  for (const { name, avatar, origin, box, expected } of reachVectors) {
+    const got = withinActivateReach(avatar, origin, box)
+    if (got !== expected) { console.log(`withinActivateReach ${name}: expected ${expected}, got ${got}`); bad++ }
   }
   for (const { name, a, b, expected } of vectors) {
     const got = withinActivateDistance(a, b)

@@ -8,7 +8,7 @@ import { createTickLoop } from './tick.js'
 import { MAX_MESSAGE_DEPTH, messageDepth } from './message-depth.js'
 import { createPresence } from './presence.js'
 import { resolveUpgradeAuth } from './http-routes.js'
-import { parsePath, worldPosition } from '@atrium/som'
+import { parsePath, worldPosition, worldBounds } from '@atrium/som'
 // scripting-4c Rev 2 W3 — ONE way to put a session id into a log line.
 import { logId } from './log-id.js'
 import {
@@ -20,7 +20,7 @@ import {
   // scripting-4d G2 — the world behaviour total (Rev 1 S5).
   BEHAVIOR_WORLD_BYTES_MAX, behaviorBytesIn, behaviorLeafBytes,
   // scripting-4c AC3 — the server's copies of the shared click rule.
-  listensForSelect, withinActivateDistance,
+  listensForSelect, withinActivateDistance, withinActivateReach,
   // grouping GR3/GR4 — the parent change's world checks and the bounds.
   PARENT_FIELD, moveCounts, descriptorCounts, treeBoundsProblem, TREE_BOUNDS_MESSAGE,
   inSourceContainer, carriesModel, behaviorAncestorsChange,
@@ -1199,7 +1199,9 @@ export function attachSessionHandlers({
             //    root, so its translation IS its world position) to the behaviour
             //    node's WORLD position. NEVER `getNodeTranslation`: that is the
             //    local translation and is wrong inside a group (4b-2 P7).
-            if (!withinActivateDistance(session.avatarNode.translation, worldPosition(activateNode))) {
+            //    halos-2 R24 — the reach grows with the object's stored size,
+            //    capped (never less than the 10 m from its origin).
+            if (!withinActivateReach(session.avatarNode.translation, worldPosition(activateNode), worldBounds(activateNode))) {
               sendError(ws, msg.seq, 'PERMISSION_DENIED', ACTIVATE_TOO_FAR_MESSAGE)
               break
             }

@@ -1450,6 +1450,58 @@ export function withinActivateDistance(a, b, max = ACTIVATE_MAX_DISTANCE) {
   return Math.sqrt(dx * dx + dy * dy + dz * dz) <= max
 }
 
+// ---------------------------------------------------------------------------
+// halos-2 R24 (HL-L19, PREBRIEF-halos-2.md) — reach by apparent size. Both
+// copies carry the same constants and functions; `activateReach` in
+// `tests/fixtures/behavior-vectors.json` pins them to each other.
+//
+// `box` is the world-space bounds of the behaviour node's subtree, from the
+// geometry STORED IN THE WORLD only (an external model counts as none, since
+// the server never loads it), as `@atrium/som`'s `worldBounds` gives it, or
+// null. Reach grows with size: within `ACTIVATE_MAX_DISTANCE` of the origin
+// (today's rule, never less), or within `ACTIVATE_REACH_PER_RADIUS` × the
+// bounding sphere's radius of its centre, capped at `ACTIVATE_REACH_CAP`.
+// Like `withinActivateDistance`, NOT a security boundary: it makes activation
+// local, and the cap keeps an enormous object from turning it off.
+// ---------------------------------------------------------------------------
+
+/** R24 — metres of reach per metre of radius (a 1 m-radius object reaches 10 m). */
+export const ACTIVATE_REACH_PER_RADIUS = 10
+/** R24 — the hard cap, in metres. */
+export const ACTIVATE_REACH_CAP = 100
+/** R24 — an object "looks small" (Go near) when its radius over its distance is under this. */
+export const ACTIVATE_LOOKS_SMALL = 0.02
+
+/**
+ * R24 — the bounding sphere of an axis-aligned box `{ min: [x,y,z], max: [x,y,z] }`,
+ * or null when the box is missing, empty or not finite.
+ * @returns {{ center: number[], radius: number } | null}
+ */
+export function boundsSphere(box) {
+  if (!box || !isPoint3(box.min) || !isPoint3(box.max)) return null
+  if (box.max[0] < box.min[0] || box.max[1] < box.min[1] || box.max[2] < box.min[2]) return null
+  const center = [0, 1, 2].map((i) => (box.min[i] + box.max[i]) / 2)
+  const dx = box.max[0] - box.min[0], dy = box.max[1] - box.min[1], dz = box.max[2] - box.min[2]
+  return { center, radius: Math.sqrt(dx * dx + dy * dy + dz * dz) / 2 }
+}
+
+/** R24 — the reach for an object of this radius: at least 10 m, at most the cap. */
+export function activateReachOf(radius) {
+  if (typeof radius !== 'number' || !Number.isFinite(radius) || radius <= 0) return ACTIVATE_MAX_DISTANCE
+  return Math.min(ACTIVATE_REACH_CAP, Math.max(ACTIVATE_MAX_DISTANCE, ACTIVATE_REACH_PER_RADIUS * radius))
+}
+
+/**
+ * R24 — may an avatar at `avatar` activate an object whose origin is at
+ * `origin` and whose stored geometry is bounded by `box` (or null)?
+ */
+export function withinActivateReach(avatar, origin, box) {
+  if (withinActivateDistance(avatar, origin)) return true
+  const s = boundsSphere(box)
+  if (!s) return false
+  return withinActivateDistance(avatar, s.center, activateReachOf(s.radius))
+}
+
 /**
  * F2 — how many SAVED nodes other than `excludeNode` carry a non-null
  * `extras.atrium.behavior`. The 64-behaviour cap's count (S1): it is of OTHER

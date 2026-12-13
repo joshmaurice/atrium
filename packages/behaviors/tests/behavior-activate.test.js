@@ -188,3 +188,33 @@ describe('AC2 — selectTargetFor: the ONE rule every tab uses', () => {
     assert.equal(selectTargetFor(node), node)
   })
 })
+
+// ── halos-2 R24 — reach by apparent size (PREBRIEF-halos-2.md) ────────────────
+import { withinActivateReach, activateReachOf, boundsSphere, ACTIVATE_REACH_CAP, ACTIVATE_REACH_PER_RADIUS, ACTIVATE_LOOKS_SMALL } from '../src/behavior-spec.js'
+
+describe('R24 — withinActivateReach through the shared vectors (page copy)', () => {
+  test('the fixture carries them', () => {
+    assert.ok(Array.isArray(VECTORS.activateReach) && VECTORS.activateReach.length >= 10)
+  })
+  test('every reach vector answers exactly its expected value', () => {
+    for (const v of VECTORS.activateReach) assert.equal(withinActivateReach(v.avatar, v.origin, v.box), v.expected, v.name)
+  })
+  test('the constants', () => {
+    assert.equal(ACTIVATE_REACH_PER_RADIUS, 10)
+    assert.equal(ACTIVATE_REACH_CAP, 100)
+    assert.equal(ACTIVATE_LOOKS_SMALL, 0.02)
+  })
+  test('the reach: never under 10 m, never over the cap, 10 × the radius between', () => {
+    assert.equal(activateReachOf(0), 10)
+    assert.equal(activateReachOf(0.5), 10)
+    assert.equal(activateReachOf(3), 30)
+    assert.equal(activateReachOf(1000), 100)
+    for (const bad of [NaN, Infinity, -1, '5', null, undefined]) assert.equal(activateReachOf(bad), 10, String(bad))
+  })
+  test('boundsSphere: the box\'s centre and half its diagonal; null for a bad box', () => {
+    assert.deepEqual(boundsSphere({ min: [0, 0, 0], max: [2, 0, 0] }), { center: [1, 0, 0], radius: 1 })
+    assert.equal(boundsSphere(null), null)
+    assert.equal(boundsSphere({ min: [0, 0, Infinity], max: [1, 1, 1] }), null)
+    assert.equal(boundsSphere({ min: [1, 0, 0], max: [0, 0, 0] }), null)
+  })
+})

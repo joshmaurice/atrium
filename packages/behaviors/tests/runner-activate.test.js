@@ -41,7 +41,7 @@ const ORIGIN = [0, 0, 0]
  * @param {{nodes?: object[], grant?: boolean, loadWorld?: boolean,
  *          avatar?: number[]|null, worldPositions?: Record<string, number[]>|null}} options
  */
-function setup({ nodes = [], grant = true, loadWorld = true, avatar = ORIGIN, worldPositions = null } = {}) {
+function setup({ nodes = [], grant = true, loadWorld = true, avatar = ORIGIN, worldPositions = null, bounds = null } = {}) {
   if (!nodes.some((n) => n.extras?.atrium?.objectId === TGT)) nodes = [...nodes, makeNode({ name: 'target', id: TGT })]
   const client = makeFakeClient({ nodes })
   const state = { clock: 0 }
@@ -50,6 +50,7 @@ function setup({ nodes = [], grant = true, loadWorld = true, avatar = ORIGIN, wo
     now: () => state.clock,
     position: (node) => (node ? (worldPositions?.[node.name] ?? node.translation) : undefined),
     localAvatar: () => (avatar ? { name: 'avatar', translation: avatar } : null),
+    ...(bounds ? { bounds } : {}),
   })
   if (grant) client.scriptHost = { active: true, hostGen: 1 }
   client.canEdit = true
@@ -251,6 +252,16 @@ describe('AC5 — the forwarded select', () => {
 
 describe('AC5/AC-L3 — the host’s own click obeys the same 10 m rule', () => {
   const far = (d) => [0, 0, d]
+
+  test('halos-2 R24: a big object (5 m radius) reaches 45 m for the host too; 55 m is too far', () => {
+    const sign = makeNode({ name: 'crate', id: OWN, behavior: hide(OWN) })
+    const h = 5 / Math.sqrt(3)
+    const bounds = () => ({ min: [-h, -h, -h], max: [h, h, h] })
+    for (const [d, want] of [[45, 'ran'], [55, 'too-far']]) {
+      const { runner } = setup({ nodes: [sign], avatar: far(d), bounds })
+      try { assert.equal(runner.select(sign), want, `${d} m`) } finally { runner.dispose() }
+    }
+  })
 
   test('at 11 m it returns too-far and the engine does not run', () => {
     const crate = makeNode({ name: 'crate', id: OWN, behavior: hide(OWN) })

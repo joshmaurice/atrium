@@ -706,3 +706,23 @@ test('F2: a healed world saves the nulls (the document, not just the SOM)', () =
   assert.equal(extras.atrium.behavior, null, 'the saved document carries the null')
   assert.equal(extras.atrium.objectId, id, 'and the id is untouched')
 })
+
+// ── halos-2 R24 — the server copy of reach by apparent size ──────────────────
+import {
+  withinActivateReach as serverReach, activateReachOf as serverReachOf,
+  ACTIVATE_REACH_CAP as SERVER_CAP, ACTIVATE_REACH_PER_RADIUS as SERVER_K, ACTIVATE_LOOKS_SMALL as SERVER_SMALL,
+} from '../src/send-policy.js'
+
+test('R24: every activateReach vector answers its expected value in the SERVER copy too', () => {
+  assert.ok(VECTORS.activateReach.length >= 10, 'the vectors are present')
+  for (const v of VECTORS.activateReach) assert.equal(serverReach(v.avatar, v.origin, v.box), v.expected, v.name)
+})
+
+test('R24: the server copy\'s constants and reach match the page\'s', () => {
+  assert.equal(SERVER_K, 10)
+  assert.equal(SERVER_CAP, 100)
+  assert.equal(SERVER_SMALL, 0.02)
+  assert.equal(serverReachOf(3), 30)
+  assert.equal(serverReachOf(1e6), 100)
+  assert.equal(serverReachOf(NaN), 10)
+})

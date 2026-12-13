@@ -458,6 +458,56 @@ test('AC3: THE ORDER — a far-away click on an object with no behaviour is INVA
 // The distance: world positions, never local ones (P7)
 // ===========================================================================
 
+// halos-2 R24 — reach by apparent size: a cube of half-side h around [x, 0, z]
+function cubeMesh(h) {
+  const P = []
+  for (const x of [-h, h]) for (const y of [-h, h]) for (const z of [-h, h]) P.push(x, y, z)
+  return { primitives: [{ attributes: { POSITION: P }, indices: [0, 1, 2, 2, 1, 3, 4, 5, 6, 6, 5, 7] }] }
+}
+
+test('R24 (halos-2): a big object reaches farther, up to the cap; a small one keeps 10 m', async () => {
+  const { world, port, sessions } = await startWorld()
+  // radius 5 m (half-side 5/sqrt 3) at x = 0: reach 50 m from its centre
+  const big = behaviourNode('Sign', { translation: [0, 0, 0] })
+  big.mesh = cubeMesh(5 / Math.sqrt(3))
+  // radius 50 m: would reach 500 m, capped at 100 m
+  const huge = behaviourNode('Dome', { translation: [0, 0, 1000] })
+  huge.mesh = cubeMesh(50 / Math.sqrt(3))
+  // radius 0.1 m: the plain 10 m
+  const small = behaviourNode('Switch', { translation: [0, 0, -1000] })
+  small.mesh = cubeMesh(0.1)
+  addNodes(world, [big, huge, small])
+  const host = await open(port, 'owner-1', { as: OWNER })
+  const visitor = await open(port, 'visitor-1')
+  try {
+    host.ready(); await host.barrier()
+
+    await placeAvatar(port, sessions, visitor, [0, 0, 45])
+    visitor.activate('Sign')
+    assert.ok(await host.next(isActivateFor('Sign', 'visitor-1', 1)), 'the 5 m-radius sign is in reach at 45 m')
+
+    await placeAvatar(port, sessions, visitor, [0, 0, 55])
+    const farSign = await answerTo(visitor, visitor.activate('Sign'))
+    assert.equal(farSign?.code, 'PERMISSION_DENIED', 'and out of reach at 55 m')
+
+    await placeAvatar(port, sessions, visitor, [0, 0, 1095])
+    host.forget()
+    visitor.activate('Dome')
+    assert.ok(await host.next(isActivateFor('Dome', 'visitor-1', 1)), 'the huge dome is in reach at 95 m')
+
+    await placeAvatar(port, sessions, visitor, [0, 0, 1105])
+    const pastCap = await answerTo(visitor, visitor.activate('Dome'))
+    assert.equal(pastCap?.code, 'PERMISSION_DENIED', 'and refused past the 100 m cap')
+
+    await placeAvatar(port, sessions, visitor, [0, 0, -1011])
+    const farSwitch = await answerTo(visitor, visitor.activate('Switch'))
+    assert.equal(farSwitch?.code, 'PERMISSION_DENIED', 'the small switch keeps 10 m')
+  } finally {
+    await visitor.close()
+    await host.close()
+  }
+})
+
 test('AC3/P7: a nested object is measured at its WORLD position', async () => {
   const { world, port, sessions } = await startWorld()
   // Group at [10, 0, 0], rotated 90° about Y and scaled 2; Switch at local
