@@ -370,3 +370,23 @@ switches to WALK) and keeps your height.
 `?halo-proto` added to the address: long press and right-click on objects near
 and far; a short tap and a drag still behaving as before; Go near; the new
 icon; whether the ring's size and the 500 ms feel right.
+
+### 11a. The operator's look at DEV (2026-12-12, ~17:10–17:50 PT, at `5a6b3f8`)
+1. **The handles show as soon as a halo opens,** in whichever of Move, Rotate
+   or Scale was used last (Rotate once picked, every later halo opens ready to
+   rotate). This is today's Edit mode carrying over (HL-L14 (a)): the halo
+   turns Edit on, and Edit stays on until Done. Discussed:
+   - Editing per action (pick Move, drag, tap away, done) suits single
+     changes; a persistent Edit mode suits arranging many objects. **The
+     operator's principle:** choices like this can be right one way for some
+     people or moments and the other way for others, so they belong in the
+     interface, easy to find, with the same fluidity as everything else,
+     not fixed by us.
+   - An Edit mode switch could sit in one of the bottom-right halos (Claude
+     leaned to the world halo). Where it is shown needn't decide where it is
+     saved: for the visit only, one preference per account, or per world.
+   - **Decided: leave it as it is for now** ("we already have the done
+     button, which works if you remember about it"), and **keep it as a
+     note going forward.** Not for H2 unless the operator raises it again.
+2. The Details panel, behaviours and the Edit panel: *to come.*
+3. Halos opened from inside halos (the nesting): *to come.*
