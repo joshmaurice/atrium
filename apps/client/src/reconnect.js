@@ -42,14 +42,23 @@ export const RECONNECT_STORAGE_KEY = 'atrium.reconnect'
  * @returns {'deliberate'|'refused'|'drop'}
  */
 export function classifyDrop(info = {}) {
-  if (info.reason === 'client') return 'deliberate'   // Disconnect, Go home, a world deleted, sign-out, a file opened
+  if (info.reason === 'client') return 'deliberate'   // Disconnect, Go home, a world deleted, a file opened, a sign-out answered first
   if (info.code === 1008) return 'refused'            // signed out elsewhere, evicted
   return 'drop'                                        // the keepalive, a restart, the network, sleep, a connect timeout
 }
 
-/** RC-L2 — a failed connect that carries a server's answer (WORLD_FULL…) is a refusal; a network failure isn't. */
+/**
+ * RC-L2 — the server's answers that end the tries (the fresh check's N-7: the
+ * server's own codes only; a socket error's code, such as ECONNREFUSED, is a
+ * network failure and is tried again).
+ */
+export const REFUSAL_CODES = Object.freeze([
+  'WORLD_FULL', 'WORLD_UNAVAILABLE', 'WORLD_NOW_PRIVATE', 'WORLD_UNREADABLE', 'SIGNED_OUT', 'PERMISSION_DENIED',
+])
+
+/** RC-L2 — a failed connect that carries one of the server's refusals. */
 export function isRefusal(err) {
-  return typeof err?.code === 'string' && err.code.length > 0
+  return typeof err?.code === 'string' && REFUSAL_CODES.includes(err.code)
 }
 
 /**
@@ -71,19 +80,23 @@ export function tabMemory(storage) {
 
 /**
  * @param {object} d
- * @param {() => number} d.now
+ * @param {() => number} d.now  wall-clock ms (Date.now: it counts a laptop's sleep, the fresh check's S-3)
+ * @param {() => number} [d.random]  0–1, for the waits' spread (the fresh check's N-1)
  * @param {(fn: Function, ms: number) => any} d.setTimer
  * @param {(t: any) => void} d.clearTimer
  * @param {() => boolean} d.isVisible
  * @param {() => boolean} d.isOnline
  * @param {() => boolean} d.isConnected
- * @param {(url: string) => Promise<{status: string}>} d.connect  the page's connect path; rejects on failure
- * @param {(ms: number) => Promise<boolean>} d.probe
+ * @param {(url: string, try: { isCurrent: () => boolean }) => Promise<{status: string}>} d.connect
+ *   the page's connect path; rejects on failure. `isCurrent` says whether the
+ *   try is still wanted (asked again after the sign-in check, the fresh check's S-1).
+ * @param {(ms: number) => Promise<boolean|null>} d.probe  true alive, false dead, null replaced or unknown
  * @param {{ get: () => any, set: (v: any) => void, clear: () => void }} d.memory
  * @param {(status: 'idle'|'reconnecting'|'gave-up', info?: object) => void} [d.onStatus]
  */
 export function createReconnector(d) {
   const onStatus = d.onStatus ?? (() => {})
+  const random = d.random ?? Math.random
   let url = d.memory.get()?.url ?? null
   let pose = d.memory.get()?.pose ?? null
   let ready = false          // a session at `url` is (or was, until a drop) ready
@@ -95,6 +108,7 @@ export function createReconnector(d) {
   let probing = false
   let lastTick = d.now()
   let lastPoseSave = -Infinity
+  let refused = false        // gave up on a server's refusal: only the button tries again (N-2)
 
   function setState(s, info) {
     state = s
@@ -112,18 +126,22 @@ export function createReconnector(d) {
     cancel()
     if (!d.isVisible() || !d.isOnline()) { setState('paused'); return }
     if (spent >= RECONNECT_GIVE_UP_MS) { setState('gave-up', { why: 'tries' }); return }
-    const wait = RECONNECT_WAITS_MS[Math.min(attempt, RECONNECT_WAITS_MS.length - 1)]
+    const step = RECONNECT_WAITS_MS[Math.min(attempt, RECONNECT_WAITS_MS.length - 1)]
+    // N-1 — spread over half to all of the step, so pages dropped together
+    // by a deploy don't all come back at the same moment
+    const wait = Math.round(step * (0.5 + 0.5 * random()))
     setState('waiting', { wait })
-    timer = d.setTimer(() => { timer = null; spent += wait; tryNow() }, wait)
+    timer = d.setTimer(() => { timer = null; spent += step; tryNow() }, wait)
   }
 
   function tryNow() {
     cancel()
     if (!url) { setState('idle'); return }
     const mine = ++gen
+    refused = false
     setState('trying', { attempt })
     let p
-    try { p = Promise.resolve(d.connect(url)) } catch (err) { p = Promise.reject(err) }
+    try { p = Promise.resolve(d.connect(url, { isCurrent: () => mine === gen })) } catch (err) { p = Promise.reject(err) }
     p.then((outcome) => {
       if (mine !== gen) return
       // 'ready' (connected() follows from the page), 'superseded' (another
@@ -131,7 +149,11 @@ export function createReconnector(d) {
       if (outcome?.status !== 'ready') { cancel(); setState('idle') }
     }, (err) => {
       if (mine !== gen) return
-      if (isRefusal(err)) { setState('gave-up', { why: 'refused', code: err.code }); return }
+      if (isRefusal(err)) {
+        refused = true
+        setState('gave-up', { why: 'refused', code: err.code, message: err.message })
+        return
+      }
       attempt += 1
       schedule()
     })
@@ -145,22 +167,40 @@ export function createReconnector(d) {
     tryNow()
   }
 
-  /** RC3 — the connection looks open: is it? If not, reconnect over it. */
+  /**
+   * RC3 — the connection looks open: is it? If not, reconnect over it. Only a
+   * plain false acts, and only if nothing has connected since the probe went
+   * out (the fresh check's M-1: a late "no" from a replaced connection).
+   */
   function check() {
     if (probing || !d.isConnected()) return
     probing = true
+    const asked = gen
     Promise.resolve(d.probe(PROBE_TIMEOUT_MS)).then((alive) => {
       probing = false
-      if (alive || !d.isConnected() || !ready || !url) return
+      if (alive !== false || asked !== gen || !d.isConnected() || !ready || !url) return
       ready = false
       restart()
     }, () => { probing = false })
   }
 
-  /** The page came back: into view, online, or awake. */
+  /**
+   * The page came back: into view, online, or awake. A connection that looks
+   * open is checked even hidden; tries start only in view and online (the
+   * fresh check's S-2), and not after a refusal (N-2: only the button then).
+   */
   function cameBack() {
     if (d.isConnected()) { if (ready) check(); return }
-    if (state === 'paused' || state === 'waiting' || state === 'gave-up') restart()
+    if (!d.isVisible() || !d.isOnline()) return
+    if (state === 'paused' || state === 'waiting' || (state === 'gave-up' && !refused)) restart()
+  }
+
+  /** Forget the world: a deliberate leave, a sign-out, a server putting you out. */
+  function forgetAll() {
+    cancel(); gen += 1
+    url = null; pose = null; refused = false
+    d.memory.clear()
+    if (state !== 'idle') setState('idle')
   }
 
   return {
@@ -188,14 +228,9 @@ export function createReconnector(d) {
       if (!ready) return   // a connect that never got going: its own caller answers it
       ready = false
       const kind = classifyDrop(info)
-      if (kind === 'deliberate') {
-        cancel(); gen += 1
-        url = null; pose = null
-        d.memory.clear()
-        setState('idle')
-        return
-      }
-      if (kind === 'refused') { cancel(); gen += 1; setState('idle'); return }
+      // a deliberate leave, or the server putting you out (1008: signed out,
+      // evicted), forgets the world (the fresh check's S-4)
+      if (kind !== 'drop') { forgetAll(); return }
       attempt = 0
       spent = 0
       schedule()
@@ -241,13 +276,26 @@ export function createReconnector(d) {
      */
     connecting(wsUrl) {
       if (state === 'trying' && wsUrl === url) return
-      if (state !== 'idle') { cancel(); gen += 1; setState('idle') }
+      gen += 1   // M-1 — a probe out on the old connection no longer speaks
+      // M-2 — another address: the world we were in is no longer ours to
+      // return to, so its failure isn't a drop (the same address, a resync
+      // say, stays ours)
+      if (wsUrl !== url) ready = false
+      cancel()
+      if (state !== 'idle') setState('idle')
     },
+
+    /** S-4 — the page signed out here. */
+    forget() { forgetAll() },
 
     /** RC-L5 — the Reconnect button. */
     retryNow() { if (url && !d.isConnected()) restart() },
 
-    /** Stop trying (a connect of your own is starting, say). */
+    /**
+     * Stop trying: a connect of your own is starting, a file or world opens,
+     * or the Stop button (the fresh check's S-1, N-3). The world stays
+     * remembered.
+     */
     stop() { cancel(); gen += 1; if (state !== 'idle') setState('idle') },
   }
 }

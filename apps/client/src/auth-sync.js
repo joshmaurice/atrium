@@ -452,16 +452,22 @@ export function createConnectPath({
   isConnected,
   setConnectionState,
   clearOverlays = () => {},
+  // reconnect (the fresh check's S-1) — told at once, before the guard, that a
+  // connect is starting, so a pending reconnect try can stand down
+  onStart = () => {},
 }) {
   /**
    * @param {string} wsUrl
    * @param {object} connectOpts
-   * @param {{onError?: Function, onCancelled?: Function, confirmedUser?: object}} [ui]
+   * @param {{onError?: Function, onCancelled?: Function, confirmedUser?: object, isCurrent?: () => boolean}} [ui]
    *   `confirmedUser` (J1) is passed by the change handling's own autoconnect
-   *   only; it makes the guard skip exactly that one connect.
+   *   only; it makes the guard skip exactly that one connect. `isCurrent`
+   *   (reconnect, S-1) is a reconnect try's: asked again after the guard, and
+   *   a try no longer wanted makes no connect (`superseded`).
    * @returns {Promise<{status: string, data?: object}>}
    */
-  return async function trackConnect(wsUrl, connectOpts, { onError, onCancelled, confirmedUser } = {}) {
+  return async function trackConnect(wsUrl, connectOpts, { onError, onCancelled, confirmedUser, isCurrent } = {}) {
+    onStart(wsUrl, { reconnectTry: typeof isCurrent === 'function' })
     const guard = await guardConnect({ confirmedUser })
     if (!guard.proceed) {
       // A change found before the connect cancels it: no transport call, and
@@ -475,6 +481,7 @@ export function createConnectPath({
       if (typeof onCancelled === 'function') onCancelled(guard)
       return { status: 'auth-changed', data: guard }
     }
+    if (typeof isCurrent === 'function' && !isCurrent()) return { status: 'superseded' }
     return connect(wsUrl, connectOpts, { onError })
   }
 }

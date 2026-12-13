@@ -1576,6 +1576,7 @@ function isOpenableFile(file) {
   return name.endsWith('.gltf') || name.endsWith('.glb') || name.endsWith('.json')
 }
 async function openDroppedFile(file) {
+  reconnector?.stop()   // reconnect (the fresh check's S-1): a file you open wins
   overlayEl.textContent = 'Loading…'
   try {
     const msg = await loadDroppedFile(file)
@@ -1727,7 +1728,12 @@ const trackConnect = createConnectPath({
   isConnected: () => client.connected === true,
   setConnectionState,
   clearOverlays: () => { showOverlay(''); hideTeleportFailurePanel() },
+  // reconnect (the fresh check's S-1) — any connect but a reconnect try ends
+  // the tries at once, before the sign-in check
+  onStart: (url, { reconnectTry }) => { if (!reconnectTry) reconnector?.stop() },
 })
+/** reconnect — set below; declared here for the connect path's onStart. */
+let reconnector = null
 
 // ---------------------------------------------------------------------------
 // Overlay feedback
@@ -1744,6 +1750,7 @@ function showOverlay(msg) {
 loadBtn.addEventListener('click', async () => {
   const url = worldUrlInput.value.trim()
   if (!url) return
+  reconnector?.stop()   // reconnect (the fresh check's S-1): a world you load wins
   loadBtn.disabled = true
 
   // Load works whether or not connected (pre-brief decision).
@@ -4410,6 +4417,7 @@ authLogoutBtn.addEventListener('click', async () => {
   // POST, so a SIGNED_OUT arriving on this tab's own sockets while it is in
   // flight is expected: no syncAuth() and no notice.
   authSync.beginOwnLogout()
+  reconnector?.forget()   // reconnect (the fresh check's S-4): signing out forgets the world
   try {
     await logout()
     // On success: disconnect, sign the page out, tell the other tabs. No notice.
@@ -5095,7 +5103,7 @@ function reconnectOpts(url) {
   const pose = reconnector.poseFor(url)
   if (Array.isArray(pose?.translation) && pose.translation.length === 3 && pose.translation.every(Number.isFinite)) {
     avatarDesc.translation = [...pose.translation]
-    pendingPose = { url, yaw: pose.yaw, pitch: pose.pitch }
+    pendingPose = { url, yaw: pose.yaw, pitch: pose.pitch, armed: true }
   }
   const opts = { avatar: avatarDesc }
   if (currentUser && sameOriginAsAccount(url, accountWsBase)) opts.displayName = currentUser.displayName || currentUser.username
@@ -5107,60 +5115,87 @@ let pendingPose = null
 const reconnectBar = document.createElement('div')
 reconnectBar.id = 'reconnect-bar'
 reconnectBar.hidden = true
+reconnectBar.setAttribute('role', 'status')
 reconnectBar.innerHTML = '<span class="rc-text">Disconnected</span><button type="button" class="rc-btn">Reconnect</button>'
 document.getElementById('viewport')?.appendChild(reconnectBar)
 const reconnectText = reconnectBar.querySelector('.rc-text')
-let reconnectOverlay = false
+const reconnectBtn = reconnectBar.querySelector('.rc-btn')
+/** What the bar's button does now: 'stop', 'retry' or 'reload'. */
+let reconnectAction = 'retry'
+function showReconnectBar(text, action, label) {
+  reconnectText.textContent = text
+  reconnectAction = action
+  reconnectBtn.textContent = label
+  reconnectBar.hidden = false
+}
+/** S-5 — the server's refusal in words: the known reason, else its own message. */
+function refusalWords(info) {
+  const known = codeToReason(info?.code)
+  if (known) return known
+  const m = typeof info?.message === 'string' ? info.message.trim() : ''
+  return m ? m.charAt(0).toUpperCase() + m.slice(1) + (/[.!?]$/.test(m) ? '' : '.') : ''
+}
 
-const reconnector = createReconnector({
-  now: () => performance.now(),
+reconnector = createReconnector({
+  // S-3 (fresh check) — the wall clock counts a laptop's sleep; a monotonic one may not
+  now: () => Date.now(),
   setTimer: (fn, ms) => setTimeout(fn, ms),
   clearTimer: (t) => clearTimeout(t),
   isVisible: () => document.visibilityState !== 'hidden',
   isOnline: () => navigator.onLine !== false,
   isConnected: () => client.connected === true,
-  connect: (url) => trackConnect(url, reconnectOpts(url), {
+  connect: (url, { isCurrent }) => trackConnect(url, reconnectOpts(url), {
     onError: (msg) => console.warn(`[app] reconnect failed: ${msg}`),
+    isCurrent,
   }),
   probe: (ms) => client.probe(ms),
   memory: tabMemory(tabStorage),
-  // RC-L5 — what you see: the dot and a line while it tries; the bar when it stops
+  // RC-L5 — what you see: the dot, and the bar: "Reconnecting…" with Stop
+  // while it tries (the fresh check's N-3); "Disconnected" with Reconnect when
+  // it stops, or the server's reason (S-5), with Reload for a page older
+  // than the server
   onStatus: (status, info) => {
     if (status === 'reconnecting') {
       statusDot.className = 'status-dot connecting'
       haloConnection = 'connecting'
       refreshHalos()
-      showOverlay('Reconnecting…')
-      reconnectOverlay = true
-      reconnectBar.hidden = true
+      showReconnectBar('Reconnecting…', 'stop', 'Stop')
+    } else if (status === 'gave-up') {
+      setConnectionState(info?.why === 'refused' ? 'error' : 'disconnected')
+      const why = info?.why === 'refused' ? refusalWords(info) : ''
+      const stale = /reload it/i.test(info?.message || '')
+      showReconnectBar(why ? `Disconnected. ${why}` : 'Disconnected', stale ? 'reload' : 'retry', stale ? 'Reload' : 'Reconnect')
     } else {
-      if (reconnectOverlay) { showOverlay(''); reconnectOverlay = false }
-      if (status === 'gave-up') {
-        setConnectionState(info?.why === 'refused' ? 'error' : 'disconnected')
-        const why = info?.why === 'refused' ? codeToReason(info.code) : ''
-        reconnectText.textContent = why ? `Disconnected. ${why}` : 'Disconnected'
-        reconnectBar.hidden = false
-      } else {
-        reconnectBar.hidden = true
-      }
+      reconnectBar.hidden = true
     }
   },
 })
 window.__reconnect = reconnector   // the harness's checks read its state
 
-reconnectBar.querySelector('.rc-btn').addEventListener('click', () => {
+reconnectBtn.addEventListener('click', () => {
+  if (reconnectAction === 'reload') { window.location.reload(); return }
   reconnectBar.hidden = true
+  if (reconnectAction === 'stop') {
+    reconnector.stop()
+    setConnectionState('disconnected')
+    return
+  }
   reconnector.retryNow()
 })
 
-client.on('connecting', ({ url } = {}) => reconnector.connecting(url))
+client.on('connecting', ({ url } = {}) => {
+  // N-4 (fresh check) — the facing goes only with the connect it was set for
+  if (pendingPose?.armed && pendingPose.url === url) pendingPose.armed = false
+  else pendingPose = null
+  reconnector.connecting(url)
+})
 client.on('session:ready', ({ url } = {}) => reconnector.connected(url || currentWorldUrl))
 client.on('disconnected', (info) => reconnector.dropped(info))
 avatar.on('avatar:local-ready', () => {
   // RC-L3 — facing the same way as before the drop
   const p = pendingPose
   pendingPose = null
-  if (!p || !client.connected || p.url !== (client.wsUrl || currentWorldUrl)) return
+  if (!p || p.armed || !client.connected || p.url !== (client.wsUrl || currentWorldUrl)) return
   if (Number.isFinite(p.yaw)) nav.yaw = p.yaw
   if (Number.isFinite(p.pitch)) nav.pitch = p.pitch
 })

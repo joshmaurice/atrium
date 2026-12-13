@@ -265,7 +265,10 @@ describe('§6.4 the six connect sites', () => {
       assert.match(near('function reconnectSignedIn'), /return trackConnect\(wsUrl, \{/)
     })
     test('reconnect: the tries after a drop', () => {
-      assert.match(near('const reconnector = createReconnector({'), /connect: \(url\) => trackConnect\(url, reconnectOpts\(url\)/)
+      assert.match(near('reconnector = createReconnector({'), /connect: \(url, \{ isCurrent \}\) => trackConnect\(url, reconnectOpts\(url\)/)
+    })
+    test('reconnect: any other connect stands the tries down before the guard (S-1)', () => {
+      assert.match(near('const trackConnect = createConnectPath({'), /onStart: \(url, \{ reconnectTry \}\) => \{ if \(!reconnectTry\) reconnector\?\.stop\(\) \}/)
     })
     test('reconnect: a load that resumes the remembered world', () => {
       assert.match(near('function resumeRememberedWorld'), /trackConnect\(mem\.url, reconnectOpts\(mem\.url\)/)
@@ -750,5 +753,49 @@ describe('§6.4 this tab’s own logout', () => {
 
   test('the failure sentence is exactly the brief’s', () => {
     assert.equal(NOTICE.LOGOUT_FAILED, "Couldn't sign out. Try again.")
+  })
+})
+
+// ===========================================================================
+// reconnect (the fresh check's S-1) — the path tells the reconnector at once
+// that a connect is starting, and asks a reconnect try again after the guard
+// ===========================================================================
+
+describe('reconnect: the connect path and a reconnect try', () => {
+  function pathWith({ guard = async () => ({ proceed: true }) } = {}) {
+    const started = []
+    const connects = []
+    const trackConnect = createConnectPath({
+      guardConnect: guard,
+      connect: async (url) => { connects.push(url); return { status: 'ready' } },
+      isConnected: () => false,
+      setConnectionState: () => {},
+      onStart: (url, info) => started.push({ url, ...info }),
+    })
+    return { trackConnect, started, connects }
+  }
+
+  test('every connect is announced before the guard, a try marked as one', async () => {
+    let release
+    const gate = new Promise((r) => { release = r })
+    const { trackConnect, started } = pathWith({ guard: () => gate.then(() => ({ proceed: true })) })
+    const yours = trackConnect('wss://a/x', {})
+    const theTry = trackConnect('wss://a/y', {}, { isCurrent: () => true })
+    assert.deepEqual(started, [{ url: 'wss://a/x', reconnectTry: false }, { url: 'wss://a/y', reconnectTry: true }],
+      'both announced at once, while the guard is still out')
+    release()
+    await Promise.all([yours, theTry])
+  })
+
+  test('a try no longer wanted after the guard makes no connect', async () => {
+    let wanted = true
+    let release
+    const gate = new Promise((r) => { release = r })
+    const { trackConnect, connects } = pathWith({ guard: () => gate.then(() => ({ proceed: true })) })
+    const theTry = trackConnect('wss://a/y', {}, { isCurrent: () => wanted })
+    wanted = false          // your own connect stood it down meanwhile
+    release()
+    assert.deepEqual(await theTry, { status: 'superseded' })
+    assert.deepEqual(connects, [])
   })
 })

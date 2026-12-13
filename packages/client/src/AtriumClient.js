@@ -850,10 +850,10 @@ export class AtriumClient extends EventEmitter {
       if (record.stale || record.closing) return
       let msg
       try { msg = JSON.parse(raw) } catch { return }
-      // reconnect RC3 — any message proves the connection alive to a probe
-      if (record.probes?.size) {
-        for (const answer of record.probes) answer(true)
-        record.probes.clear()
+      // reconnect RC3 — the pong to a probe's own ping proves the connection
+      // alive (the fresh check's S-6: not a message queued before it)
+      if (msg?.type === 'pong' && record.probes?.has(msg.clientTime)) {
+        record.probes.get(msg.clientTime)(true)
       }
 
       if (this._debug) this._log(`← ${msg.type}`)
@@ -1003,39 +1003,39 @@ export class AtriumClient extends EventEmitter {
   }
 
   /**
-   * Disconnect from the current connection.
-   * @param {string} [reason] - Optional reason for disconnect
-   */
-  /**
    * reconnect RC3 (devtasks/PREBRIEF-reconnect.md RC-L6) — is this connection
-   * really alive? A ping goes out, and the answer is true as soon as ANY
-   * message arrives on it, false after `timeoutMs` or when there is no open
-   * connection (or it is replaced meanwhile). It never closes anything: the
-   * caller decides what a false means.
+   * really alive? A ping goes out, and the answer is true when the server's
+   * pong to THAT ping arrives (the fresh check's S-6), false after `timeoutMs`,
+   * and null when there was nothing to ask (no open connection, no clock yet)
+   * or the connection was replaced meanwhile (the fresh check's M-1: its "no"
+   * would be about a connection that is already gone). It never closes
+   * anything: the caller decides what a false means.
    *
    * @param {number} [timeoutMs]
-   * @returns {Promise<boolean>}
+   * @returns {Promise<boolean|null>}
    */
   probe(timeoutMs = 5000) {
     const record = this._connectionRecord
-    if (!record || !this._connected || !record.ws || record.stale || record.closing) return Promise.resolve(false)
+    if (!record || !this._connected || !record.ws || !record.clock || record.stale || record.closing) return Promise.resolve(null)
     return new Promise((resolve) => {
-      if (!record.probes) record.probes = new Set()
+      if (!record.probes) record.probes = new Map()
+      this._sendPing(record)
+      const clientTime = record.clock.pingCounter
       let timer = null
       const answer = (alive) => {
         if (timer !== null) { clearTimeout(timer); timer = null }
-        record.probes.delete(answer)
-        resolve(alive && record === this._connectionRecord)
+        record.probes.delete(clientTime)
+        resolve(record === this._connectionRecord ? alive : null)
       }
-      record.probes.add(answer)
+      record.probes.set(clientTime, answer)
       timer = setTimeout(() => answer(false), timeoutMs)
-      if (record.clock) this._sendPing(record)
-      else {
-        try { record.ws.send(JSON.stringify({ type: 'ping', clientTime: 0 })) } catch { answer(false) }
-      }
     })
   }
 
+  /**
+   * Disconnect from the current connection.
+   * @param {string} [reason] - Optional reason for disconnect
+   */
   disconnect(reason) {
     // 4b-1 E6 (M4) — before anything else on this path, and in particular
     // before the socket is closed below. `disconnect()`'s `disconnected` is

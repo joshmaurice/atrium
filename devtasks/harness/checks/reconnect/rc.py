@@ -66,8 +66,8 @@ with sync_playwright() as p:
     pg.evaluate(DROP)
     time.sleep(0.3)
     check('RC1: a drop starts reconnecting', pg.evaluate(STATE) in ('waiting', 'trying'), pg.evaluate(STATE))
-    check('RC-L5: "Reconnecting…" while it tries', pg.evaluate("document.getElementById('overlay').textContent") == 'Reconnecting…',
-          pg.evaluate("document.getElementById('overlay').textContent"))
+    BAR = "(() => { const b = document.getElementById('reconnect-bar'); return b.hidden ? null : b.textContent })()"
+    check('RC-L5: "Reconnecting…" with Stop while it tries', pg.evaluate(BAR) == 'Reconnecting…Stop', pg.evaluate(BAR))
     pg.screenshot(path=f'{SHOTS}/{SIZE}-01-reconnecting.png')
     t0 = time.time()
     ok = wait(pg, CONNECTED + ' && window.__reconnect.state === "idle"', 10)
@@ -78,7 +78,7 @@ with sync_playwright() as p:
     check('RC-L3: where you stood', pose and abs(pose['t'][0] - 3) < 0.05 and abs(pose['t'][2] + 4) < 0.05, pose)
     check('RC-L3: facing the same way', pose and abs(pose['yaw'] - 1.0) < 0.01, pose)
     check('RC-L4: the same colour', pg.evaluate(COLOUR) == colour0, (colour0, pg.evaluate(COLOUR)))
-    check('the overlay is cleared', pg.evaluate("document.getElementById('overlay').textContent") == '')
+    check('the bar goes once back in', pg.evaluate(BAR) is None, pg.evaluate(BAR))
 
     # 2. hidden: no tries; back in view: at once
     pg.evaluate(HIDE, True)
@@ -116,13 +116,35 @@ with sync_playwright() as p:
     # 5. a wake from sleep: the tick comes late
     time.sleep(1)
     sid = pg.evaluate('atriumClient.sessionId ?? atriumClient._sessionId')
-    pg.evaluate("""() => { const real = performance.now.bind(performance); let skew = 0
-      performance.now = () => real() + skew; window.__sleep = (ms) => { skew += ms }
+    pg.evaluate("""() => { const real = Date.now; window.__realDateNow = real; let skew = 0
+      Date.now = () => real() + skew; window.__sleep = (ms) => { skew += ms }
       atriumClient.probe = () => Promise.resolve(false) }""")
     pg.evaluate('window.__sleep(30000)')
     ok = wait(pg, f"{CONNECTED} && (atriumClient.sessionId ?? atriumClient._sessionId) !== '{sid}'", 8)
     check('a wake (a late tick) checks the connection', ok)
     pg.evaluate("() => { atriumClient.probe = window.__realProbe }")
+
+    # 5b. M-2 (fresh check): a Connect elsewhere that fails is not a drop of the world you left
+    pg.evaluate("() => { Date.now = window.__realDateNow }")
+    time.sleep(1)
+    pg.evaluate("() => { const i = document.getElementById('wsUrl'); i.value = 'wss://127.0.0.1:9/w/nowhere'; document.getElementById('connectBtn').click() }")
+    time.sleep(5)
+    check('M-2: a failed Connect elsewhere makes no try at the world you left',
+          not pg.evaluate('atriumClient.connected') and pg.evaluate(STATE) == 'idle' and pg.evaluate(BAR) is None, (pg.evaluate(STATE), pg.evaluate(BAR)))
+    pg.evaluate("(u) => { const i = document.getElementById('wsUrl'); i.value = u; document.getElementById('connectBtn').click() }", W)
+    wait(pg, CONNECTED, 20)
+
+    # 5c. N-3 (fresh check): Stop ends the tries
+    time.sleep(1)
+    pg.evaluate(DROP)
+    time.sleep(0.15)
+    bar = pg.evaluate(BAR)
+    pg.click('#reconnect-bar .rc-btn')
+    time.sleep(4)
+    check('N-3: Stop ends the tries', bar == 'Reconnecting…Stop' and pg.evaluate(STATE) == 'idle'
+          and not pg.evaluate('atriumClient.connected') and pg.evaluate(BAR) is None, (bar, pg.evaluate(STATE), pg.evaluate('atriumClient.connected')))
+    pg.evaluate("(u) => { const i = document.getElementById('wsUrl'); i.value = u; document.getElementById('connectBtn').click() }", W)
+    wait(pg, CONNECTED, 20)
 
     # 6. a deliberate Disconnect: stays off, and forgets the world
     time.sleep(1)

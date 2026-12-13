@@ -21,13 +21,17 @@ before(async () => {
 })
 after(() => { for (const c of wss.clients) c.terminate(); wss.close(); http.close() })
 
-/** A server that says hello and then answers pings, unless told to go quiet. */
-function serve({ answerPings }) {
+/** A server that says hello and then answers pings, unless told to go quiet;
+ *  `chatter` sends it something else meanwhile (a tick, say). */
+function serve({ answerPings, chatter = false }) {
   onSocket = (ws) => {
     ws.on('message', (raw) => {
       const msg = JSON.parse(String(raw))
       if (msg.type === 'hello') ws.send(JSON.stringify({ type: 'hello', serverTime: Date.now() }))
-      else if (msg.type === 'ping' && answerPings()) ws.send(JSON.stringify({ type: 'pong', clientTime: msg.clientTime, serverTime: Date.now() }))
+      else if (msg.type === 'ping') {
+        if (chatter) ws.send(JSON.stringify({ type: 'tick', serverTime: Date.now() }))
+        if (answerPings()) ws.send(JSON.stringify({ type: 'pong', clientTime: msg.clientTime, serverTime: Date.now() }))
+      }
     })
   }
 }
@@ -61,7 +65,31 @@ test('RC3: a connection that only looks open fails the probe, and nothing is clo
   client.disconnect()
 })
 
-test('RC3: no connection: false at once', async () => {
+test('RC3: no connection: null (nothing to ask) at once', async () => {
   const client = new AtriumClient({ WebSocket, connectTimeout: 0 })
-  assert.equal(await client.probe(5000), false)
+  assert.equal(await client.probe(5000), null)
+})
+
+test('S-6 (fresh check): only the pong to the probe\'s own ping counts, not other messages', async () => {
+  let answering = true
+  serve({ answerPings: () => answering, chatter: true })
+  const client = new AtriumClient({ WebSocket, connectTimeout: 0 })
+  await connected(client)
+  await new Promise((r) => setTimeout(r, 1300))
+  answering = false
+  assert.equal(await client.probe(400), false, 'a tick after the ping is not an answer')
+  client.disconnect()
+})
+
+test('M-1 (fresh check): a connection replaced mid-probe answers null, not false', async () => {
+  let answering = true
+  serve({ answerPings: () => answering })
+  const client = new AtriumClient({ WebSocket, connectTimeout: 0 })
+  await connected(client)
+  await new Promise((r) => setTimeout(r, 1300))
+  answering = false
+  const pending = client.probe(400)
+  client.connect(`ws://127.0.0.1:${port}`)   // replaced (a teleport, a reconnect)
+  assert.equal(await pending, null)
+  client.disconnect()
 })

@@ -14,7 +14,7 @@ import {
 const W = 'wss://atrium.example/worlds/ana/garden'
 const flush = () => new Promise((r) => setImmediate(r))
 
-function rig({ memory = null, visible = true, online = true } = {}) {
+function rig({ memory = null, visible = true, online = true, random = () => 1 } = {}) {
   let t = 0
   const timers = new Map()
   let nextId = 1
@@ -25,12 +25,13 @@ function rig({ memory = null, visible = true, online = true } = {}) {
   const store = { v: memory }
   const r = createReconnector({
     now: () => t,
+    random,
     setTimer: (fn, ms) => { const id = nextId++; timers.set(id, { at: t + ms, fn }); return id },
     clearTimer: (id) => timers.delete(id),
     isVisible: () => page.visible,
     isOnline: () => page.online,
     isConnected: () => page.connected,
-    connect: (url) => { calls.connect.push({ url, at: t }); return connectAnswer(url) },
+    connect: (url, tryInfo) => { calls.connect.push({ url, at: t, tryInfo }); return connectAnswer(url, tryInfo) },
     probe: (ms) => { calls.probe.push(ms); return probeAnswer(ms) },
     memory: { get: () => store.v, set: (v) => { store.v = v }, clear: () => { store.v = null } },
     onStatus: (s, info) => calls.status.push([s, info]),
@@ -63,7 +64,9 @@ test('RC-L2: what a disconnected means', () => {
   assert.equal(classifyDrop({ reason: 'closed', code: 1001 }), 'drop', 'a server going away (a deploy)')
   assert.equal(classifyDrop({ reason: 'timeout' }), 'drop')
   assert.equal(isRefusal(Object.assign(new Error('x'), { code: 'WORLD_FULL' })), true)
+  assert.equal(isRefusal(Object.assign(new Error('x'), { code: 'PERMISSION_DENIED' })), true)
   assert.equal(isRefusal(new Error('Connection failed')), false)
+  assert.equal(isRefusal(Object.assign(new Error('x'), { code: 'ECONNREFUSED' })), false, 'N-7: a socket error is the network, tried again')
 })
 
 test('RC1/RC2: a drop reconnects to the same world, waiting 1, 2, 4, 8, 15, 30 s', async () => {
@@ -118,11 +121,22 @@ test('RC-L2: Disconnect, going home or signing out (reason client) never reconne
   assert.equal(h.store.v, null, 'forgotten: a reload starts as today')
 })
 
-test('RC-L2: put out on purpose (1008) never reconnects', async () => {
+test('RC-L2, S-4 (fresh check): put out on purpose (1008) never reconnects, and forgets the world', async () => {
   const h = rig()
   h.r.connected(W)
   h.r.dropped({ reason: 'closed', code: 1008 })
   await h.advance(300_000)
+  assert.equal(h.calls.connect.length, 0)
+  assert.equal(h.store.v, null, 'a reload as a guest starts as today, not in their world')
+})
+
+test('S-4 (fresh check): signing out here forgets the world, whichever answer comes first', async () => {
+  const h = rig()
+  h.r.connected(W)
+  h.r.forget()
+  assert.equal(h.store.v, null)
+  h.r.dropped({ reason: 'client' })
+  await h.advance(60_000)
   assert.equal(h.calls.connect.length, 0)
 })
 
@@ -134,7 +148,14 @@ test('RC-L2: a server refusal on a try stops the tries (gave-up, refused)', asyn
   await h.advance(100_000)
   assert.equal(h.calls.connect.length, 1)
   assert.equal(h.r.state, 'gave-up')
-  assert.deepEqual(h.calls.status.at(-1), ['gave-up', { why: 'refused', code: 'WORLD_FULL' }])
+  assert.deepEqual(h.calls.status.at(-1), ['gave-up', { why: 'refused', code: 'WORLD_FULL', message: 'full' }])
+  // N-2 (fresh check): a refusal is not retried on every return; the button still can
+  h.r.visibility(); h.r.online(); h.now = h.now + 60_000; h.r.tick()
+  await h.advance(0)
+  assert.equal(h.calls.connect.length, 1, 'no try on a return after a refusal')
+  h.r.retryNow()
+  await h.advance(0)
+  assert.equal(h.calls.connect.length, 2, 'Reconnect tries')
 })
 
 test('RC2: hidden, no tries; back in view, a try at once; the network off and on likewise', async () => {
@@ -297,4 +318,95 @@ test('RC-L4: one avatar colour for the tab', async () => {
   const third = keepAvatarColour(desc([0.5, 0.5, 0.9, 1]), ss)
   assert.deepEqual(third.mesh.primitives[0].material.pbrMetallicRoughness.baseColorFactor, [0.5, 0.5, 0.9, 1], 'a bad entry is replaced')
   assert.doesNotThrow(() => keepAvatarColour(desc([0.5, 0.5, 0.5, 1]), { getItem() { throw new Error('denied') }, setItem() { throw new Error('denied') } }))
+})
+
+test('M-1 (fresh check): a probe\'s late "no" after a reconnect, or a teleport, replaces nothing', async () => {
+  const h = rig()
+  h.r.connected(W)
+  h.page.connected = true
+  let late
+  h.answerProbe(() => new Promise((r) => { late = r }))
+  h.r.visibility()                                        // probe out at 0
+  h.page.connected = false
+  h.r.dropped({ reason: 'closed', code: 1006 })           // the close follows
+  h.answerConnect(() => { h.page.connected = true; h.r.connected(W); return Promise.resolve({ status: 'ready' }) })
+  await h.advance(1000)                                    // back in
+  assert.equal(h.calls.connect.length, 1)
+  late(false)                                              // the old probe's timeout
+  await h.advance(10_000)
+  assert.equal(h.calls.connect.length, 1, 'one connect: the fresh world stays')
+  // a teleport within the probe's time
+  let late2
+  h.answerProbe(() => new Promise((r) => { late2 = r }))
+  h.r.online()
+  h.r.connecting('wss://atrium.example/worlds/ana/home')
+  h.r.connected('wss://atrium.example/worlds/ana/home')
+  late2(false)
+  await h.advance(10_000)
+  assert.equal(h.calls.connect.length, 1, 'the new world is not reconnected')
+  // a probe answering null (replaced) does nothing either
+  h.answerProbe(() => Promise.resolve(null))
+  h.r.online()
+  await h.advance(10_000)
+  assert.equal(h.calls.connect.length, 1)
+})
+
+test('M-2 (fresh check): a failed teleport or Connect elsewhere is not a drop of the world you left', async () => {
+  const h = rig()
+  h.r.connected(W)
+  h.r.connecting('wss://atrium.example/worlds/bo/garden')    // a teleport to B
+  h.r.dropped({ reason: 'closed', code: 1006 })              // B fails
+  await h.advance(300_000)
+  assert.equal(h.calls.connect.length, 0, 'no try at A')
+  // the same address (the som:desync resync) failing still retries
+  const h2 = rig()
+  h2.r.connected(W)
+  h2.r.connecting(W)
+  h2.r.dropped({ reason: 'closed', code: 1006 })
+  await h2.advance(1000)
+  assert.equal(h2.calls.connect.length, 1)
+})
+
+test('S-1 (fresh check): a try asks, after the sign-in check, whether it is still wanted', async () => {
+  const h = rig()
+  h.r.connected(W)
+  h.r.dropped({ reason: 'closed' })
+  h.answerConnect((url, { isCurrent }) => new Promise(() => {}))
+  await h.advance(1000)
+  const { isCurrent } = h.calls.connect[0].tryInfo
+  assert.equal(isCurrent(), true)
+  h.r.stop()                                               // your own connect starts (the path's onStart)
+  assert.equal(isCurrent(), false, 'the try then makes no connect')
+  await h.advance(300_000)
+  assert.equal(h.calls.connect.length, 1)
+})
+
+test('S-2 (fresh check): a tick gap while hidden or offline makes no try', async () => {
+  const h = rig()
+  h.r.connected(W)
+  h.page.visible = false
+  h.r.dropped({ reason: 'closed', code: 1006 })
+  for (let i = 0; i < 10; i++) { h.now = h.now + 60_000; h.r.tick() }   // throttled timers: every tick looks like a wake
+  await h.advance(0)
+  assert.equal(h.calls.connect.length, 0, 'hidden: none')
+  h.page.visible = true
+  h.page.online = false
+  h.now = h.now + 60_000; h.r.tick()
+  await h.advance(0)
+  assert.equal(h.calls.connect.length, 0, 'offline: none')
+  h.page.online = true
+  h.r.online()
+  await h.advance(0)
+  assert.equal(h.calls.connect.length, 1, 'in view and online: at once')
+})
+
+test('N-1 (fresh check): the waits spread over half to all of each step', async () => {
+  const seen = []
+  for (const r of [0, 0.5, 1]) {
+    const h = rig({ random: () => r })
+    h.r.connected(W)
+    h.r.dropped({ reason: 'closed' })
+    seen.push(h.calls.status[0][1].wait)
+  }
+  assert.deepEqual(seen, [500, 750, 1000])
 })
