@@ -1,6 +1,6 @@
 # Pre-brief: reconnect after a drop (round "reconnect", RC)
 
-**Draft 0.1, 2026-12-13 ~09:00 PT.** Branch `claude/reconnect`, from `main`
+**Draft 0.2, 2026-12-13 ~09:10 PT: decided.** Branch `claude/reconnect`, from `main`
 at `2fbe1f9` (halos-2, released). The operator chose this round next
 (~08:46 PT), from `HANDOFF-halos-2.md` §5.
 
@@ -104,15 +104,24 @@ guest), not in the world you were in. Two ways that happens:
   and so does the Reconnect button (RC-L5).
 - The tab remembers the world it's in (`sessionStorage`: this tab only; it
   survives a reload or a phone throwing the page away, and a new tab still
-  starts at home). On load, a remembered world from the last 30 minutes is
-  connected to instead of home or the commons. Anything else (no memory, an
-  older one, a world that refuses you) falls back to today's start.
+  starts at home). On load, a remembered world is connected to instead of
+  home or the commons (decided: no time limit). Anything else (no memory, a
+  world that refuses you) falls back to today's start.
 - A deliberate Disconnect forgets it, so a reload after that starts as today.
 
 **RC-L7. No sketch.** **Recommended:** skip the throwaway sketch: there is
 almost nothing to look at. Build, check in the browser (a drop forced by the
 harness, a hidden page, the network switched off and on), then the fresh
 check and DEV as usual.
+
+### Decided (the operator, ~09:09 PT)
+All eight as recommended, with one change to RC-L8: **no time limit**. The
+tab remembers its world for as long as it stays open (the operator asked why
+30 minutes; there was no strong reason, and `sessionStorage` already ends
+with the tab). A world that refuses you still falls back to today's start.
+
+**For later (noted, not this round):** the world in the page's address, so a
+reload, Back, a bookmark or a shared link all go to it.
 
 ## 3. What doesn't change
 - An Edit session ends with the drop, and an edit in flight resolves as
@@ -131,8 +140,8 @@ check and DEV as usual.
 - **RC4** Landing and colour as RC-L3 and RC-L4.
 - **RC5** The chip shows Reconnecting… and Disconnected with a Reconnect
   button (RC-L5).
-- **RC5a** The tab remembers its world for 30 minutes, and a load goes back
-  to it (RC-L8).
+- **RC5a** The tab remembers its world (and where you stood) while it is
+  open, and a load goes back to it (RC-L8).
 - **RC6** The rules live in a small module with no page in it
   (`reconnect.js`), tested with a fake clock, a fake client and fake page
   events; `app.js` only wires it.
