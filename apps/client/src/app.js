@@ -1273,6 +1273,12 @@ client.on('disconnected', () => {
   // Close the destination form (Z3 — its own module forgets the wait and closes)
   teleporterForm?.reset()
 
+  // halos-2 §6.2 — a file dropped while connected is opened instead of the
+  // static reload below (which would race it)
+  const dropped = pendingDropFile
+  pendingDropFile = null
+  if (dropped) { openDroppedFile(dropped); return }
+
   // Reload the world in static mode — clears avatar/peer nodes from the scene
   // and restores NavigationController's localNode for input to work again.
   const url = worldUrlInput.value.trim()
@@ -1542,6 +1548,19 @@ async function loadDroppedFile(file) {
   console.warn(`Unsupported file type: ${file.name}`)
 }
 
+// halos-2 §6.2 — a file dropped while connected, opened once the disconnect is handled
+var pendingDropFile = null
+async function openDroppedFile(file) {
+  overlayEl.textContent = 'Loading…'
+  try {
+    const msg = await loadDroppedFile(file)
+    overlayEl.textContent = msg ?? ''
+  } catch (err) {
+    overlayEl.textContent = 'Load failed: ' + err.message
+    console.error(err)
+  }
+}
+
 viewportEl.addEventListener('dragover', (e) => {
   e.preventDefault()
   e.dataTransfer.dropEffect = 'copy'
@@ -1559,18 +1578,15 @@ viewportEl.addEventListener('drop', async (e) => {
   if (!file) return
   // Reject drops while connected (pre-brief #15)
   if (client.connected) {
-    // the fresh check's S2 — with the halos, Disconnect is in Go to
-    showOverlay(HALOS_ON ? 'To open a file, leave this world first: ⚙ → Go to → Disconnect' : 'Disconnect to open a local file')
+    // halos-2 §6.2 (the operator) — a drop leaves the world and opens the file.
+    // The file is held until the disconnect is handled, which opens it IN
+    // PLACE OF its own static reload, so the two never race (H1's S2).
+    pendingDropFile = file
+    showOverlay(`Leaving this world to open ${file.name}…`)
+    client.disconnect()
     return
   }
-  overlayEl.textContent = 'Loading…'
-  try {
-    const msg = await loadDroppedFile(file)
-    overlayEl.textContent = msg ?? ''
-  } catch (err) {
-    overlayEl.textContent = 'Load failed: ' + err.message
-    console.error(err)
-  }
+  await openDroppedFile(file)
 })
 
 // ---------------------------------------------------------------------------
@@ -1743,6 +1759,8 @@ function handleConnect() {
   const wsUrl = wsUrlInput.value.trim()
   if (!wsUrl) return
   if (client.connected && isCurrentAddress(wsUrl)) return
+  // halos-2 §6.3 — the world this tab was in, for Go back if the connect fails
+  const prevWorldUrl = client.connected ? currentWorldUrl : null
   // Hide failure panel at start of user-initiated Connect
   hideTeleportFailurePanel()
   setConnectionState('connecting')
@@ -1764,15 +1782,20 @@ function handleConnect() {
       // V8: use code-specific wording when available
       const connectCode = err?.code || null
       const reason = codeToReason(connectCode)
+      let text
       if (reason) {
         const dest = formatDestination(
           new URL(wsUrl).host,
           new URL(wsUrl).pathname || '/'
         )
-        showOverlay(`Connect failed: Couldn't open ${dest}. ${reason}`)
+        text = `Connect failed: Couldn't open ${dest}. ${reason}`
       } else {
-        showOverlay('Connect failed: ' + msg)
+        text = 'Connect failed: ' + msg
       }
+      // halos-2 §6.3 (the operator) — a failed Connect while in a world leaves
+      // you in none: offer to go back, as a failed teleport does
+      if (prevWorldUrl && !client.connected) showFailureWithGoBack(text, prevWorldUrl)
+      else showOverlay(text)
     },
   }).then((outcome) => {
     if (outcome.status === 'superseded') {
@@ -1915,6 +1938,32 @@ function fillTeleporterWorlds(options, { loading = false, manualOnly = false, se
 function hideTeleportFailurePanel() {
   const panel = document.getElementById('tp-fail-panel')
   if (panel) panel.style.display = 'none'
+}
+
+/**
+ * halos-2 §6.3 — the teleport failure panel with a Go back to `prevWorldUrl`
+ * (the same path a failed teleport's Go back takes; one Go back only).
+ */
+function showFailureWithGoBack(msg, prevWorldUrl) {
+  showTeleportFailurePanel(msg, { showGoBack: true })
+  const panelGoBack = document.getElementById('tp-fail-goback')
+  if (!panelGoBack) return
+  panelGoBack.addEventListener('click', function goBackHandler() {
+    panelGoBack.removeEventListener('click', goBackHandler)
+    hideTeleportFailurePanel()
+    showOverlay('Connecting to previous world\u2026')
+    const goBackOpts = { avatar: buildAvatarDescriptor() }
+    if (sameOriginAsAccount(prevWorldUrl, accountWsBase)) goBackOpts.displayName = client.displayName
+    trackConnect(prevWorldUrl, goBackOpts, {
+      onError: (msg2, err2) => {
+        showTeleportFailurePanel(teleportFailureMessage(prevWorldUrl, { returning: true }, err2?.code || null), { showGoBack: false })
+      },
+    }).then((outcome2) => {
+      if (outcome2.status === 'superseded') return
+      hideTeleportFailurePanel()
+      showOverlay('')
+    }).catch(() => {})
+  })
 }
 
 function showTeleportFailurePanel(msg, { showGoBack = true } = {}) {
@@ -5952,6 +6001,11 @@ if (HALOS_ON) {
   // key that isn't held changes nothing). The classic page is unchanged.
   document.addEventListener('keyup', (e) => { if (e.target !== canvas) nav.onKeyUp(e.code) })
   window.__halos = halos   // for the harness checks, like window.atriumClient
+  // halos-2 §6.1 (the operator) — the planet's padlock was stale until Public
+  // and Delete opened: opening the world halo fetches the saved worlds too
+  document.getElementById('halo-planet')?.addEventListener('click', () => {
+    if (halos.isOpen()) refreshWorldsFromElsewhere()
+  })
   // halos-2 — the object halo and every item's halo (PREBRIEF-halos-2.md)
   objectHalo = createObjectHalo({
     THREE, viewportEl, canvas,
