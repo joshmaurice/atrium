@@ -510,3 +510,58 @@ icon; whether the ring's size and the 500 ms feel right.
    gradient or mask on the scrim, centred on the object's on-screen box and
    following it, as the ring does); with note 3, a big object's spotlight sits
    around the point that was clicked.
+
+## 12. As built (2026-12-12, evening PT, at `d1fe268`)
+**Commits on `claude/halos-2` after the brief:** the model and presses
+(`c37e03a`), the object halo and the rest of the page (`e7c587e`; the pinned
+source shapes kept, `8144890`; `99a4677`), the browser check (`b94facb`), the
+small fixes (`ca9a2dc`, `0d87c0c`), **R24 as its own pair** (`b492307` the rule, both copies,
+vectors, `worldBounds`, the server's step 8 and the runner; `8720eb5` the
+page), and halos-1's check updated for the mark (`d1fe268`). Leaving R24 out
+(HL-L20) means reverting those two commits only.
+
+**Files:** `halo-model.js` (`objectItems`, `itemLabel`, `itemHalo`,
+`ringLayout`); `halo-press.js` (new); `object-halo.js` (new);
+`thick-outline.js` (new); `halo-view.js` (the figure icon, the mark, item-halo
+data); `app.js` (wiring, R16's held handles, R26's outlines, R19 Go near, R21,
+the three fixes); `index.html` (CSS); `packages/som/src/world-bounds.js`
+(new); both reach copies, `runner.js`, `session.js` step 8,
+`activate-click.js`; the sketch (`object-halo-proto.js`) removed.
+
+**Decisions made while building (for the operator to see):**
+- **R24 never reaches less than today:** in reach when within 10 m of the
+  origin (today's rule) **or** within 10 × the radius of the stored geometry's
+  bounding-sphere centre, capped at 100 m. So no object loses reach.
+- **The host's own click** (the runner) uses the same reach, through an
+  injected `bounds`, as `position` already is (AC-L3 (a)).
+- **"Looks small"** is measured on what is drawn (a Model's geometry
+  included); **"out of reach"** on what is stored, as the server measures.
+- **Go near** stops within 9 m of the object's centre, so a tap works after.
+- **The thick outline** copies the `BoxHelper`'s edges each frame; the
+  `BoxHelper` is kept (hidden) as the measure, so the W2 guard and the harness's
+  outline checks read the same box as before. It applies on the classic page
+  too (the operator asked for it in Edit and Inspect alike).
+- **A drop while connected** opens the file in place of the disconnect's own
+  static reload (H1's S2 race closed by construction).
+- **Go back after a failed Connect** is a ninth connect site, through the one
+  path (`signin-sync.test.js` counts nine).
+- **R21** listens on the window: the document's three keydown listeners are
+  pinned by `edit-key-wiring.test.js`.
+
+**Checks:**
+- **Unit:** the app suite 1,986 pass, 1 skipped; `@atrium/behaviors` 269
+  pass (with R24's vectors and the host's reach); `@atrium/som` 296 pass; the
+  server's `activate.test.js` and `behavior-leaf.test.js` 57 pass, with a new
+  case: a 5 m-radius sign in reach at 45 m and refused at 55 m, a 50 m-radius
+  dome in reach at 95 m and refused past the 100 m cap, a small switch at 11 m
+  refused.
+- **Browser (`checks/halos-2/h2.py`, 36 checks)** all pass at 1280 × 800,
+  390 × 844 and 844 × 390 with touch; **`fixes.py`** passes (§6.2, §6.3; §6.1
+  needs accounts, by hand at DEV).
+- **Regression:** halos-1's `h1.py` passes at desktop (74) and landscape
+  (71) on `authserver.mjs`; `touch-nav/tn.py` 59 pass; `selection-parts`
+  c1, c3, c5 pass; `scripting-4a/sel3.py` printed its usual table with no page
+  errors (not compared to a baseline here).
+
+**Not yet:** the fresh-agent check and the outside review (HL-L0), the
+operator's look at DEV.
