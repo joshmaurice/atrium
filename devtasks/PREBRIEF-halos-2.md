@@ -440,7 +440,8 @@ icon; whether the ring's size and the 500 ms feel right.
    **A very large object's selection** (the ground plane) also takes the whole
    screen: its box is as big as the view. With note 3, big objects need their
    own way of showing they're selected: a tint or glow on the surface, or a
-   marker at the point that was clicked, not a box around everything. Open
-   question: whether something like the ground should open a halo at all from
-   a right-click on empty ground, or the world's halo instead.
+   marker at the point that was clicked, not a box around everything.
+   **Decided** (the operator, ~18:10 PT): a right-click on the ground opens the
+   ground's own halo, like any object; the world's halo already has its
+   button (the planet).
 5. Halos opened from inside halos (the nesting): *to come.*
