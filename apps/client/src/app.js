@@ -5767,6 +5767,7 @@ if (HALOS_ON) {
         return null
       },
       currentSelection: () => (modes.edit ? selected : modes.inspect ? inspected : null),
+      editingOrInspecting: () => modes.edit || modes.inspect,
       closeCornerHalo: () => halos.close(),
       onHandle: () => !!gizmo?.dragging,
       resetTouch,

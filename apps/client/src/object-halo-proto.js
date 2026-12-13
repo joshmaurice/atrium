@@ -163,10 +163,13 @@ export function installObjectHaloProto(deps) {
     const mode = selectForHalo(target)  // 'edit' | 'inspect' | null
     if (!mode) return
     node = target
-    // the panel stays in the document, out of sight, while the ring is open
-    hiddenPanels = [document.getElementById('edit-panel'), document.getElementById('inspect-panel')]
-      .filter((p) => p && p.style.visibility !== 'hidden')
-    for (const p of hiddenPanels) p.style.visibility = 'hidden'
+    // The panel stays in the document, out of sight, from the ring's opening
+    // until Details (or About) asks for it, or Edit and Inspect end: on a phone
+    // it would otherwise cover the view (found in the harness: the next press
+    // landed on the panel).
+    for (const p of [document.getElementById('edit-panel'), document.getElementById('inspect-panel')]) {
+      if (p && !hiddenPanels.includes(p)) { p.style.visibility = 'hidden'; hiddenPanels.push(p) }
+    }
     build(mode)
     title.textContent = target.extras?.displayName || target.name || ''
     scrim.hidden = false
@@ -187,10 +190,12 @@ export function installObjectHaloProto(deps) {
     scrim.hidden = true
     for (const it of items) it.el.remove()
     items = []
-    if (!keepPanels) for (const p of hiddenPanels) p.style.visibility = ''
-    hiddenPanels = []
+    void keepPanels
     window.__objectHalo = null
   }
+
+  // the panels come back when Edit and Inspect end, so the toggles find them
+  setInterval(() => { if (hiddenPanels.length && !deps.editingOrInspecting()) showPanels() }, 300)
 
   function showPanels() {
     for (const p of hiddenPanels) p.style.visibility = ''
