@@ -28,6 +28,16 @@ are on `967da46f`, state `COMPLETE`, lock free (`release_status`, 2026-12-12).
 Not in H2: halos on halo items (the recursion, §5.6, the contract only),
 the trail (H3), settings halos (H4), related things (H5), halos on avatars.
 
+## 1a. A guiding principle (the operator, 2026-12-12, ~18:00 PT)
+**Things spawning around a thing is a big idea, perhaps a very big one, in
+ways hard to anticipate now.** A halo is a general pattern, not just a menu:
+its ring could hold an object's actions, but also related objects, people,
+links to other worlds, or what an AI agent suggests. **Deciding each time what
+a halo holds and how it is presented will be a big topic and a lasting
+concern,** close to a design language of its own. Every round that touches
+halos should treat its choices of contents and layout as part of that
+language, not as one-off menus.
+
 ## 2. Decided by the operator (voice, 2026-12-12, ~12:00 PT)
 - **HL-L9. Right-click and long press only. Decided (b).** Double-click and
   double-tap keep going into a group, as released (selection-parts T13). The
@@ -388,5 +398,21 @@ icon; whether the ring's size and the 500 ms feel right.
    - **Decided: leave it as it is for now** ("we already have the done
      button, which works if you remember about it"), and **keep it as a
      note going forward.** Not for H2 unless the operator raises it again.
-2. The Details panel, behaviours and the Edit panel: *to come.*
+2. **Details opens the Edit panel,** so behaviours (and the rest) are still
+   only reached there. What the panel holds beyond the ring:
+   - about the object: Name; the numbers (position, rotation, scale, snaps,
+     World/Local); Model (address, pinned); Animation; Behaviour (and the
+     importer); Move to (in or out of a group); a teleporter's Destination;
+   - not about the object: the palette (Teleporter, Model, Library), the sky;
+     Undo, Redo and Paste are already chips.
+   Claude's suggestion, which the operator found good in principle: the
+   object's own items become halo items, each opening a small section, shown
+   only where they apply (Animation on an animated model, Destination on a
+   teleporter); the palette and the sky go to the world halo. **The
+   operator's caution:** too many items crowd a halo and make things hard to
+   find, unless they are organised further, which leads to shared notation
+   and standard ways of showing meaning. Claude's answer: nesting (item 3)
+   keeps the top ring small (six to eight), with related items gathered under
+   one that opens its own ring (Move, Rotate, Scale and the numbers under
+   "Arrange", say). *Not yet decided.*
 3. Halos opened from inside halos (the nesting): *to come.*
