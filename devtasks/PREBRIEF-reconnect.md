@@ -89,6 +89,26 @@ sends a ping.
 With no answer within 5 s, the connection is treated as dropped (closed and
 reconnected), as in RC-L1.
 
+**RC-L8. The same world, every time (the operator, ~08:52 PT).** Today,
+reconnecting after a drop lands you at home (signed in) or the commons (a
+guest), not in the world you were in. Two ways that happens:
+- **The phone reloaded the page.** A phone often throws away a page it hasn't
+  shown for a while and loads it afresh when you come back. A fresh page runs
+  the load-time auto-connect, which goes home or to the commons, since the
+  page doesn't remember where it was.
+- **Reconnecting by hand.** The planet's Go to (Home, the commons) and a page
+  reload both go to a start world, not the last one.
+
+**Recommended:**
+- The automatic reconnect (RC1) always goes back to the world you were in,
+  and so does the Reconnect button (RC-L5).
+- The tab remembers the world it's in (`sessionStorage`: this tab only; it
+  survives a reload or a phone throwing the page away, and a new tab still
+  starts at home). On load, a remembered world from the last 30 minutes is
+  connected to instead of home or the commons. Anything else (no memory, an
+  older one, a world that refuses you) falls back to today's start.
+- A deliberate Disconnect forgets it, so a reload after that starts as today.
+
 **RC-L7. No sketch.** **Recommended:** skip the throwaway sketch: there is
 almost nothing to look at. Build, check in the browser (a drop forced by the
 harness, a hidden page, the network switched off and on), then the fresh
@@ -111,6 +131,8 @@ check and DEV as usual.
 - **RC4** Landing and colour as RC-L3 and RC-L4.
 - **RC5** The chip shows Reconnecting… and Disconnected with a Reconnect
   button (RC-L5).
+- **RC5a** The tab remembers its world for 30 minutes, and a load goes back
+  to it (RC-L8).
 - **RC6** The rules live in a small module with no page in it
   (`reconnect.js`), tested with a fake clock, a fake client and fake page
   events; `app.js` only wires it.
