@@ -138,3 +138,83 @@ describe('the arc (R4, the sketch §11)', () => {
     assert.deepEqual(arcLayout(0).angles, [])
   })
 })
+
+// ── halos-2 (PREBRIEF-halos-2.md §4, R17, R20, R25, R27) ───────────────────
+import { objectItems, itemLabel, itemHalo, ringLayout } from '../src/halo-model.js'
+
+describe('the object halo (§4)', () => {
+  const owner = { mode: 'edit', name: 'crate', canDuplicate: true, canCopy: true, canDelete: true, canGroup: true, visible: true }
+  test('an owner: the handles, the verbs, Details…, Delete last', () => {
+    assert.deepEqual(ids(objectItems(owner)), ['move', 'rotate', 'scale', 'duplicate', 'copy', 'group', 'hide', 'details', 'delete'])
+  })
+  test('R7: what can\'t be done is left out; a group; hidden; an action; far', () => {
+    const s = { mode: 'edit', name: 'g', isGroup: true, canUngroup: true, visible: false, hasAction: true, showGoNear: true }
+    assert.deepEqual(ids(objectItems(s)), ['move', 'rotate', 'scale', 'ungroup', 'inside', 'show', 'use', 'details', 'near'])
+  })
+  test('no Visible checkbox: neither Hide nor Show', () => {
+    assert.ok(!ids(objectItems({ mode: 'edit', visible: null })).some((i) => i === 'hide' || i === 'show'))
+  })
+  test('a visitor: About…, Copy, Go inside, Use, Go near; nothing that edits', () => {
+    const s = { mode: 'inspect', canCopy: true, isGroup: true, hasAction: true, showGoNear: true, canDelete: true, canDuplicate: true }
+    assert.deepEqual(ids(objectItems(s)), ['about', 'copy', 'inside', 'use', 'near'])
+  })
+  test('no mode: no items', () => {
+    assert.deepEqual(objectItems({}), [])
+  })
+  test('R20: an item that opens something carries "…"', () => {
+    const items = objectItems(owner)
+    assert.equal(itemLabel(items.find((i) => i.id === 'details')), 'Details…')
+    assert.equal(itemLabel(items.find((i) => i.id === 'move')), 'Move')
+    assert.equal(itemLabel(youItems(alice)[0]), 'Account…')
+  })
+})
+
+describe('item halos (R27)', () => {
+  test('an item\'s halo: its name and its note', () => {
+    const h = itemHalo({ label: 'Duplicate', title: 'Make a copy of it here', kind: 'run' })
+    assert.deepEqual(h, { label: 'Duplicate', note: 'Make a copy of it here', items: [] })
+  })
+  test('a sheet item says it opens more', () => {
+    assert.match(itemHalo({ label: 'Details', title: 'Its name', kind: 'sheet' }).note, /opens more/)
+  })
+  test('an object\'s label: Rename… for someone who may edit, not for a visitor', () => {
+    assert.deepEqual(ids(itemHalo({ label: 'crate' }, { isObjectLabel: true, canRename: true }).items), ['rename'])
+    assert.deepEqual(itemHalo({ label: 'crate' }, { isObjectLabel: true }).items, [])
+  })
+})
+
+describe('the ring (R17, R25, R26)', () => {
+  const view = { w: 1280, h: 800 }
+  const small = { minX: 600, minY: 380, maxX: 640, maxY: 420 }
+  test('a small object: centred on it, at least the minimum, items apart', () => {
+    const L = ringLayout({ n: 9, box: small, view })
+    assert.equal(L.big, false)
+    assert.ok(Math.abs(L.cx - 620) < 1e-9 && Math.abs(L.cy - 400) < 1e-9)
+    const d = Math.hypot(L.points[0].x - L.points[1].x, L.points[0].y - L.points[1].y)
+    assert.ok(d >= 62 - 1e-9, `neighbours ${d} apart`)
+  })
+  test('a tiny far object still gets the minimum (HL-L13)', () => {
+    const L = ringLayout({ n: 9, box: { minX: 640, minY: 400, maxX: 641, maxY: 401 }, view })
+    assert.ok(L.R >= (62 / (2 * Math.sin(Math.PI / 9))) - 1e-9)
+  })
+  test('a big object: the maximum, centred on the click (§11a note 3)', () => {
+    const L = ringLayout({ n: 6, box: { minX: -500, minY: 300, maxX: 1800, maxY: 1200 }, view, click: { x: 300, y: 500 }, maxR: 150 })
+    assert.equal(L.big, true)
+    assert.equal(L.R, 150)
+    assert.deepEqual([L.cx, L.cy], [300, 500])
+    assert.deepEqual([L.hole.x, L.hole.y], [300, 500])
+  })
+  test('kept on screen at an edge, label included', () => {
+    const L = ringLayout({ n: 9, box: { minX: 1270, minY: 0, maxX: 1290, maxY: 10 }, view })
+    for (const p of L.points) assert.ok(p.x - 27 >= 0 && p.x + 27 <= 1280 && p.y - 27 >= 0 && p.y + 27 <= 800, JSON.stringify(p))
+    assert.ok(L.label.y >= 12 && L.label.y <= 788)
+  })
+  test('the label goes below when there is no room above', () => {
+    const L = ringLayout({ n: 4, box: { minX: 600, minY: 0, maxX: 620, maxY: 20 }, view: { w: 1280, h: 400 } })
+    assert.ok(L.label.y > L.cy)
+  })
+  test('a phone held upright: on screen', () => {
+    const L = ringLayout({ n: 10, box: { minX: 300, minY: 560, maxX: 360, maxY: 640 }, view: { w: 390, h: 844 } })
+    for (const p of L.points) assert.ok(p.x - 27 >= 0 && p.x + 27 <= 390, JSON.stringify(p))
+  })
+})

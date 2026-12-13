@@ -166,3 +166,131 @@ export function arcLayout(n, { fromGear = false, size = 54, gap = 4 } = {}) {
   for (let i = 0; i < count; i++) angles.push(count === 1 ? start + span / 2 : start + span * (i / (count - 1)))
   return { radius, angles }
 }
+
+// ───────────────────────────────────────────────────────────────────────────────
+// halos-2 — the object halo, item halos and the ring (PREBRIEF-halos-2.md §4,
+// R13, R17, R20, R25, R27)
+// ───────────────────────────────────────────────────────────────────────────────
+
+/**
+ * @typedef {object} ObjectHaloState
+ * @property {'edit'|'inspect'} mode   whose rules opened it (R16)
+ * @property {string}  name            the object's name, for the label (R25)
+ * @property {boolean} [isGroup]       it has parts (Go inside)
+ * @property {boolean} [canDuplicate]  the panel's buttons are enabled
+ * @property {boolean} [canCopy]
+ * @property {boolean} [canDelete]
+ * @property {boolean} [canGroup]
+ * @property {boolean} [canUngroup]
+ * @property {boolean|null} [visible]  the Visible checkbox, or null when it has none
+ * @property {boolean} [hasAction]     the object answers a tap (Use)
+ * @property {boolean} [showGoNear]    out of reach, or looks small (R19, R24)
+ */
+
+/**
+ * The object halo's items (§4), in ring order. R7: an item with nothing to
+ * offer is left out. Delete is last, so it sits beside Move at the top.
+ * @param {ObjectHaloState} s
+ */
+export function objectItems(s) {
+  const items = []
+  const add = (id, icon, label, title, kind = 'run') => items.push({ id, icon, label, title, kind, enabled: true })
+  if (s?.mode === 'edit') {
+    add('move', '✥', 'Move', 'Move it with the handles')
+    add('rotate', '⟳', 'Rotate', 'Turn it with the handles')
+    add('scale', '⤢', 'Scale', 'Resize it with the handles')
+    if (bool(s.canDuplicate)) add('duplicate', '⧉', 'Duplicate', 'Make a copy of it here')
+    if (bool(s.canCopy)) add('copy', '⎘', 'Copy', 'Copy it, to paste here or in another world')
+    if (bool(s.canGroup)) add('group', '▣', 'Group', 'Put it in a new group')
+    if (bool(s.canUngroup)) add('ungroup', '▢', 'Ungroup', 'Take this group apart')
+    if (bool(s.isGroup)) add('inside', '⤵', 'Go inside', 'Select one of its parts (as a double-click does)')
+    if (s.visible === true) add('hide', '◌', 'Hide', 'Hide it from everyone')
+    if (s.visible === false) add('show', '●', 'Show', 'Show it again')
+    if (bool(s.hasAction)) add('use', '☝', 'Use', 'Do what it does when tapped')
+    add('details', '☰', 'Details', 'Its name, numbers, model, animation and behaviour', 'sheet')
+    if (bool(s.showGoNear)) add('near', '➜', 'Go near', 'Move yourself close to it')
+    if (bool(s.canDelete)) add('delete', '✕', 'Delete', 'Delete it from this world')
+  } else if (s?.mode === 'inspect') {
+    add('about', 'ⓘ', 'About', 'What it is, who made it, what it does', 'sheet')
+    if (bool(s.canCopy)) add('copy', '⎘', 'Copy', 'Copy it, to paste in a world of yours')
+    if (bool(s.isGroup)) add('inside', '⤵', 'Go inside', 'Look at one of its parts')
+    if (bool(s.hasAction)) add('use', '☝', 'Use', 'Do what it does when tapped')
+    if (bool(s.showGoNear)) add('near', '➜', 'Go near', 'Move yourself close to it')
+  }
+  return items
+}
+
+/** R20 — the label as shown: "…" after an item that opens something. */
+export function itemLabel(item) {
+  return item?.kind === 'sheet' ? `${item.label}…` : String(item?.label ?? '')
+}
+
+/**
+ * R27 — the small default halo of any halo item, or of a ring's label: the
+ * name as the label, the item's note, and (for an object's label, to someone
+ * who may edit) Rename…. Same shape as every halo, so a later round can give
+ * an item a full ring of its own.
+ * @param {{ label?: string, title?: string, kind?: string }} item
+ * @param {{ isObjectLabel?: boolean, canRename?: boolean }} [ctx]
+ */
+export function itemHalo(item, { isObjectLabel = false, canRename = false } = {}) {
+  const label = String(item?.label ?? '')
+  const note = isObjectLabel
+    ? (canRename ? 'This object\'s name. You can rename it.' : 'This object\'s name.')
+    : (item?.title ? String(item.title) : '') + (item?.kind === 'sheet' ? ' (opens more)' : '')
+  const items = []
+  if (isObjectLabel && canRename) items.push({ id: 'rename', icon: '✎', label: 'Rename', title: 'Give it a new name', kind: 'sheet', enabled: true })
+  return { label, note, items }
+}
+
+/**
+ * R17, R25 — where the object ring goes. All in CSS px of the view.
+ * @param {object} p
+ * @param {number} p.n                       items in the ring
+ * @param {{minX:number,minY:number,maxX:number,maxY:number}} p.box  the object's on-screen box
+ * @param {{w:number,h:number}} p.view
+ * @param {{x:number,y:number}} [p.click]    where it was opened (the big-object centre)
+ * @param {number} [p.size]  item size (54 × the zoom factor)
+ * @param {number} [p.gap]
+ * @param {number} [p.edge]  margin to the view's edge
+ * @param {number} [p.maxR]  the comfortable maximum radius (§11a note 3)
+ * @returns {{ cx:number, cy:number, R:number, big:boolean, points:{x:number,y:number}[], label:{x:number,y:number}, hole:{x:number,y:number,r:number} }}
+ */
+export function ringLayout({ n, box, view, click = null, size = 54, gap = 8, edge = 10, maxR = 150 }) {
+  const count = Math.max(0, Math.floor(Number(n) || 0))
+  const step = (2 * Math.PI) / Math.max(count, 1)
+  // the chord rule (H1's N3): neighbours' centres size + gap apart
+  const minR = count > 1 ? (size + gap) / (2 * Math.sin(step / 2)) : size
+  const vis = {
+    minX: Math.max(box.minX, 0), minY: Math.max(box.minY, 0),
+    maxX: Math.min(box.maxX, view.w), maxY: Math.min(box.maxY, view.h),
+  }
+  const halfDiag = Math.hypot(Math.max(0, vis.maxX - vis.minX), Math.max(0, vis.maxY - vis.minY)) / 2
+  const wanted = halfDiag + size / 2 + gap
+  const cap = Math.max(minR, maxR)
+  const big = wanted > cap
+  let R = big ? cap : Math.max(minR, wanted)
+  // never larger than fits the view (but never under the minimum)
+  R = Math.max(minR, Math.min(R, Math.min(view.w, view.h) / 2 - size / 2 - edge))
+  let cx = big && click ? click.x : (vis.minX + vis.maxX) / 2
+  let cy = big && click ? click.y : (vis.minY + vis.maxY) / 2
+  const m = R + size / 2 + edge
+  cx = view.w >= 2 * m ? Math.min(Math.max(cx, m), view.w - m) : view.w / 2
+  cy = view.h >= 2 * m ? Math.min(Math.max(cy, m), view.h - m) : view.h / 2
+  const points = []
+  for (let i = 0; i < count; i++) {
+    const a = -Math.PI / 2 + i * step
+    points.push({ x: cx + R * Math.cos(a), y: cy + R * Math.sin(a) })
+  }
+  // R25 — above the ring, kept on screen
+  const labelH = 24
+  let ly = cy - R - size / 2 - labelH / 2 - 4
+  if (ly < labelH / 2 + 4) ly = cy + R + size / 2 + labelH / 2 + 4   // no room above: below
+  ly = Math.min(Math.max(ly, labelH / 2 + 4), view.h - labelH / 2 - 4)
+  const lx = Math.min(Math.max(cx, 60), view.w - 60)
+  // R26 — the spotlight: the object's visible box, or the click for a big one
+  const hole = big
+    ? { x: click ? click.x : cx, y: click ? click.y : cy, r: Math.max(40, R - size / 2 - gap) }
+    : { x: (vis.minX + vis.maxX) / 2, y: (vis.minY + vis.maxY) / 2, r: Math.max(30, halfDiag + 8) }
+  return { cx, cy, R, big, points, label: { x: lx, y: ly }, hole }
+}
