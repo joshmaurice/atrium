@@ -108,16 +108,17 @@ export function installObjectHaloProto(deps) {
   const presses = new Map()   // pointerId → { x, y, timer, hintTimer }
   viewportEl.addEventListener('pointerdown', (e) => {
     if (e.pointerType !== 'touch' || e.target !== canvas) return
-    // bubble phase: TransformControls has already said whether it took the press
-    if (onHandle()) return
-    const p = { x: e.clientX, y: e.clientY }
+    // bubble phase: TransformControls has already said whether it took the press.
+    // A handle sits on the selected object's centre, and doesn't move before
+    // 10 px (touch-nav), so a long press on it opens the selected object's halo.
+    const p = { x: e.clientX, y: e.clientY, handle: onHandle() }
     p.hintTimer = setTimeout(() => showHint(p.x, p.y), HINT_MS)
     p.timer = setTimeout(() => {
       presses.delete(e.pointerId)
       holdingId = e.pointerId
       hideHint()
       resetTouch()             // the finger is now the halo's, not a look
-      openAt(p.x, p.y)
+      if (p.handle) { const sel = deps.currentSelection(); if (sel) open(sel) } else openAt(p.x, p.y)
     }, LONG_PRESS_MS)
     presses.set(e.pointerId, p)
   })
