@@ -64,8 +64,8 @@ no must-fix), all in H2 (the operator: one round, one build).
   all pass. Browser: `h2.py` (brought up to §13) and the new `s13.py` pass at
   desktop, phone and landscape; `fixes.py`, `touch-nav/tn.py` (59) and
   halos-1's `h1.py` at desktop (74) pass.
-- **Not run:** a fresh-agent check of §13 (offered to the operator: it costs
-  credits).
+- **The fresh check of §13:** given to Claude Duet (the operator, ~21:04 PT),
+  pinned to `2f8c621`: `OUTSIDE-REVIEW-PROMPT-halos-2-s13.md`.
 
 ## 5. Open, for later rounds
 - §11a.2: the object's own sections as ring items (Behaviour, Animation,
