@@ -288,9 +288,10 @@ export function ringLayout({ n, box, view, click = null, size = 54, gap = 8, edg
   if (ly < labelH / 2 + 4) ly = cy + R + size / 2 + labelH / 2 + 4   // no room above: below
   ly = Math.min(Math.max(ly, labelH / 2 + 4), view.h - labelH / 2 - 4)
   const lx = Math.min(Math.max(cx, 60), view.w - 60)
-  // R26 — the spotlight: the object's visible box, or the click for a big one
+  // R26 — the spotlight: the object's visible box, or (a big object) inside
+  // the ring, which is centred on the click as far as the screen allows
   const hole = big
-    ? { x: click ? click.x : cx, y: click ? click.y : cy, r: Math.max(40, R - size / 2 - gap) }
+    ? { x: cx, y: cy, r: Math.max(40, R - size / 2 - gap) }
     : { x: (vis.minX + vis.maxX) / 2, y: (vis.minY + vis.maxY) / 2, r: Math.max(30, halfDiag + 8) }
   return { cx, cy, R, big, points, label: { x: lx, y: ly }, hole }
 }
