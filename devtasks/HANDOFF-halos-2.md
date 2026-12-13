@@ -77,6 +77,24 @@ no must-fix), all in H2 (the operator: one round, one build).
   PROD get `2fbe1f9`; the notes after it stay on the branch for the next round.
 
 ## 5. Open, for later rounds
+
+**Released** (2026-12-13 ~08:10 PT): `2fbe1f9` on DEV, MAIN and PROD; state
+COMPLETE.
+
+**The operator's notes after the release (2026-12-13 ~08:12 PT):**
+- **No reconnect after a drop (a bug, near term).** On a phone, leaving the
+  browser and coming back finds you disconnected from the world you were in.
+  By reading: the page connects by itself only when it loads
+  (`autoConnectToHomeWorld`, `autoConnectToCommons`); after a `disconnected`
+  it falls back to the static view and nothing reconnects. A backgrounded
+  phone stops answering the server's keepalive (30 s), so the server closes
+  the socket. A fix: when the page comes back into view (or the network comes
+  back), reconnect to the same world if the drop wasn't a deliberate
+  Disconnect.
+- **Labels that keep their size at any distance (soon).** The names over
+  teleporters and other avatars stay the same size however far away they are,
+  so they crowd the screen from far off. Scale them with distance (and
+  perhaps fade or hide them past some distance).
 - §11a.2: the object's own sections as ring items (Behaviour, Animation,
   Destination…), and how to keep rings uncrowded (an "Arrange" group, say).
 - §11a.1: an Edit mode switch in a halo, and where such a preference is kept.
