@@ -325,9 +325,17 @@ export function installObjectHaloProto(deps) {
     const half = ((cam.fov || 60) * Math.PI / 180) / 2
     const dist = Math.max(m.r + 2, (m.r / Math.sin(half)) * 1.1, 1.5)
     const nx = c.x + dx * dist, nz = c.z + dz * dist, ny = p[1]
+    // where the camera sits relative to the avatar (third person: behind and
+    // above), turned with the avatar, so the pitch aims from the real camera
+    const camPos = cam.getWorldPosition(new THREE.Vector3())
+    const yaw0 = nav.yaw
+    const yaw = Math.atan2(-(c.x - nx), -(c.z - nz))
+    const ox = camPos.x - p[0], oy = camPos.y - p[1], oz = camPos.z - p[2]
+    const t = yaw - yaw0, cs = Math.cos(t), sn = Math.sin(t)
+    const camX = nx + ox * cs + oz * sn, camZ = nz - ox * sn + oz * cs, camY = ny + oy
     a.translation = [nx, ny, nz]
-    nav.yaw = Math.atan2(-(c.x - nx), -(c.z - nz))
-    nav.pitch = Math.max(-1.2, Math.min(1.2, Math.atan2(c.y - (ny + 1.6), dist)))
+    nav.yaw = yaw
+    nav.pitch = Math.max(-1.2, Math.min(1.2, Math.atan2(c.y - camY, Math.hypot(c.x - camX, c.z - camZ))))
   }
 
   return { open, close, isOpen: () => !!node, reachOf }
