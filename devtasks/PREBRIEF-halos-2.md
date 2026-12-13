@@ -1,10 +1,11 @@
 # Pre-brief: halos, round 2, the object halo (`halos-2`)
 
-Status: **Draft 0.2 (2026-12-12, afternoon PT).** 0.2 adds HL-L19, the reach
-by apparent size (§2, R19, R24). Written from the operator's
-voice conversation of 2026-12-12 (four decisions, §2), his H2 notes of
-2026-12-11 (`PREBRIEF-halos.md` §6, §6a), and the code at `563a50d`. Not yet
-built. The decisions still open are in §7.
+Status: **Draft 0.3 (2026-12-12, evening PT): the build brief.** 0.3 folds in
+the sketch (§11) and the operator's look at DEV (§11a), and settles §7 with
+the recommendations, which the operator accepted at ~18:39 PT ("yeah, sure,
+let's do that"). 0.2 added HL-L19 (reach by apparent size). Written from the
+operator's voice conversations of 2026-12-12, his H2 notes of 2026-12-11
+(`PREBRIEF-halos.md` §6, §6a), and the code at `563a50d`.
 
 **Read with:** `PREBRIEF-halos.md` (H1: the idea in four levels §1, the rules
 R1–R12 §5, as built §12) and `HANDOFF-halos-1.md` (what H1 shipped, and §3d–§3e:
@@ -16,17 +17,30 @@ are on `967da46f`, state `COMPLETE`, lock free (`release_status`, 2026-12-12).
 
 ## 1. What this round delivers (H2)
 1. **The object halo.** Right-click on a computer, or a long press on a touch
-   screen, on an object in the world opens a ring of items around it. The
-   items are the object's verbs, taken from the Edit panel for someone who
-   may edit and from the Inspect panel for a visitor.
-2. **The main halo's new icon.** A small human figure in a tilted ring
-   replaces the gear, a pair with the ringed planet.
-3. **Acts or opens, shown before the tap.** Items that open a section are
-   marked apart from items that act at once.
-4. **The three small fixes** the operator asked to batch into H2 (§6).
+   screen, on an object (the ground included) opens a ring of items around
+   it: the object's verbs from the Edit panel for someone who may edit, from
+   the Inspect panel for a visitor (§4).
+2. **Showing what's selected** (§11a notes 4 and 6): a bolder outline as soon
+   as a halo opens, a stronger dimming with a spotlight that leaves the object
+   bright, and the handles only once Move, Rotate or Scale is picked.
+3. **Big and far objects** (HL-L13, §11a note 3): the ring has a tappable
+   minimum and a comfortable maximum; a big object's ring and spotlight sit
+   around the point clicked; the label stays on screen; Go near.
+4. **Every item is haloable** (§11a note 5, HL-L16): a right-click or long
+   press on any halo item, in any of the three halos, opens its own small
+   halo: its name as the label and a note of what it does. The label is
+   haloable too. Escape steps back out one level.
+5. **The main halo's new icon:** the figure in a tilted ring (HL-L3).
+6. **Acts or opens, shown before the tap:** "…" and a dot (HL-L15).
+7. **Reach by apparent size** (HL-L19, R24), as its own commit series
+   (HL-L20).
+8. **The three small fixes** (§6).
 
-Not in H2: halos on halo items (the recursion, §5.6, the contract only),
-the trail (H3), settings halos (H4), related things (H5), halos on avatars.
+**Not in H2:** the object's own sections as separate ring items (Behaviour,
+Animation, Destination…; §11a note 2 is undecided, so **Details…** opens the
+Edit panel's object sections for now); an Edit mode switch (§11a note 1,
+kept as a note); the trail (H3) beyond Escape stepping back; representative
+images in a halo (later); halos on avatars; the sky's halo.
 
 ## 1a. A guiding principle (the operator, 2026-12-12, ~18:00 PT)
 **Things spawning around a thing is a big idea, perhaps a very big one, in
@@ -155,27 +169,28 @@ language, not as one-off menus.
   (L530). The drop message names the gear: "⚙ → Go to → Disconnect"
   (`app.js` L1553).
 
-## 4. The object halo's items (draft)
-In order, each left out when it has nothing to offer (R7):
+## 4. The object halo's items
+In order, each left out when it has nothing to offer (R7). The ring's label
+is the object's name (R25).
 
 **For someone who may edit (`canEditNow()`):**
 | Item | Kind | Does |
 |---|---|---|
-| Move, Rotate, Scale | run | select the object, Edit on, the handle in that mode |
-| Duplicate | run | the panel's Duplicate |
+| Move, Rotate, Scale | run | the handles in that mode (R16) |
+| Duplicate | run | the panel's Duplicate; the ring moves to the copy |
 | Copy | run | the panel's Copy (the clipboard chip shows it) |
 | Group / Ungroup | run | the panel's buttons, each when it applies |
-| Go inside | run | for a group: what a double-click does (a second way, for touch) |
+| Go inside | run | for a group: what a double-click does |
 | Hide / Show | run | the Visible checkbox |
-| Details… | sheet | the rest of the Edit panel for this object: name, numbers, model, animation, behaviour, Move to |
-| Delete | run | the panel's Delete, last in the ring |
+| Use | run | when the object has an action: what a tap does outside Edit |
+| Details… | sheet | the Edit panel, for this object (name, numbers, model, animation, behaviour, Move to, destination) |
 | Go near | run | R19: out of reach, or looks small |
+| Delete | run | the panel's Delete, last |
 
-**For a visitor (`canInspectNow()`):** About… (sheet: Inspect's name, credit
-and behaviour), Copy, Go inside (a group), Go near (R19), and **Use**
-when the object has an action (the same as a tap, AC6's path).
+**For a visitor (`canInspectNow()`):** About… (the Inspect panel), Copy, Go
+inside (a group), Use (an action), Go near (R19).
 
-## 5. The rules (draft, for H2)
+## 5. The rules (for H2)
 - **R13. One contract, "haloable".** Anything that can have a halo answers
   "what are my items?" from plain state, in `halo-model.js`: the main halo,
   the world, and now an object (`objectItems(state)`). Halo items stay in the
@@ -193,16 +208,22 @@ when the object has an action (the same as a tap, AC6's path).
   it's coming; lifting before 500 ms is a tap as today. The canvas gains
   `-webkit-touch-callout: none` and `user-select: none`; its `contextmenu` is
   suppressed (Android's long press).
-- **R16. What opening does to the selection.** Opening an object's halo
-  selects it, with the panel's own rules (Edit's for an owner, Inspect's for a
-  visitor), so every verb is the existing button acting on `selected` (R6,
-  moved, not rebuilt). Whether opening also turns Edit on is HL-L14.
-- **R17. The ring.** Round items (44 px or more) on a ring centred on the
-  object's on-screen box. The radius is the box's half-diagonal plus a margin,
-  **never under a minimum** (HL-L13) and clamped so the ring stays on screen;
-  an object near an edge gets a partial ring on the open side. The ring
-  follows the object while open (one cheap update per frame), and closes if
-  the object leaves the screen, is removed, or you leave the world.
+- **R16. What opening does to the selection (HL-L14 (a)).** Opening an
+  object's halo selects it with the panel's own rules: Edit's for an owner
+  (Edit turns on), Inspect's for a visitor. Every verb is the existing button
+  acting on `selected` (R6). **But the handles stay hidden** until Move,
+  Rotate or Scale is picked from the ring; a new halo starts without them
+  (§11a note 4). Edit mode entered by its own toggle is unchanged. **The Edit
+  panel stays out of sight** from the ring's opening until Details… asks for
+  it or Edit ends (§11). The toggles stay.
+- **R17. The ring.** Round items of 54 px on a ring centred on the object's
+  visible on-screen box. The radius is the box's half-diagonal plus a margin,
+  **never under the minimum** that keeps items from touching (the chord rule,
+  H1's N3) and **never over a comfortable maximum** (about 150 px, §11a note
+  3). **A big object** (its box wider than the maximum ring) gets its ring
+  centred on the point that was clicked. The ring is moved so it stays on
+  screen. It follows the object while open, and closes if the object leaves
+  the screen, is removed, or you leave the world.
 - **R18. Nothing moves by itself** (HL-L13). Opening a halo never moves the
   camera or the avatar. Go near is the only item that moves you.
 - **R19. Go near.** Shown when the object is out of reach (R24) or looks
@@ -211,9 +232,9 @@ when the object has an action (the same as a tap, AC6's path).
   turned towards it, with terrain following as usual; it is your own
   movement, as a teleport within the world is. Afterwards the object is
   within reach. The "Move closer to use this." notice gains the same action.
-- **R20. Acts or opens.** An item that opens a sheet carries a mark (HL-L15)
-  in the main, world and object halos alike, so the difference reads as
-  intended (H1 §3a: Home looked missing from the tabs).
+- **R20. Acts or opens (HL-L15 (a)).** An item that opens a sheet or panel
+  has "…" after its label and a small dot on its rim, in the main, world and
+  object halos alike.
 - **R21. Keyboard and screen readers (R5 extended).** The context-menu key
   and Shift+F10 open the halo of the selected object; focus goes into the ring
   and back on close. The ring is a labelled group; its items are buttons.
@@ -236,14 +257,34 @@ when the object has an action (the same as a tap, AC6's path).
     otherwise unchanged; the error and the notice text stay the same.
   - A world with no stored geometry behaves exactly as today.
 - **R23. The classic page.** `?bars=classic` stays as it is: no object halo,
-  no new icon. The harness's existing checks are unchanged.
-
-### 5.6 Recursion, in H2 only as far as the contract
-The operator's note: a halo can open on anything, including an item in a
-halo, so halos nest without limit, and going deeper dims the halo you came
-from. H2 builds R13 so that an item *can* answer "what are my items?", but
-opening a halo on a halo item waits for H3, where the trail gives the way
-back up (HL-L16).
+  no new icon, no item halos. The harness's existing checks are unchanged.
+- **R25. The label.** The ring's name sits above it and is always kept on
+  screen. It is a haloable item itself (R27).
+- **R26. The spotlight and the outline (§11a notes 4, 6).** While a ring is
+  open the view is dimmed more strongly (about 45 %), except a soft clear
+  circle around the object's visible box (around the clicked point for a big
+  object), which follows it. The selection outline is drawn with screen-space
+  thick lines (three.js `LineSegments2`, about 3 px) in Edit and Inspect
+  alike, from the same `Box3.setFromObject` measure as today's `BoxHelper`.
+  A big object's outline is not drawn while its ring is open; the spotlight
+  marks it.
+- **R27. Every item is haloable (HL-L16, §11a note 5).** A right-click or long
+  press on any item of any halo (main, world, object), or on a ring's label,
+  opens that item's halo: a small ring-less card with its name as the label
+  and its note (the item's title, which every item already has). An object's
+  label offers Rename… to someone who may edit (it opens Details… at the name
+  field). Halos stack: the one you came from dims; Escape or a tap outside
+  steps back one level; a tap on the view outside them all closes them all.
+  The model gives every halo and item the same shape, so a later round can
+  give an item a full ring of its own with no new code path.
+- **R28. The long-press finger (§11).** Items ignore clicks until the finger
+  that opened their halo is up, and for 350 ms after. A long press on a handle
+  opens the selected object's halo; the ring is drawn again when the finger
+  lifts, so verbs held off during the press come back.
+### 5.6 Recursion
+Settled by §11a note 5 and R27: the structure for unlimited nesting, with a
+small default halo on every item as its first content. The trail (H3) adds
+going back through where you've been.
 
 ## 6. The small fixes folded in (the operator, 2026-12-11, §6a)
 1. **The world halo's padlock stays stale** until Public and Delete opens:
@@ -257,51 +298,38 @@ back up (HL-L16).
 3. **A failed Connect while connected** leaves you in no world: offer Go back,
    reusing the teleport failure panel (`showTeleportFailurePanel`, L1910).
 
-## 7. Decisions (for the operator)
-- **HL-L0 / HL-L1 again. Process, and a sketch first.** (a) **Recommended:**
-  as H1: a throwaway sketch behind `?halo-proto` on DEV first, since the long
-  press and the ring are about feel on a phone (open, follow, a far object, an
-  object at the edge), then the round from the revised brief, the harness, a
-  fresh-agent check, an outside review, DEV, PROD. (b) Build straight from
-  this brief.
-- **HL-L14. Does opening an object's halo turn Edit on?** (a)
-  **Recommended for H2:** for an owner, yes: the halo opens with Edit on and
-  the object selected, so every verb is today's button under today's rules;
-  a visitor gets Inspect the same way. The toggles stay. (b) The verbs work
-  without Edit mode; the panel shows only for Details. Closer to where this is
-  going (the toggles may go), but new code paths for every verb; a later round.
-- **HL-L15. The "opens something" mark.** (a) **Recommended:** a small dot or
-  "…" on the item's rim, as menus used "…" for a dialog. (b) A different ring
-  or outline for verbs. (c) Leave it for later.
-- **HL-L16. Halos on halo items.** (a) **Recommended:** the contract in H2,
-  the nesting with H3's trail. (b) A first step in H2: a long press on any
-  halo item shows a one-line "what this does", which already answers most of
-  the need.
-- **HL-L20. Split the reach out?** R24 changes a security-facing server
-  check and both rule copies, unlike the rest of H2, which is the page only.
-  (a) **Recommended:** keep it in H2 as its own commit series, reviewed
-  apart, so it can be left out of the release if the review finds a
-  problem (Go near would then use the plain 10 m). (b) A separate small
-  round after H2.
-- **HL-L17. The far item's name.** "Go to" already names the main halo's
-  address sheet. (a) **Recommended:** **Go near**. (b) Approach. (c) Bring me
-  closer.
-- **HL-L18. The long press's length.** (a) **Recommended:** 500 ms, the
-  existing `TAP_MAX_MS`, so a tap and a long press never overlap. (b) Shorter
-  (350–400 ms), which feels quicker but needs `TAP_MAX_MS` lowered with it.
+## 7. Decisions (all settled for H2)
+The operator accepted the recommendations at ~18:39 PT.
+- **HL-L0 / HL-L1. Process. Decided (a):** the sketch first (done, §11);
+  now the round from this brief, the harness, a fresh-agent check, an outside
+  review, DEV, PROD.
+- **HL-L14. Opening turns Edit on. Decided (a),** refined by R16: the handles
+  wait for Move, Rotate or Scale, and the panel waits for Details….
+- **HL-L15. The mark. Decided (a):** "…" and a dot.
+- **HL-L16. Halos on halo items. Decided (a) plus a first step:** R27.
+- **HL-L17. Decided (a): Go near.**
+- **HL-L18. Decided (a): 500 ms.**
+- **HL-L20. Decided (a):** R24 in H2 as its own commit series, reviewed apart,
+  so it can be left out of the release (Go near would then use the plain
+  10 m).
 
 ## 8. Files (expected)
-- `apps/client/src/halo-model.js`: `objectItems`, `ringLayout`, the mark.
-- `apps/client/src/halo-view.js`: the ring, its following, the new icon.
+- `apps/client/src/halo-model.js`: `objectItems`, `itemHalo`, `ringLayout`
+  (minimum, maximum, the big-object centre, the clamp), the mark.
 - `apps/client/src/halo-press.js` (new, pure): right-click and long-press
-  timing and slop, tested in Node like `edit-press.js` and `touch-nav.js`.
-- `apps/client/src/app.js`: wiring (R14–R16, R19, R21), the three fixes.
+  timing, slop and the lifting finger (R14, R15, R28).
+- `apps/client/src/object-halo.js` (new): the ring, the label, the spotlight,
+  the item halos and their stack, Go near; built on the sketch.
+- `apps/client/src/halo-view.js`: the figure icon, the mark, item halos on the
+  corner arcs.
+- `apps/client/src/app.js`: wiring (R14–R16, R19, R21, R26), the three fixes.
+- `apps/client/index.html`: CSS; the canvas's touch CSS.
+- `apps/client/src/object-halo-proto.js`: removed, with its `?halo-proto` block.
 - R24: `packages/server/src/send-policy.js`, `packages/server/src/session.js`
   (step 8), `packages/behaviors/src/behavior-spec.js`,
   `apps/client/src/activate-click.js`, `tests/fixtures/behavior-vectors.json`.
-- `apps/client/index.html`: the ring's CSS, the canvas's touch CSS.
-- Tests: `halo-model.test.js` (extended), `halo-press.test.js` (new).
-- Harness: `devtasks/harness/checks/halos-2/`.
+- Tests: `halo-model.test.js` (extended), `halo-press.test.js` (new), R24's.
+- Harness: `devtasks/harness/checks/halos-2/h2.py` (from `p1.py`).
 
 ## 9. Checks (expected)
 - **Unit:** each state's object items (owner, visitor, group or not, hidden or
@@ -320,6 +348,13 @@ back up (HL-L16).
   its panel button does; under pointer lock, a right-click aims from the
   centre and leaves the lock; Ctrl-click on a Mac (by hand, at DEV); the new
   icon at 52 px; the three fixes; `?bars=classic` unchanged.
+- **Added in 0.3:** no handles until Move, Rotate or Scale, and none on the
+  next halo; the outline's width (about 3 px) in Edit and Inspect; the
+  spotlight's centre bright and the rest dimmed; the ground's ring at most the
+  maximum, around the clicked point, its label on screen and no outline; an
+  item's halo from a right-click and a long press, on the object ring, the
+  main arc and the world arc; the label's halo and Rename…; Escape stepping
+  back one level; the lifting finger pressing nothing (R28).
 
 ## 10. Release notes (draft)
 - Right-click an object, or press and hold it on a phone, to see what you can
