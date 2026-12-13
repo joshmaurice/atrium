@@ -145,3 +145,38 @@ reload, Back, a bookmark or a shared link all go to it.
 - **RC6** The rules live in a small module with no page in it
   (`reconnect.js`), tested with a fake clock, a fake client and fake page
   events; `app.js` only wires it.
+
+## 5. As built (2026-12-13 ~10:30 PT)
+- **`apps/client/src/reconnect.js`** (new): the rules RC1–RC6, with no page in
+  it: `createReconnector`, `classifyDrop`, `isRefusal`, `tabMemory`,
+  `keepAvatarColour`. Tried with a fake clock, page and connect path
+  (`tests/reconnect.test.js`, 18 tests).
+- **`AtriumClient.probe(ms)`** (new): a ping; true as soon as any message
+  arrives, false after `ms` or with no open connection; it closes nothing
+  (`packages/client/tests/probe.test.js`, against a real socket server).
+- **`app.js`** wiring: the client's `connecting`, `session:ready` and
+  `disconnected`; `visibilitychange`, `online`, `offline`; a 2 s tick (a wake,
+  and the pose saved). The tries go through `trackConnect` (now eleven connect
+  sites; `signin-sync.test.js` counts them and tests the two new ones). A
+  load resumes the remembered world before home or the commons
+  (`resumeRememberedWorld`); `?connect=manual` keeps its plain start. Every
+  connect's avatar keeps the tab's colour (`avatarDescriptor()`).
+- **Landing (RC-L3):** the avatar is sent at the remembered position (its
+  descriptor's `translation`); the facing is restored when it is ready. A pad
+  under you doesn't fire: pads start disarmed until you step off.
+- **What you see (RC-L5):** the dot and "Reconnecting…" while it tries; when
+  it stops, a bar, "Disconnected" (with the server's reason when it refused)
+  and a Reconnect button (`#reconnect-bar`).
+- **Found on the way:** after any drop the page reloads the world's plain
+  view, and offline that load failed as an unhandled page error (which DEV's
+  check would count). It is now caught and logged.
+- **Each failed try** tears the world down and shows its plain view again,
+  as a failed Connect always has. Up to 8 tries in 2 minutes; noted for the
+  operator to judge on DEV.
+
+**Checks:** the app suite 2,031 (1 skipped); `@atrium/client` 775; browser
+`reconnect/rc.py` at desktop and phone (a socket closed under the page, hidden,
+offline, a dead-looking connection, a wake, Disconnect, a reload that resumes),
+all pass; `h2.py`, `s13.py`, `fixes.py`, `touch-nav/tn.py` (58), halos-1's
+`h1.py` (74, desktop and phone) and `signin-sync` `c.py` (22) and `c4b.py`
+pass. Nothing on the server changed.
