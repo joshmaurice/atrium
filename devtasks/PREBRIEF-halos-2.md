@@ -368,8 +368,9 @@ ring and Go near bringing it within 10 m, and no page errors.
   until Details… asks for it (or Edit ends). This is HL-L14 (a) in practice:
   the halo turns Edit on, but the panel only shows when asked for.
 - **On a phone the ring can cover the chips** (Done, Undo) when the object is
-  near the bottom right; the scrim takes those taps while it's open. For the
-  operator to judge on the phone.
+  near the bottom right; the scrim takes those taps while it's open.
+  **Settled** (the operator, ~18:38 PT): the chips are part of the dimmed
+  background, like everything else the ring overlaps, so it doesn't matter.
 
 **Not in the sketch:** Use (an object's own action), Go inside, Ctrl-click on
 a Mac, the keyboard (R21), the reach rule on the server (R24; the server still
