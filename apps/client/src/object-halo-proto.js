@@ -73,7 +73,7 @@ export function installObjectHaloProto(deps) {
   scrim.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); close() })
   scrim.addEventListener('click', (e) => e.stopPropagation())
   scrim.addEventListener('contextmenu', (e) => e.preventDefault())
-  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && node) { e.stopPropagation(); close() } }, true)
+  window.addEventListener('keydown', (e) => { if (e.key === 'Escape' && node) { e.stopPropagation(); close() } }, true)
 
   // The browser's own menu: never on the view (R14, R15's Android long press).
   canvas.addEventListener('contextmenu', (e) => e.preventDefault())
@@ -129,7 +129,13 @@ export function installObjectHaloProto(deps) {
   for (const type of ['pointerup', 'pointercancel']) {
     document.addEventListener(type, (e) => {
       cancelPress(e.pointerId)
-      if (e.pointerId === holdingId) { holdingId = null; quietUntil = performance.now() + 350 }
+      if (e.pointerId === holdingId) {
+        holdingId = null
+        quietUntil = performance.now() + 350
+        // a press on a handle holds the panel's verbs off until it ends: now
+        // that it has, draw the ring again with them (found in the harness)
+        if (node) { const n = node; requestAnimationFrame(() => { if (node === n) { close(); open(n) } }) }
+      }
     }, true)
   }
   function cancelPress(id) {
