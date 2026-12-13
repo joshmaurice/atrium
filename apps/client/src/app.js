@@ -5756,7 +5756,7 @@ if (HALOS_ON) {
       THREE, viewportEl, canvas, nav,
       camera: () => stage.camera,
       pick: (x, y) => pickEditTarget({ clientX: x, clientY: y, altKey: false, detail: 1 },
-        { includeHidden: modes.edit, current: modes.edit ? selected : null }),
+        { includeHidden: modes.edit, current: modes.edit ? selected : null })?.node ?? null,
       objectFor: (n) => (sceneGroup ? findNodeObject(sceneGroup, n.name) : null),
       avatarNode: () => avatar.localNode,
       canEdit: canEditNow,
