@@ -444,4 +444,25 @@ icon; whether the ring's size and the 500 ms feel right.
    **Decided** (the operator, ~18:10 PT): a right-click on the ground opens the
    ground's own halo, like any object; the world's halo already has its
    button (the planet).
-5. Halos opened from inside halos (the nesting): *to come.*
+   **The sky** isn't an object, so a right-click on it does nothing; fine for
+   now. Later, since the sky is a world setting, it could open the sky's
+   options.
+5. **Halos inside halos** (~18:12–18:20 PT). The operator: halos must be able
+   to spawn halos indefinitely, though nothing has second-order content yet,
+   and the build should be architected for it. **Agreed for the real build
+   (HL-L16, now (a) plus a first step):**
+   - Every halo item is itself haloable (R13): a second-order halo is the same
+     code run on an item, not a special case. It needs a way back out (H3's
+     trail) and a rule for where each new ring opens, so rings don't pile up.
+   - **A small default halo on every item** (Claude's idea, "a good idea, yes"):
+     a right-click or long press on any item shows its name as the ring's
+     label and a short note of what it does. Useful now, and it proves the
+     nesting works.
+   - **The name is the ring's label,** above it, as for objects, not an item
+     in the ring. **The label is haloable too:** if you wonder about the name,
+     its own halo can offer renaming it or where it came from.
+   - **A direction for later, the operator's:** a halo could show images that
+     represent the thing, alternatives to its own appearance that give context
+     or clarify it. Choosing them takes some intelligence (a person or an AI),
+     but once chosen they stay until someone replaces them, so the thinking is
+     done once per thing. Room for them is left in the item's halo.
