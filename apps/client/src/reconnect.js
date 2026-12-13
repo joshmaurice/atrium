@@ -261,7 +261,8 @@ export function createReconnector(d) {
       if (!ready || !url || !p) return
       pose = p
       const t = d.now()
-      if (!force && t - lastPoseSave < POSE_SAVE_MS) return
+      // the wall clock can be set back: a save "from the future" is no reason to wait
+      if (!force && t >= lastPoseSave && t - lastPoseSave < POSE_SAVE_MS) return
       lastPoseSave = t
       remember()
     },

@@ -410,3 +410,16 @@ test('N-1 (fresh check): the waits spread over half to all of each step', async 
   }
   assert.deepEqual(seen, [500, 750, 1000])
 })
+
+test('the wall clock set back: the pose is still saved', async () => {
+  const h = rig()
+  h.now = 100_000
+  h.r.connected(W)
+  h.r.savePose({ translation: [1, 0, 1], yaw: 0, pitch: 0 })
+  h.now = 40_000                                          // the clock corrected backwards
+  h.r.savePose({ translation: [2, 0, 2], yaw: 0, pitch: 0 })
+  assert.deepEqual(h.store.v.pose.translation, [2, 0, 2])
+  h.r.tick()                                              // a negative gap is no wake
+  await flush()
+  assert.equal(h.calls.probe.length, 0)
+})
