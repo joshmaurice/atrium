@@ -52,6 +52,7 @@ export class Stage {
     // Renderer
     antialias            = true,
     shadows              = true,
+    stencil              = false,   // halos-2 §13.2: the object spotlight's mask
 
     // Test injection hooks (underscore = internal / test-only)
     _renderer            = null,
@@ -61,7 +62,7 @@ export class Stage {
     _AnimBridgeCtor      = AnimationBridge,
   } = {}) {
     // ── Renderer ────────────────────────────────────────────────────────────
-    this._renderer = _renderer ?? new THREE.WebGLRenderer({ antialias })
+    this._renderer = _renderer ?? new THREE.WebGLRenderer({ antialias, stencil })
     this._renderer.setPixelRatio(globalThis.devicePixelRatio ?? 1)
     this._renderer.shadowMap.enabled = shadows
     container.appendChild(this._renderer.domElement)

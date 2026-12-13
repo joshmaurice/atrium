@@ -44,6 +44,8 @@ const REDRAWS = new Set(['duplicate', 'copy', 'group', 'ungroup', 'hide', 'show'
  * @param {(hidden: boolean) => void} deps.setOutlineHidden
  * @param {() => boolean} deps.canRename
  * @param {(open: boolean) => void} deps.onOpenChange   the panels and the handles follow the ring
+ * @param {{ draw: (camera: object, object: object, overlays: object[]) => boolean }} [deps.spotlight]  §13.2
+ * @param {() => object[]} [deps.spotlightOverlays]  drawn over the dimming (the outline)
  */
 export function createObjectHalo(deps) {
   const { viewportEl, canvas } = deps
@@ -64,7 +66,8 @@ export function createObjectHalo(deps) {
   let openPoint = null      // where it was opened (the big-object centre)
   let items = []            // [{ ...item, el }]
   let raf = 0
-  let lastBig = false
+  let outlineHidden = false   // §13.1: only while the object's box covers the whole view
+  let shape = false           // §13.2: the object's own shape is the spotlight (else the circle)
   /** R27 — the item halos over the ring (or over a corner arc), innermost last. */
   const stack = []
   const pressTargets = new Map()   // touch id → the item element pressed, or null for the view
@@ -224,7 +227,7 @@ export function createObjectHalo(deps) {
     cancelAnimationFrame(raf)
     raf = requestAnimationFrame(follow)
     ;(items[0]?.el ?? label).focus({ preventScroll: true })
-    window.__objectHalo = { node: target.name, mode, items: items.map((i) => i.id) }
+    window.__objectHalo = { node: target.name, mode, items: items.map((i) => i.id), spotlight: shape ? 'shape' : 'circle' }
   }
 
   function close({ keep = false } = {}) {
@@ -238,7 +241,8 @@ export function createObjectHalo(deps) {
     scrim.hidden = true
     for (const it of items) it.el.remove()
     items = []
-    if (lastBig) { deps.setOutlineHidden(false); lastBig = false }
+    if (outlineHidden) { deps.setOutlineHidden(false); outlineHidden = false }
+    setShape(false)
     if (!keep) deps.onOpenChange(false)
     window.__objectHalo = null
   }
@@ -323,10 +327,36 @@ export function createObjectHalo(deps) {
     })
     label.style.left = `${L.label.x}px`
     label.style.top = `${L.label.y}px`
-    // R26 — the spotlight
+    // R26 — the spotlight's fallback, the soft circle (§13.2: the object's own
+    // shape when the renderer can draw it; see afterRender)
     const r = L.hole.r
     scrim.style.background = `radial-gradient(circle at ${L.hole.x}px ${L.hole.y}px, rgba(0,0,0,0) ${r}px, rgba(0,0,0,${DIM}) ${r + 28 * k}px)`
-    if (L.big !== lastBig) { deps.setOutlineHidden(L.big); lastBig = L.big }
+    // §13.1 — the outline stays unless the object's box covers the whole view
+    const b = s.box
+    const covers = b.minX <= 0 && b.minY <= 0 && b.maxX >= s.view.w && b.maxY >= s.view.h
+    if (covers !== outlineHidden) { deps.setOutlineHidden(covers); outlineHidden = covers }
+  }
+
+  // §13.2 — after each frame the stage renders: dim around the object's shape
+  let spotlightBroken = false
+  function afterRender() {
+    if (!node || !deps.spotlight || spotlightBroken) { setShape(false); return }
+    const obj = deps.objectFor(node)
+    try {
+      setShape(!!obj && deps.spotlight.draw(deps.camera(), obj, deps.spotlightOverlays?.() ?? []))
+    } catch (err) {
+      // a renderer that can't draw it keeps the soft circle, for the page's life
+      spotlightBroken = true
+      setShape(false)
+      console.warn('[halo] the object spotlight could not be drawn; using the circle', err)
+    }
+  }
+  function setShape(on) {
+    if (on === shape) return
+    shape = on
+    scrim.classList.toggle('ohalo-shape', on)
+    viewportEl.classList.toggle('ohalo-shape-on', on)
+    if (window.__objectHalo) window.__objectHalo.spotlight = on ? 'shape' : 'circle'
   }
 
   let frames = 0
@@ -431,7 +461,7 @@ export function createObjectHalo(deps) {
   }
 
   return {
-    openOn, openAt, openOnSelection, close, closeCards,
+    openOn, openAt, openOnSelection, close, closeCards, afterRender,
     isOpen: () => !!node,
     get depth() { return stack.length },
   }

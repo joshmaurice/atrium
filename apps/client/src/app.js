@@ -70,6 +70,7 @@ import { createAuthSync, createConnectPath, NOTICE, ownLoginPlan } from './auth-
 import { createHaloView } from './halo-view.js'   // halos-1
 import { createObjectHalo } from './object-halo.js'               // halos-2
 import { createThickOutline } from './thick-outline.js'           // halos-2 R26
+import { createHaloSpotlight } from './halo-spotlight.js'         // halos-2 §13.2
 import { homeReason } from './halo-model.js'
 import { slugFromName } from './world-names.js'
 
@@ -747,6 +748,7 @@ const stage = new Stage(viewportEl, {
   cameraOffsetZ:   CAMERA_OFFSET_Z,
   backgroundColor: 0x1a1a2e,
   cameraPosition:  [0, 1.6, 4],
+  stencil:         true,   // halos-2 §13.2 — the object spotlight
 })
 const { renderer, nav, animCtrl, scene: threeScene } = stage
 const avatar = stage.avatar
@@ -5005,6 +5007,8 @@ function tick(now) {
   stage.tick(dt)
   labels.update()
   tickEditMode()
+  // halos-2 §13.2 — over the frame just rendered: the object halo's spotlight
+  objectHalo?.afterRender()
   // Teleporter trigger update (T4): feed avatar position every frame
   if (avatarReady && avatar.localNode) {
     trigger.update(avatar.localNode.translation ?? [0, 0, 0])
@@ -5895,8 +5899,10 @@ function haloReach(node) {
   const a = avatar?.localNode
   if (!a?.translation || !node) return null
   const p = worldPosition(a)
-  const box = storedBounds(node)
-  const inReach = withinActivateReach(p, worldPosition(node), box)
+  // §13.3 (Duet's S-2): reach is the behaviour node's, as the server measures it
+  const target = activateClickTarget(node) ?? node
+  const box = storedBounds(target)
+  const inReach = withinActivateReach(p, worldPosition(target), box)
   // looks small: measured on what is drawn (a Model's geometry included)
   const obj = sceneGroup ? findNodeObject(sceneGroup, node.name) : null
   const sphere = obj ? haloSphere(obj) : null
@@ -5925,8 +5931,11 @@ function haloGoNear(node) {
   const drawn = haloSphere(obj)
   if (!drawn) return
   if (nav.mode === 'ORBIT') nav.setMode('WALK')
-  const stored = boundsSphere(storedBounds(node))
-  const origin = worldPosition(node)
+  // §13.3 (Duet's S-2): aimed within the behaviour node's reach, as the server
+  // measures it; the drawn object (node) still sets the framing
+  const target = activateClickTarget(node) ?? node
+  const stored = boundsSphere(storedBounds(target))
+  const origin = worldPosition(target)
   const aim = stored ? stored.center : origin
   const reach = stored ? activateReachOf(stored.radius) : 10
   const c = drawn.center, p = a.translation
@@ -6072,6 +6081,9 @@ if (HALOS_ON) {
     setOutlineHidden: (hidden) => { outlineThick?.setHidden(hidden); inspectOutlineThick?.setHidden(hidden) },
     canRename: () => !!epName && !epName.disabled,
     onOpenChange: haloOpenChange,
+    // §13.2 — the object's own shape stays bright; the outline over the dimming
+    spotlight: createHaloSpotlight({ THREE, renderer, scene: threeScene }),
+    spotlightOverlays: () => [outlineThick?.lines, inspectOutlineThick?.lines].filter(Boolean),
   })
   window.__objectHalo_ = objectHalo   // for the harness checks
   // R21 — the keyboard: the context-menu key or Shift+F10 opens the selection's
