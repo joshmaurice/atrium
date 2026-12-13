@@ -320,3 +320,53 @@ back up (HL-L16).
 - Big objects can be used from farther away: the bigger something looks from
   where you stand, the farther you can reach it, up to a limit.
 - Your menu's icon is now a little figure in a ring, beside the world's planet.
+
+## 11. The sketch (HL-L0/HL-L1 again), and what it showed
+**Decided (a)** (the operator, 2026-12-12, ~15:55 PT: "let's do the sketch").
+
+**Files:** `apps/client/src/object-halo-proto.js` (new, throwaway); in
+`app.js`, one import, `CLICK_SLOP_PX` added to an import, and one block behind
+`?halo-proto` that hands the sketch the page's own picker, selection and
+navigation. **Without `?halo-proto` the page is H1's:** no ring, the gear as
+before (checked). The app suite: 1,955 pass, 1 skipped.
+
+**What it does, with `?halo-proto`:** right-click (on release, under the slop)
+or a 500 ms long press on an object opens a ring of items around it; a
+right-drag or a moved finger still looks. The owner's ring: Move, Rotate,
+Scale, Duplicate, Copy, Group or Ungroup, Hide or Show, Details…, Go near (R19,
+HL-L19's draft numbers), Delete. A visitor's: About…, Copy, Go near. The ring
+follows the object, keeps a tappable minimum for a far object, and stays on
+screen. Escape, or a tap off the ring, closes it. The figure in a ring
+replaces the gear. "…" and a dot mark the items that open something.
+
+**Checked in the harness** (`checks/halos-2/p1.py`, on `server.mjs`, at
+390 × 844 and 844 × 390 with touch, and 1280 × 800): all of the above, plus a
+verb (Duplicate) keeping the ring, Delete, a far crate at 60 m getting a full
+ring and Go near bringing it within 10 m, and no page errors.
+
+**What it showed** (fixed in the sketch, and **H2 must keep them**):
+- **The lifting finger pressed an item.** The ring appears under a finger
+  that's still down; its release clicked Move. Items now ignore clicks until
+  that finger is up, and for 350 ms after.
+- **A long press on the selected object lands on its handle,** which sits at
+  the object's centre. A handle doesn't move before 10 px, so a long press on
+  it now opens the selected object's halo. During that press the panel holds
+  Duplicate, Group and Delete off, so the ring is drawn again once the finger
+  lifts.
+- **The Edit panel covered a phone's view** after the ring closed, so the next
+  press landed on the panel. It now stays out of sight from the ring's opening
+  until Details… asks for it (or Edit ends). This is HL-L14 (a) in practice:
+  the halo turns Edit on, but the panel only shows when asked for.
+- **On a phone the ring can cover the chips** (Done, Undo) when the object is
+  near the bottom right; the scrim takes those taps while it's open. For the
+  operator to judge on the phone.
+
+**Not in the sketch:** Use (an object's own action), Go inside, Ctrl-click on
+a Mac, the keyboard (R21), the reach rule on the server (R24; the server still
+uses 10 m), the three small fixes. Go near ignores ORBIT's own camera (it
+switches to WALK) and keeps your height.
+
+**For the operator to try on DEV** (phone, desktop-site mode, laptop), with
+`?halo-proto` added to the address: long press and right-click on objects near
+and far; a short tap and a drag still behaving as before; Go near; the new
+icon; whether the ring's size and the 500 ms feel right.
