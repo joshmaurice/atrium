@@ -63,6 +63,12 @@ export function installObjectHaloProto(deps) {
   let items = []          // [{ el, … }]
   let raf = 0
   let hiddenPanels = []
+  // The finger that opened the ring is still down when it appears; its release
+  // must not press the item that happens to be under it (found in the harness:
+  // the release clicked Move). Items ignore clicks until that finger is up,
+  // and for a moment after.
+  let holdingId = null
+  let quietUntil = 0
 
   scrim.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); close() })
   scrim.addEventListener('click', (e) => e.stopPropagation())
@@ -108,6 +114,7 @@ export function installObjectHaloProto(deps) {
     p.hintTimer = setTimeout(() => showHint(p.x, p.y), HINT_MS)
     p.timer = setTimeout(() => {
       presses.delete(e.pointerId)
+      holdingId = e.pointerId
       hideHint()
       resetTouch()             // the finger is now the halo's, not a look
       openAt(p.x, p.y)
@@ -119,7 +126,10 @@ export function installObjectHaloProto(deps) {
     if (p && Math.hypot(e.clientX - p.x, e.clientY - p.y) >= touchSlop()) cancelPress(e.pointerId)
   }, true)
   for (const type of ['pointerup', 'pointercancel']) {
-    document.addEventListener(type, (e) => cancelPress(e.pointerId), true)
+    document.addEventListener(type, (e) => {
+      cancelPress(e.pointerId)
+      if (e.pointerId === holdingId) { holdingId = null; quietUntil = performance.now() + 350 }
+    }, true)
   }
   function cancelPress(id) {
     const p = presses.get(id)
@@ -224,6 +234,7 @@ export function installObjectHaloProto(deps) {
       if (it.opens) b.append(el('span', { class: 'ohalo-opens', 'aria-hidden': 'true' }))
       b.addEventListener('click', (e) => {
         e.stopPropagation()
+        if (holdingId !== null || performance.now() < quietUntil) return
         it.run()
         // a verb that leaves the ring open (Duplicate, Group, Hide…) redraws it
         // around whatever is selected now, so its items are current
