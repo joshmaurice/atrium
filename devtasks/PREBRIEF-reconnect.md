@@ -20,6 +20,23 @@ disconnected from the world you were in.
   itself. Either way the page, on its return, finds the socket closed, or
   still believes it's open when it isn't.
 
+**On a laptop (the operator, ~08:48 PT: "what about laptops?"):** the
+server's keepalive is a WebSocket protocol ping (`ws.ping()`,
+`session.js` ~1877), which the browser answers by itself, with none of the
+page's code running. So a laptop tab left in the background, even hidden,
+stays connected, unlike a phone, whose whole browser is paused. A laptop
+drops in other ways, and the same missing reconnect leaves it disconnected:
+- **a deploy or a server restart**: every connected page drops at once (the
+  commonest drop on a laptop, and nothing brings anyone back today);
+- **sleep** (the lid closed): on waking, the socket is gone, or looks open
+  until the network notices;
+- **the network changing or dropping** (another Wi-Fi, a VPN, a hotspot).
+
+On waking, the page may already be "in view", so no visibility change fires.
+So the triggers include the network coming back (`online`) and **a wake**:
+the page notices that its own timer fired far later than it should have (a
+gap of, say, more than 10 s), and checks the connection as in RC-L6.
+
 **What already exists to build on:**
 - One connect path, `trackConnect` (`app.js` ~1700), with its sign-in check;
   the `som:desync` resync (`app.js` ~1473) already reconnects to
@@ -37,7 +54,8 @@ Recommendations first; the operator decides.
 
 **RC-L1. When to reconnect.**
 (a) **Recommended:** when the page comes back into view, when the network
-comes back (`online`), and after a drop while you're looking at it, with
+comes back (`online`), after a wake from sleep (a laptop: its timer gap),
+and after a drop while you're looking at it (a deploy, say), with
 growing waits between tries (1, 2, 4, 8, 15, 30 s). Tries pause while the
 page is hidden and start again when it's shown. After about 2 minutes of
 failed tries in view, stop and offer a button.
@@ -66,7 +84,8 @@ world's spawn point, as a fresh arrival does now.
 - No notice when it comes back, other than the chip.
 
 **RC-L6. A connection that only looks alive.** **Recommended:** when the
-page comes back into view while it believes it's connected, it sends a ping.
+page comes back into view, or wakes, while it believes it's connected, it
+sends a ping.
 With no answer within 5 s, the connection is treated as dropped (closed and
 reconnected), as in RC-L1.
 
