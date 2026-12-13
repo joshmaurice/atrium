@@ -205,7 +205,7 @@ with sync_playwright() as p:
     vis = pg.evaluate("fetch('/api/worlds').then(r => r.json()).then(a => (a.worlds ?? a).find(w => w.slug === 'garden').visibility)")
     check('the switch in the world halo sets the world private', vis == 'private', vis)
     press(pg, '#halo-planet'); time.sleep(0.35)
-    lbl = pg.text_content('#halo-arc .halo-item[data-id="visibility"] .halo-label')
+    lbl = pg.text_content('#halo-arc .halo-item[data-id="visibility"] .halo-label').rstrip('…')   # halos-2 R20 adds '…' to an item that opens something
     check('back on the halo, the item follows it (Private)', lbl == 'Private', lbl)
     press(pg, '#halo-planet'); time.sleep(0.3)
     check('the icon again, on the halo, closes it', not pg.evaluate('window.__halos.isOpen()'))
@@ -400,7 +400,7 @@ with sync_playwright() as p:
     rp.evaluate(setvis, 'public'); time.sleep(0.3)
     rp.evaluate(VISJS); time.sleep(1.2)
     open_halo(rp, 'world')
-    lbl = rp.text_content('#halo-arc .halo-item[data-id="visibility"] .halo-label')
+    lbl = rp.text_content('#halo-arc .halo-item[data-id="visibility"] .halo-label').rstrip('…')   # halos-2 R20 adds '…' to an item that opens something
     check('and made public again, shows Public when the page comes back into view', lbl == 'Public', lbl)
     rp.keyboard.press('Escape')
     check('no page errors (the review checks)', not rerrs, rerrs)
