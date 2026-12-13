@@ -27,6 +27,11 @@ note (§11a.1); the ground opens its own halo; the ring over the chips is
 fine; nesting with a default halo per item (§11a.5); a stronger dimming with
 the object left bright; and §7's recommendations accepted (~18:39 PT).
 
+**Tests on the code at DEV (`8443b75`), run ~20:05 PT:** `@atrium/som` 300
+pass; `@atrium/behaviors` 269 pass; **every server test file, run one at a
+time, 1,072 pass, 0 fail**; the app suite 1,988 pass, 1 skipped (at
+`07853ab`, the same code).
+
 ## 4. Next
 1. **The fresh-agent check: done.** 2 must-fix, 7 should-fix, 3 nits, all
    fixed at `07853ab` (`devtasks/REVIEW-halos-2-fresh.md`, with what was done).
