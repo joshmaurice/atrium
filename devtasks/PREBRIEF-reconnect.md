@@ -209,3 +209,9 @@ At `2489159`: 2 must-fix, 6 should-fix, 7 nits (`REVIEW-reconnect-duet.md`).
 777; `reconnect/rc.py` (now also a failed Connect elsewhere, and Stop) at
 desktop and phone; `h2.py`, `s13.py`, `fixes.py`, `touch-nav/tn.py` (58),
 `h1.py` (74) and `signin-sync/c.py` (22): all pass.
+
+## 7. DEV accepted (the operator, 2026-12-13 ~13:15 PT)
+`258b34e` on DEV, healthy. The operator: the automatic reconnect works; a
+laptop's lid closed and opened reconnects by itself (S-3's hand check); a
+reloaded phone tab lands back in the same world. MAIN and then PROD get
+`258b34e`; notes after it stay on the branch.
