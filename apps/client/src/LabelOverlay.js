@@ -2,6 +2,7 @@
 // Copyright (c) 2026 Tony Parisi / Metatron Studio. See LICENSE in repo root.
 
 import * as THREE from 'three'
+import { labelLook } from './label-distance.js'   // halo-groups HG7
 
 const LABEL_HEIGHT_OFFSET = 2.2   // meters above somNode.translation (capsule is ~2m tall)
 
@@ -34,6 +35,7 @@ export class LabelOverlay {
       position:      'absolute',
       pointerEvents: 'none',
       transform:     'translate(-50%, -100%)',
+      transformOrigin: '50% 100%',   // HG7 — it shrinks toward the point it marks
       color:         '#fff',
       fontSize:      '12px',
       fontFamily:    "'Cascadia Code', 'Fira Code', monospace",
@@ -59,15 +61,21 @@ export class LabelOverlay {
   update() {
     const w = this._container.clientWidth
     const h = this._container.clientHeight
+    const camera = this._getCamera()
+    // HG7 — the camera's place in the world (third person: behind the avatar)
+    const eye = camera.getWorldPosition ? camera.getWorldPosition(this._eye ??= new THREE.Vector3()) : null
     for (const { div, somNode, heightOffset } of this._labels.values()) {
       const t   = somNode.translation ?? [0, 0, 0]
       const pos = new THREE.Vector3(t[0], t[1] + heightOffset, t[2])
-      pos.project(this._getCamera())
+      const look = labelLook(eye ? pos.distanceTo(eye) : NaN)
+      pos.project(camera)
 
-      if (pos.z > 1) {
+      if (pos.z > 1 || !look.visible) {
         div.style.display = 'none'
         continue
       }
+      div.style.transform = look.scale === 1 ? 'translate(-50%, -100%)' : `translate(-50%, -100%) scale(${look.scale.toFixed(3)})`
+      div.style.opacity = look.opacity === 1 ? '' : look.opacity.toFixed(3)
 
       const x = ( pos.x * 0.5 + 0.5) * w
       const y = (-pos.y * 0.5 + 0.5) * h
