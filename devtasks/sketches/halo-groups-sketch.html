@@ -1,0 +1,259 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Halo groups sketch</title>
+<meta name="claude:search" content="A throwaway interactive sketch of a ring menu (a halo) around a 3D object in a dark scene, used to compare two ways a group item opens its own items and three visual marks for group items. Tap or right-click the ring's round buttons to try it; switches at the top change the layout and the mark. Resembles a radial or pie menu prototype.">
+<style>
+:root{color-scheme:dark;--bg:#0b0b12;--ink:#e2e8f0;--muted:#94a3b8;--violet:#7c3aed;--lilac:#a78bfa;--card:rgba(30,27,46,0.96)}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow-x:clip}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+header{padding:14px 16px 8px;max-width:900px;margin:0 auto}
+h1{font-size:22px;line-height:1.15;margin:0 0 4px;font-weight:650}
+header p{margin:0;color:var(--muted);font-size:14px}
+.ctl{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;margin-top:10px}
+.seg{display:flex;border:1px solid #475569;border-radius:999px;overflow:hidden}
+.seg span{padding:0 10px;color:var(--muted);font-size:13px;align-self:center}
+.seg button{font:inherit;font-size:14px;color:var(--ink);background:transparent;border:0;border-left:1px solid #334155;padding:0 14px;min-height:40px;cursor:pointer}
+.seg button[aria-pressed=true]{background:var(--violet);color:#fff}
+.seg button:focus-visible{outline:2px solid var(--lilac);outline-offset:-2px}
+</style>
+<header>
+  <h1>Halo groups: a sketch to judge by eye</h1>
+  <p>Tap <b>Arrange</b> to open the group. Tap any other item to use it. Right-click or long-press any item for its own halo. Tap outside or press Esc to step back.</p>
+  <div class="ctl">
+    <div class="seg" role="group" aria-label="How a group opens"><span>Opens as</span>
+      <button id="lay-a" aria-pressed="true">Small ring</button><button id="lay-b" aria-pressed="false">Replaces the ring</button></div>
+    <div class="seg" role="group" aria-label="The group mark"><span>Mark</span>
+      <button id="mk-spokes" aria-pressed="true">Spokes</button><button id="mk-circles" aria-pressed="false">Circles</button><button id="mk-ring" aria-pressed="false">Bold ring</button></div>
+  </div>
+</header>
+
+<style>
+#stage{position:relative;height:min(78vh,600px);min-height:470px;max-width:900px;margin:6px auto 0;overflow:hidden;
+  background:radial-gradient(ellipse at 50% 120%,#1e293b 0,#0f172a 45%,#070710 100%);border-block:1px solid #1e293b;touch-action:manipulation;
+  -webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+#floor{position:absolute;left:0;right:0;bottom:0;height:38%;background:repeating-linear-gradient(90deg,transparent 0 46px,rgba(99,102,241,.13) 46px 47px),linear-gradient(#111827,#1f2937)}
+#crate{position:absolute;width:132px;height:132px;transform:translate(-50%,-50%)}
+#dim{position:absolute;inset:0;background:rgba(0,0,0,.45);-webkit-mask:radial-gradient(circle at var(--mx) var(--my),transparent 74px,#000 76px);mask:radial-gradient(circle at var(--mx) var(--my),transparent 74px,#000 76px)}
+.layer{position:absolute;inset:0;transition:opacity 140ms;pointer-events:none}
+.layer .it{pointer-events:auto}
+.layer.under{opacity:.3}
+.it{position:absolute;width:54px;height:54px;margin:-27px 0 0 -27px;padding:0;border-radius:50%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;
+  background:var(--card);border:1px solid var(--violet);color:var(--ink);cursor:pointer;font:inherit;transition:transform 140ms ease-out,opacity 140ms;touch-action:manipulation;-webkit-touch-callout:none}
+.it:hover{background:rgba(46,16,101,.96)}
+.it:focus-visible{outline:2px solid var(--lilac);outline-offset:3px}
+.it.danger{border-color:#ef4444}
+.it.lit{z-index:3;background:rgba(46,16,101,.98);box-shadow:0 0 0 2px var(--lilac)}
+.it.sel{background:rgba(46,16,101,.98)}
+.it .g{font-size:19px;line-height:1}
+.it .t{font-size:9px;color:#cbd5e1;max-width:52px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.it .opens{position:absolute;right:3px;top:3px;width:8px;height:8px;border-radius:50%;background:var(--lilac);border:1.5px solid #0f172a}
+.it svg.mark{position:absolute;left:50%;top:50%;width:96px;height:96px;margin:-48px 0 0 -48px;pointer-events:none;overflow:visible}
+.lbl{position:absolute;transform:translate(-50%,-50%);white-space:nowrap;font-size:13px;color:var(--ink);background:rgba(15,23,42,.9);border:1px solid #475569;border-radius:11px;padding:3px 10px;pointer-events:none}
+.card{position:absolute;z-index:6;min-width:150px;max-width:min(260px,calc(100% - 16px));padding:10px 12px 12px;background:rgba(10,10,14,.97);border:1px solid var(--violet);border-radius:12px;box-shadow:0 4px 18px rgba(0,0,0,.5)}
+.card b{display:inline-block;font-weight:500;font-size:13px;background:rgba(15,23,42,.9);border:1px solid #475569;border-radius:11px;padding:2px 10px;margin-bottom:6px}
+.card p{margin:0;font-size:12.5px;line-height:1.4;color:#cbd5e1}
+#toast{position:absolute;left:50%;bottom:14px;transform:translateX(-50%);z-index:8;background:rgba(15,23,42,.94);border:1px solid #334155;border-radius:999px;padding:7px 14px;font-size:13px;white-space:nowrap;max-width:calc(100% - 24px);overflow:hidden;text-overflow:ellipsis;opacity:0;transition:opacity 160ms;pointer-events:none}
+#toast.on{opacity:1}
+#sample{position:absolute;left:10px;top:8px;font-size:12px;color:#64748b;pointer-events:none}
+</style>
+<div id="stage" aria-label="The object's halo">
+  <div id="floor"></div>
+  <svg id="crate" viewBox="0 0 132 132" aria-hidden="true">
+    <polygon points="66,8 122,36 66,64 10,36" fill="#b7793e"/>
+    <polygon points="10,36 66,64 66,124 10,96" fill="#8a5a2b"/>
+    <polygon points="122,36 66,64 66,124 122,96" fill="#a26a33"/>
+    <path d="M10 36 66 64 122 36M66 64v60M24 43v60M108 43v60M38 22l56 28M94 22 38 50" stroke="#5b3a1a" stroke-width="2.5" fill="none" opacity=".55"/>
+  </svg>
+  <div id="dim"></div>
+  <div id="ring" class="layer"></div>
+  <div id="sub" class="layer"></div>
+  <div id="cards"></div>
+  <div id="toast" role="status"></div>
+  <div id="sample">A sketch: nothing here is connected to a world</div>
+</div>
+
+<style>
+#compare{max-width:900px;margin:0 auto;padding:16px 16px 28px}
+#compare h2{font-size:16px;margin:0 0 4px;font-weight:600}
+#compare p{margin:0 0 12px;color:var(--muted);font-size:14px}
+.row{display:flex;flex-wrap:wrap;gap:22px 34px;align-items:flex-start}
+.cell{display:flex;flex-direction:column;align-items:center;gap:22px;width:96px}
+.cell .it{position:relative;margin:24px 0 0}
+.cell span{font-size:13px;color:var(--muted);text-align:center}
+</style>
+<section id="compare">
+  <h2>The three marks side by side</h2>
+  <p>Only a pure group carries a mark. Move, beside them, has an action of its own, so it has none.</p>
+  <div class="row" id="marks"></div>
+</section>
+
+<script>
+{
+const stage = document.getElementById('stage'), ring = document.getElementById('ring'), sub = document.getElementById('sub')
+const cards = document.getElementById('cards'), toast = document.getElementById('toast'), crate = document.getElementById('crate'), dim = document.getElementById('dim')
+const ARRANGE = { id: 'arrange', g: '◈', t: 'Arrange', note: 'Move, Rotate and Scale: everything that places it.', items: [
+  { id: 'move', g: '✥', t: 'Move', note: 'Move it with the handles' },
+  { id: 'rotate', g: '⟳', t: 'Rotate', note: 'Turn it with the handles' },
+  { id: 'scale', g: '⤢', t: 'Scale', note: 'Resize it with the handles' },
+] }
+const ITEMS = [ARRANGE,
+  { id: 'duplicate', g: '⧉', t: 'Duplicate', note: 'Make a copy of it here' },
+  { id: 'copy', g: '⎘', t: 'Copy', note: 'Copy it, to paste here or in another world' },
+  { id: 'group', g: '▣', t: 'Group', note: 'Put it in a new group' },
+  { id: 'hide', g: '◌', t: 'Hide', note: 'Hide it from everyone' },
+  { id: 'use', g: '☝', t: 'Use', note: 'Do what it does when tapped' },
+  { id: 'details', g: '☰', t: 'Details', note: 'Its name, numbers, model, animation and behaviour', sheet: true },
+  { id: 'near', g: '➜', t: 'Go near', note: 'Move yourself close to it' },
+  { id: 'delete', g: '✕', t: 'Delete', note: 'Delete it from this world', danger: true },
+]
+let layout = 'a', mark = 'spokes', open = null, stack = []
+
+function markSvg(kind) {
+  const c = '#a78bfa', cx = 48, cy = 48
+  let s = ''
+  if (kind === 'spokes') for (let k = 0; k < 6; k++) {
+    const a = (k * 60 + 30) * Math.PI / 180, x1 = cx + 28 * Math.cos(a), y1 = cy + 28 * Math.sin(a), x2 = cx + 37 * Math.cos(a), y2 = cy + 37 * Math.sin(a)
+    s += `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${c}" stroke-width="2.5" stroke-linecap="round"/><circle cx="${cx + 40 * Math.cos(a)}" cy="${cy + 40 * Math.sin(a)}" r="4.2" fill="${c}"/>`
+  }
+  if (kind === 'circles') for (let k = 0; k < 8; k++) {
+    const a = (k * 45 + 22.5) * Math.PI / 180
+    s += `<circle cx="${cx + 35 * Math.cos(a)}" cy="${cy + 35 * Math.sin(a)}" r="4" fill="none" stroke="${c}" stroke-width="2"/>`
+  }
+  if (kind === 'ring') s = `<circle cx="${cx}" cy="${cy}" r="32.5" fill="none" stroke="${c}" stroke-width="3.5"/>`
+  return `<svg class="mark" viewBox="0 0 96 96" aria-hidden="true">${s}</svg>`
+}
+function btn(it, x, y, extra = '') {
+  // an open group shows its real items, so its mark steps aside
+  const marked = it.items && !extra.includes('lit')
+  return `<button class="it${it.danger ? ' danger' : ''}${extra}" data-id="${it.id}" style="left:${x}px;top:${y}px" title="${it.note}" aria-label="${it.t}${it.sheet ? '…' : ''}${it.items ? ' (a group)' : ''}">${marked ? markSvg(mark) : ''}<span class="g" aria-hidden="true">${it.g}</span><span class="t">${it.t}${it.sheet ? '…' : ''}</span>${it.sheet ? '<span class="opens"></span>' : ''}</button>`
+}
+function geo() {
+  const w = stage.clientWidth, h = stage.clientHeight
+  const cx = w / 2, cy = h * 0.55, R = Math.min(132, Math.max(112, w * 0.3))
+  return { w, h, cx, cy, R }
+}
+function at(i, n, cx, cy, R) { const a = -Math.PI / 2 + i * 2 * Math.PI / n; return [cx + R * Math.cos(a), cy + R * Math.sin(a), a] }
+function find(id) { return ITEMS.find((i) => i.id === id) ?? ARRANGE.items.find((i) => i.id === id) ?? (id === 'back' ? { id: 'back', t: 'Back', note: 'Back to the object\'s ring' } : null) }
+
+function draw() {
+  const { cx, cy, R } = geo()
+  crate.style.left = cx + 'px'; crate.style.top = cy + 'px'
+  dim.style.setProperty('--mx', cx + 'px'); dim.style.setProperty('--my', cy + 'px')
+  let h = ''
+  if (open && layout === 'b') {
+    const list = [...ARRANGE.items, { id: 'back', g: '↩', t: 'Back', note: 'Back to the object\'s ring' }]
+    list.forEach((it, i) => { const [x, y] = at(i, list.length, cx, cy, R); h += btn(it, x, y) })
+    h += `<div class="lbl" style="left:${cx}px;top:${cy + R + 46}px">Crate › Arrange</div>`
+    ring.innerHTML = h; ring.classList.remove('under'); sub.innerHTML = ''
+    return
+  }
+  ITEMS.forEach((it, i) => { const [x, y] = at(i, ITEMS.length, cx, cy, R); h += btn(it, x, y, open && it.id === 'arrange' ? ' lit' : '') })
+  h += `<div class="lbl" style="left:${cx}px;top:${cy + R + 46}px">Crate</div>`
+  ring.innerHTML = h
+  ring.classList.toggle('under', !!open)
+  if (open) {
+    // layout (a): the group's own small ring around Arrange, facing away from the object
+    const [ax, ay, a] = at(0, ITEMS.length, cx, cy, R)
+    let s = btn(ARRANGE, ax, ay, ' lit')
+    ARRANGE.items.forEach((it, i) => {
+      const b = a + (i - 1) * 0.95, x = ax + 66 * Math.cos(b), y = ay + 66 * Math.sin(b)
+      s += btn(it, x, y)
+    })
+    s += `<div class="lbl" style="left:${ax}px;top:${ay + 46}px">Arrange</div>`
+    sub.innerHTML = s
+  } else sub.innerHTML = ''
+}
+
+let tt = 0
+function say(msg) { toast.textContent = msg; toast.classList.add('on'); clearTimeout(tt); tt = setTimeout(() => toast.classList.remove('on'), 1800) }
+const DOES = { move: 'Move: the handles appear', rotate: 'Rotate: the turning handles appear', scale: 'Scale: the sizing handles appear',
+  duplicate: 'Duplicate: a copy appears beside it', copy: 'Copy: copied', group: 'Group: put in a new group', hide: 'Hide: hidden from everyone',
+  use: 'Use: it does its thing', details: 'Details…: the panel opens', near: 'Go near: you walk over', delete: 'Delete: gone (undo to bring it back)', back: '' }
+
+function use(id) {
+  if (id === 'arrange') { openGroup(); return }
+  if (id === 'back') { stepBack(); return }
+  const wasOpen = !!open
+  closeAll()
+  say((DOES[id] || id) + (wasOpen ? ' (and the ring closes)' : ''))
+}
+function openGroup() { open = 'arrange'; cards.innerHTML = ''; stack = []; draw(); say('Arrange: its items around it') }
+function stepBack() {
+  if (stack.length) { stack.pop().remove(); return }
+  if (open) { open = null; draw() }
+}
+function closeAll() { cards.innerHTML = ''; stack = []; if (open) { open = null; draw() } }
+function halo(id, el) {
+  const it = find(id); if (!it) return
+  if (it.items) { openGroup(); return }   // a pure group: its halo is the ring of its items
+  const c = document.createElement('div')
+  c.className = 'card'
+  c.innerHTML = `<b>${it.t}${it.sheet ? '…' : ''}</b><p>${it.note}${it.sheet ? ' (opens more)' : ''}</p>`
+  cards.append(c)
+  const r = el.getBoundingClientRect(), s = stage.getBoundingClientRect()
+  let x = r.right - s.left + 8, y = r.top - s.top + r.height / 2 - c.offsetHeight / 2
+  if (x + c.offsetWidth > s.width - 8) x = r.left - s.left - 8 - c.offsetWidth
+  c.style.left = Math.max(8, x) + 'px'; c.style.top = Math.min(Math.max(8, y), s.height - c.offsetHeight - 8) + 'px'
+  stack.push(c)
+}
+
+// a tap uses it; a right-click or a long press opens its halo
+let pressTimer = 0, pressed = null, longFired = false, sx = 0, sy = 0
+stage.addEventListener('pointerdown', (e) => {
+  const b = e.target.closest('.it'); longFired = false
+  if (!b) return
+  pressed = b; sx = e.clientX; sy = e.clientY
+  if (e.pointerType !== 'mouse') pressTimer = setTimeout(() => { longFired = true; halo(b.dataset.id, b) }, 500)
+})
+stage.addEventListener('pointermove', (e) => { if (pressTimer && Math.hypot(e.clientX - sx, e.clientY - sy) > 10) { clearTimeout(pressTimer); pressTimer = 0 } })
+stage.addEventListener('pointerup', () => { clearTimeout(pressTimer); pressTimer = 0 })
+stage.addEventListener('pointercancel', () => { clearTimeout(pressTimer); pressTimer = 0 })
+stage.addEventListener('contextmenu', (e) => {
+  e.preventDefault()
+  const b = e.target.closest('.it')
+  if (b && !longFired) halo(b.dataset.id, b)
+})
+stage.addEventListener('click', (e) => {
+  if (longFired) { longFired = false; return }
+  const b = e.target.closest('.it')
+  if (b) { if (stack.length) stack.pop().remove(); use(b.dataset.id); return }
+  if (e.target.closest('.card')) return
+  stepBack()
+})
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') stepBack()
+  const b = document.activeElement?.closest?.('.it')
+  if (b && (e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10'))) { e.preventDefault(); halo(b.dataset.id, b) }
+})
+
+function setPressed(ids, on) { for (const id of ids) document.getElementById(id).setAttribute('aria-pressed', String(id === on)) }
+for (const [id, v] of [['lay-a', 'a'], ['lay-b', 'b']]) document.getElementById(id).addEventListener('click', () => { layout = v; setPressed(['lay-a', 'lay-b'], id); draw() })
+const MK = [['mk-spokes', 'spokes'], ['mk-circles', 'circles'], ['mk-ring', 'ring']]
+function setMark(v) { mark = v; setPressed(MK.map((m) => m[0]), MK.find((m) => m[1] === v)[0]); draw(); drawMarks() }
+for (const [id, v] of MK) document.getElementById(id).addEventListener('click', () => setMark(v))
+
+function drawMarks() {
+  const keep = mark
+  const cells = [['spokes', 'Spokes with knobs'], ['circles', 'A ring of circles'], ['ring', 'A bold ring']].map(([k, name]) => {
+    mark = k
+    return `<div class="cell"><button class="it${k === keep ? ' sel' : ''}" data-mk="${k}" aria-label="Use ${name}">${markSvg(k)}<span class="g" aria-hidden="true">◈</span><span class="t">Arrange</span></button><span>${name}</span></div>`
+  }).join('')
+  mark = keep
+  document.getElementById('marks').innerHTML = cells + `<div class="cell"><button class="it" tabindex="-1" aria-hidden="true"><span class="g">✥</span><span class="t">Move</span></button><span>Move (no mark)</span></div>`
+}
+document.getElementById('marks').addEventListener('click', (e) => { const b = e.target.closest('[data-mk]'); if (b) setMark(b.dataset.mk) })
+
+const ro = new ResizeObserver(draw); ro.observe(stage)
+draw(); drawMarks()
+}
+</script>
+</body>
+</html>

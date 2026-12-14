@@ -1,6 +1,6 @@
 # Pre-brief: halo groups (round "halo-groups", HG)
 
-**Draft 0.1, 2026-12-13 ~19:40 PT.** Branch `claude/halo-groups`, from `main`
+**Draft 0.2, 2026-12-13 ~20:05 PT: recommendations accepted; the sketch is up.** Branch `claude/halo-groups`, from `main`
 at `258b34e` (reconnect, released). The operator chose this round (~19:25 PT)
 after asking for the big picture first. The thinking behind it is in
 `NOTES-2026-12-13-halo-groups-and-agenda.md` §1–4.
@@ -111,3 +111,28 @@ sizes. The operator picks before the real build.
   and replaceable (HG-L6).
 - **HG6** The keyboard as HG-L7.
 - **HG7** (optional) Labels shrink and fade with distance (HG-L8).
+
+## 6. Decided, and the sketch (~20:00 PT)
+**The recommendations HG-L1 to HG-L9 are accepted** (the operator, by voice,
+~20:00 PT). HG-L2 (the layout) and HG-L5 (the mark) are for the sketch to
+settle.
+
+**The sketch** (HG-L9) is a standalone page, not the real page behind a flag
+as in halos-2: it is about looks (the layout and the mark), and a standalone
+page reaches the operator's phone at once, with no DEV deploy.
+`devtasks/sketches/halo-groups-sketch.html`, published privately at
+https://claude.ai/artifact/C6vWQ1nk4irHopVubMc8u2 . It has the Edit ring
+(Arrange first, then Duplicate, Copy, Group, Hide, Use, Details…, Go near,
+Delete) around a crate, with switches for the layout (a small ring, or
+replacing the ring) and the mark (spokes, circles, a bold ring), and the
+three marks side by side under it. Tap, right-click and long press behave as
+HG-L1; Esc and a tap outside step back.
+
+**Found while making it:**
+- An open group shows its real items, so its mark steps aside while it is
+  open: the spokes otherwise ran into its label and its items.
+- Arrange needs its own icon (it had Move's). The sketch uses ◈.
+
+Checked at 390 × 844 with touch and at 1100 × 800: opening Arrange, using
+Rotate from it (the ring closes), the replacing layout with Back, an item's
+card on right-click, no page errors.
