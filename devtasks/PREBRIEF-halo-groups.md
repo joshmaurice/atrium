@@ -218,3 +218,12 @@ desktop, phone and landscape; `h2.py` (desktop, phone), `s13.py`, `fixes.py`,
   closed its small ring, a right-click did nothing. Now a right-click or a
   long press on it closes it too, as a tap does (`hg.py` checks it at all
   three sizes).
+- **No text selection on a long press (2026-12-14 ~06:40 PT, on DEV at
+  `b00080d`):** Chrome on Android drew its text-selection handles beside the
+  ring after a long press. Nothing over the 3D view can be selected now except
+  the world's address, the panels and the fields to type in; while a halo is
+  open or a long press is under way no selection starts, and any is cleared
+  when the press opens a halo (`hg.py` 4b, at all three sizes).
+- **Teleporter labels "stop shrinking":** seen on `b00080d`, which still had
+  the names' rule for pads (down to ¾, then a fade at 80–120 m). The half-rate
+  rule with no minimum is `2b32df7`, not yet on DEV.

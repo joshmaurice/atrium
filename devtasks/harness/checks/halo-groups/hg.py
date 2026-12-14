@@ -192,6 +192,21 @@ with sync_playwright() as p:
 
     check('N-1: the ring\'s Arrange says it is expanded while open', item(pg, 'Arrange').get_attribute('aria-expanded') == 'true')
 
+    # 4b. the operator on DEV (2026-12-14): a long press drew text-selection handles.
+    # Nothing selected after the press; the view's own text can't be selected, nor
+    # can any selection start while the halo is open; the world's address and the
+    # fields to type in still can.
+    SEL = """() => {
+      const us = (q) => { const e = document.querySelector(q); return e ? getComputedStyle(e).userSelect || getComputedStyle(e).webkitUserSelect : null }
+      const starts = (q) => { const e = document.querySelector(q); if (!e) return null; const t = e.firstChild || e; const ev = new Event('selectstart', { bubbles: true, cancelable: true }); t.dispatchEvent(ev); return !ev.defaultPrevented }
+      return { selected: String(getSelection()), hud: us('#hud-world'), item: us('.ohalo-sub .ohalo-item'), sublabel: us('.ohalo-sub-label'),
+               address: us('#hud-address'), field: us('#ep-name'), hudStarts: starts('#hud-world'), fieldStarts: starts('#ep-name') }
+    }"""
+    sel = pg.evaluate(SEL)
+    check('long press: no text selected, and the view\'s text, the items and the group\'s name are not selectable', sel['selected'] == '' and sel['hud'] == 'none' and sel['item'] == 'none' and sel['sublabel'] == 'none', sel)
+    check('long press: no selection starts while the halo is open, but a field to type in still can', sel['hudStarts'] is False and sel['fieldStarts'] is True, sel)
+    check('the world\'s address and the fields stay selectable', sel['address'] == 'text' and sel['field'] == 'text', sel)
+
     # 5. an item's own halo from inside the group, then Escape back level by level
     ctx_on(pg, cdp, sub_item(pg, 'scale'))
     ih = pg.evaluate(ITEMH)

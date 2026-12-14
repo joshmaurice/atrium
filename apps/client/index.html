@@ -737,6 +737,12 @@
   /* ── halos-2 ─────────────────────────────────────────────────────────── */
   /* R15 — no callout or text selection on a long press on the view */
   #viewport canvas { -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; }
+  /* the operator on DEV, 2026-12-14: a long press on the halo drew the text
+     selection's handles; nothing over the 3D view is text to select, except the
+     world's address, the panels and fields to type in */
+  #viewport { -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; }
+  #viewport input, #viewport textarea, #viewport [contenteditable], #hud-address,
+  #edit-panel, #inspect-panel, #tp-fail-panel { -webkit-touch-callout: default; user-select: text; -webkit-user-select: text; }
   /* R20 — the dot on an item that opens something */
   .halo-opens { display: none; }
   .halo-item.halo-sheet-item .halo-opens, .ohalo-opens {

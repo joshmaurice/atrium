@@ -112,6 +112,20 @@ export function createObjectHalo(deps) {
   // R14, R15 — the browser's own menu never on the view
   canvas.addEventListener('contextmenu', (e) => e.preventDefault())
 
+  // No text selection while a halo is open or a long press is under way (the
+  // operator on DEV, 2026-12-14: Chrome on Android drew its selection handles
+  // beside the ring). Fields to type in keep theirs.
+  const editable = (t) => !!t?.closest?.('input, textarea, [contenteditable]:not([contenteditable="false"])')
+  document.addEventListener('selectstart', (e) => {
+    const t = e.target?.nodeType === 1 ? e.target : e.target?.parentElement
+    if ((node || press.armed || pressTargets.size) && !editable(t)) e.preventDefault()
+  }, true)
+  const clearSelection = () => {
+    if (editable(document.activeElement)) return
+    const sel = window.getSelection?.()
+    if (sel && sel.rangeCount) sel.removeAllRanges()
+  }
+
   // R22 — Escape steps back one level (R27), then closes the ring
   window.addEventListener('keydown', (e) => {
     if (e.key !== 'Escape') return
@@ -155,7 +169,7 @@ export function createObjectHalo(deps) {
   document.addEventListener('contextmenu', (e) => {
     const target = e.target.closest?.('.ohalo-item, .halo-item, .ohalo-label')
     if (!target) return
-    e.preventDefault(); e.stopPropagation()
+    e.preventDefault(); e.stopPropagation(); clearSelection()
     // Chrome on Android sends its own contextmenu for a long press: R15's timer
     // already answers that one (the fresh check's S-7)
     if (press.armed || !press.canClick(performance.now())) return
@@ -196,6 +210,7 @@ export function createObjectHalo(deps) {
     const { hint: hints, open } = press.tick(performance.now())
     for (const h of hints) showHint(h.x, h.y)
     if (open) {
+      clearSelection()   // anything the browser selected while the finger was down
       const target = pressTargets.get(open.id)
       pressTargets.delete(open.id)
       hideHint()
