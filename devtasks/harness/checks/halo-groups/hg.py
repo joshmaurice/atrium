@@ -207,7 +207,6 @@ with sync_playwright() as p:
     check('Escape: back to the ring', pg.evaluate(ITEMH) is None and bool(halo(pg)))
 
     # 5b. a tap on the lit Arrange steps back (S-4)
-    pg.keyboard.press('Escape'); time.sleep(0.2)
     press_item(item(pg, 'Arrange')); time.sleep(0.35)
     press_item(pg.locator('.ohalo-sub .ohalo-lit')); time.sleep(0.3)
     check('a tap on the lit Arrange steps back to the ring', pg.evaluate(ITEMH) is None and bool(halo(pg)) and item(pg, 'Arrange').get_attribute('aria-expanded') == 'false')
@@ -265,6 +264,8 @@ with sync_playwright() as p:
         print('   (no pitch put the object high enough to test M-1 here)')
     pg.evaluate('() => { stage.nav.pitch = -0.15 }'); time.sleep(0.3)
     t = pg.evaluate(FIND_JS, SKIP)[0]
+    if halo(pg): pg.keyboard.press('Escape'); time.sleep(0.2)
+    open_on(pg, cdp, t)
 
     # 6. using an item from inside the group: as from the ring (HG-L4)
     press_item(item(pg, 'Arrange')); time.sleep(0.35)

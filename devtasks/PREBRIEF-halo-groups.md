@@ -189,3 +189,26 @@ card on right-click, no page errors.
   `s13.py`, `fixes.py`, `touch-nav/tn.py` (58), `reconnect/rc.py`, halos-1's
   `h1.py` (74) and `signin-sync/c.py` (22) pass. Nothing on the server
   changed.
+
+## 9. The fresh check (Claude Duet, ~20:54 PT), what is done
+At `faf0de1`: 1 must-fix, 4 should-fix, 7 nits (`REVIEW-halo-groups-duet.md`).
+The rule (HG1) held.
+
+| ID | Done |
+| --- | --- |
+| M-1 | `groupRingLayout` takes the view: a fan that would cross an edge turns inward, the nearest turn first (5° steps), and an all-around ring or a fan that fits no way is pulled inside the edges; the label too. Model tests use the review's case (Arrange 37 px from the top of 1280 × 800) and phone portrait; `hg.py` pitches the view until the object is high (y 79–170 px), opens Arrange, finds all three items on screen and taps Rotate. |
+| S-1 | A group's level keeps its item, its buttons and its centre, and `place()` lays it out again every frame from where its item is now; `hg.py` turns the view (a phone rotated; 1000 × 700 on desktop) with the group open, and finds the lit item on the ring's Arrange and its items on screen. |
+| S-2 | Shift+F10 or the menu key on a halo item opens that item's own halo (`openHaloOf`), not the selection's ring; checked on Rotate inside Arrange. |
+| S-3 | `follow()` compares the whole tree (`flatItems`); an item's card is built from the item itself, so an item with an action that holds items shows them (`itemHalo` gives any item's items); a group inside a group fans away from its parent's centre. |
+| S-4 | The missing cases are in `hg.py`: high in the view, a resize with the group open, Shift+F10, a tap on the lit Arrange, focus back on the item a card came from, and what a check reads after stepping back. |
+| N-1 | `aria-expanded` on the ring's Arrange (true while open), "Arrange, 3 items", and the lit copy named "Close Arrange"; `aria-haspopup` dropped. |
+| N-2 | The mark is part of the button's hit area: a press on it opens the group (checked). |
+| N-3 | The small ring, the cards and their catchers are in the reduced-motion rule. |
+| N-4 | Each level keeps what checks read (`setRecord`), and stepping back restores the level below's whole record. |
+| N-5 | Labels shrink to 0.75 at the least (9 px), not 0.5. |
+| N-6 | Pad labels stay in sight twice as far (fade 80–120 m, `PAD_LABEL_RANGE`). **The operator's call: easy to change.** |
+| N-7 | A label's transform and opacity are written only when they change. |
+
+**Checks after the fixes:** the app suite 2,070 (1 skipped); `hg.py` at
+desktop, phone and landscape; `h2.py` (desktop, phone), `s13.py`, `fixes.py`,
+`tn.py` (58), `rc.py`, `h1.py` (74) and `c.py` (22): all pass.
