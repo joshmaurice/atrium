@@ -12,7 +12,7 @@
  * (R27). Every verb is the app's: `deps.run(id, node, point)` presses the
  * existing panel's button or does what a tap or a double-click does (R6).
  */
-import { objectItems, itemLabel, itemHalo, ringLayout, isGroup, groupRingLayout } from './halo-model.js'
+import { objectItems, itemLabel, itemHalo, ringLayout, isGroupItem, groupRingLayout } from './halo-model.js'
 import { createHaloPress, LONG_PRESS_MS, LONG_PRESS_HINT_MS } from './halo-press.js'
 
 const ITEM_PX = 54
@@ -297,7 +297,7 @@ export function createObjectHalo(deps) {
         e.stopPropagation()
         if (!press.canClick(performance.now())) return
         // HG1 — a pure group has no action: a tap opens its halo
-        if (isGroup(it)) { openGroup(b, it); return }
+        if (isGroupItem(it)) { openGroup(b, it); return }
         useItem(it)
       })
       ring.append(b)
@@ -307,7 +307,7 @@ export function createObjectHalo(deps) {
 
   /** One halo item's button: its icon and label; "…" (R20) or a group's mark (HG4). */
   function itemButton(it, extraClass = '') {
-    const group = isGroup(it)
+    const group = isGroupItem(it)
     const b = el('button', {
       class: 'ohalo-item' + (it.id === 'delete' ? ' ohalo-danger' : '') + (group ? ' ohalo-group' : '') + extraClass, type: 'button',
       title: it.title, 'data-id': it.id, 'data-kind': it.kind, 'data-label': it.label,
@@ -365,7 +365,7 @@ export function createObjectHalo(deps) {
       b.addEventListener('click', (e) => {
         e.stopPropagation()
         if (!press.canClick(performance.now())) return
-        if (isGroup(it)) { openGroup(b, it); return }
+        if (isGroupItem(it)) { openGroup(b, it); return }
         useItem(it)
       })
       sub.append(b)
@@ -528,7 +528,7 @@ export function createObjectHalo(deps) {
   function openCardFor(target) {
     // HG1 — a group's halo is the ring of its items, however it's asked for
     const asGroup = haloItemOf.get(target)
-    if (isGroup(asGroup)) {
+    if (isGroupItem(asGroup)) {
       if (target.classList.contains('ohalo-lit')) return   // already open
       openGroup(target, asGroup)
       return

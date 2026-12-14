@@ -202,7 +202,7 @@ export function groupItem(id, icon, label, title, items) {
 }
 
 /** HG1 — is this a pure group? */
-export function isGroup(item) {
+export function isGroupItem(item) {
   return item?.kind === 'group' && Array.isArray(item.items)
 }
 
@@ -248,7 +248,7 @@ export function objectItems(s) {
 /** Every item in the tree, groups' items included, in order (for a search by id). */
 export function flatItems(items) {
   const out = []
-  for (const it of items ?? []) { out.push(it); if (isGroup(it)) out.push(...flatItems(it.items)) }
+  for (const it of items ?? []) { out.push(it); if (isGroupItem(it)) out.push(...flatItems(it.items)) }
   return out
 }
 
@@ -271,7 +271,7 @@ export function itemHalo(item, { isObjectLabel = false, canRename = false } = {}
     ? (canRename ? 'This object\'s name. You can rename it.' : 'This object\'s name.')
     : (item?.title ? String(item.title) : '') + (item?.kind === 'sheet' ? ' (opens more)' : '')
   // HG1 — a group's halo holds its items
-  const items = isGroup(item) ? [...item.items] : []
+  const items = isGroupItem(item) ? [...item.items] : []
   if (isObjectLabel && canRename) items.push({ id: 'rename', icon: '✎', label: 'Rename', title: 'Give it a new name', kind: 'sheet', enabled: true })
   return { label, note, items }
 }

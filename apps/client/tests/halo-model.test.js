@@ -140,7 +140,7 @@ describe('the arc (R4, the sketch §11)', () => {
 })
 
 // ── halos-2 (PREBRIEF-halos-2.md §4, R17, R20, R25, R27) ───────────────────
-import { objectItems, itemLabel, itemHalo, ringLayout, groupItem, isGroup, flatItems, groupRingLayout } from '../src/halo-model.js'
+import { objectItems, itemLabel, itemHalo, ringLayout, groupItem, isGroupItem, flatItems, groupRingLayout } from '../src/halo-model.js'
 
 describe('the object halo (§4)', () => {
   const owner = { mode: 'edit', name: 'crate', canDuplicate: true, canCopy: true, canDelete: true, canGroup: true, visible: true }
@@ -149,10 +149,10 @@ describe('the object halo (§4)', () => {
   })
   test('HG3: Arrange is a pure group holding Move, Rotate and Scale', () => {
     const arrange = objectItems(owner)[0]
-    assert.equal(isGroup(arrange), true)
+    assert.equal(isGroupItem(arrange), true)
     assert.equal(arrange.kind, 'group')
     assert.deepEqual(ids(arrange.items), ['move', 'rotate', 'scale'])
-    assert.ok(arrange.items.every((i) => i.kind === 'run' && !isGroup(i)), 'its items have actions of their own')
+    assert.ok(arrange.items.every((i) => i.kind === 'run' && !isGroupItem(i)), 'its items have actions of their own')
     assert.deepEqual(ids(flatItems(objectItems(owner))).slice(0, 4), ['arrange', 'move', 'rotate', 'scale'])
   })
   test('R7: what can\'t be done is left out; a group; hidden; an action; far', () => {
