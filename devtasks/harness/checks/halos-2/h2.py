@@ -168,9 +168,10 @@ with sync_playwright() as p:
     pg.keyboard.press('Escape'); time.sleep(0.2)
     check('Escape again closes the ring', halo(pg) is None)
 
-    # 3. Move: the handles come
+    # 3. Move: the handles come (halo-groups HG3: Move is inside Arrange now)
     open_on(pg, cdp, t)
-    press_item(item(pg, 'Move')); time.sleep(0.3)
+    press_item(item(pg, 'Arrange')); time.sleep(0.3)
+    press_item(pg.locator('.ohalo-sub .ohalo-sub-item[data-id="move"]')); time.sleep(0.3)
     g = pg.evaluate(GIZMO)
     check('R16: Move shows the handles', bool(g) and g['enabled'] and g['visible'], g)
     open_on(pg, cdp, t)

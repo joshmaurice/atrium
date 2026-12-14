@@ -155,3 +155,37 @@ card on right-click, no page errors.
   about 200°, and otherwise go all around. The object's ring dims behind it;
   a tap outside or Escape steps back.
 - **HG4** Pure groups carry a ring of small circles, open or not.
+
+## 8. As built (2026-12-13 ~21:00 PT)
+- **`halo-model.js`:** `objectItems` returns a tree. In Edit mode,
+  **Arrange** (◈, `kind: 'group'`) holds Move, Rotate and Scale, first on the
+  ring. Also new: `groupItem`, `isGroupItem` (app.js already says `isGroup`
+  for an object with parts), `flatItems`, and `groupRingLayout` (HG2: a fan
+  away from the ring's centre while it fits in 200°, otherwise all around,
+  far enough out to clear the item and its mark). `itemHalo(group)` holds its
+  items.
+- **`object-halo.js`:** `itemButton` draws any item; a group carries the mark
+  (8 small circles, `.ohalo-mark`), `aria-haspopup`, and "Arrange (3 more)"
+  as its name, with no "…". A tap on a group, and a right-click or long press
+  on it (through `openCardFor`), opens `openGroup`: a lit copy of the group's
+  item with its mark, its label on the object's side, and its items around
+  it. That is one more level of the halo's stack (`pushLevel`, shared with
+  the cards), so a tap outside, Escape, or a tap on the lit item steps back.
+  Using an item from inside a group goes through the same `useItem` as the
+  ring (Move, Rotate, Scale close the halo, HG-L4); an item inside has its
+  own card on a right-click or long press.
+- **HG7 (its own commit, `label-distance.js`):** a name label is full size to
+  8 m from the camera, then shrinks with distance to half size, fades from
+  40 m and is hidden from 60 m. `LabelOverlay.update` applies it, so both
+  avatar names and pad names follow it.
+- **Checks:** the app suite 2,057 (1 skipped), including the model's tree, the
+  group's halo and the small ring's layout (fan, no overlaps at 2–12 items,
+  all around past the fan, facing away), and `label-distance.test.js`. The
+  new browser check, `halo-groups/hg.py`, passes at desktop, phone and
+  landscape. It covers the ring, the mark, opening by tap, right-click and
+  long press, the geometry, stepping back, Escape, the card from inside,
+  Rotate from inside, the keyboard, and a peer's label at 3, 12 and 90 m.
+  `halos-2/h2.py` (now reaching Move through Arrange) passes at all three;
+  `s13.py`, `fixes.py`, `touch-nav/tn.py` (58), `reconnect/rc.py`, halos-1's
+  `h1.py` (74) and `signin-sync/c.py` (22) pass. Nothing on the server
+  changed.
