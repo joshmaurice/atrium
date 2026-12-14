@@ -880,7 +880,7 @@ function rebuildPads() {
   padLabelNames = syncPadLabels(labels, padLabelNames, newPads, (pad) => ({
     text: '\u21B3 ' + teleporterLabel(pad.destination, currentWorldUrl),
     target: { name: pad.name, translation: pad.position },
-    options: { heightOffset: 1.2, className: 'pad-label', range: PAD_LABEL_RANGE },   // HG7 (N-6): pads stay in sight farther
+    options: { heightOffset: 1.2, className: 'pad-label', range: PAD_LABEL_RANGE },   // HG7: pads shrink at half the scene's rate (the operator)
   }))
 }
 

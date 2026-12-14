@@ -206,7 +206,7 @@ The rule (HG1) held.
 | N-3 | The small ring, the cards and their catchers are in the reduced-motion rule. |
 | N-4 | Each level keeps what checks read (`setRecord`), and stepping back restores the level below's whole record. |
 | N-5 | Labels shrink to 0.75 at the least (9 px), not 0.5. |
-| N-6 | Pad labels stay in sight twice as far (fade 80–120 m, `PAD_LABEL_RANGE`). **The operator's call: easy to change.** |
+| N-6 | **Decided by the operator (~22:29 PT):** pad labels get smaller with distance like anything in the scene, but half as quickly (size as √(8 m / d)), with no minimum size and no fade; unreadable far away is fine. Hidden once under a quarter of full size (beyond about 128 m). Names keep the review's 0.75 minimum and fade at 40–60 m. |
 | N-7 | A label's transform and opacity are written only when they change. |
 
 **Checks after the fixes:** the app suite 2,070 (1 skipped); `hg.py` at

@@ -31,9 +31,13 @@ test('HG7: no distance (no camera): as before, full size', () => {
   assert.deepEqual(labelLook(-1), { scale: 1, opacity: 1, visible: true })
 })
 
-test('N-6: pads stay in sight farther than names', () => {
-  assert.equal(labelLook(70).visible, false)
-  assert.equal(labelLook(70, PAD_LABEL_RANGE).visible, true)
-  assert.equal(labelLook(70, PAD_LABEL_RANGE).opacity, 1)
-  assert.equal(labelLook(PAD_LABEL_RANGE.fadeTo, PAD_LABEL_RANGE).visible, false)
+test('pads (the operator, ~22:29 PT): smaller with distance at half the rate of the scene, no minimum, hidden when tiny', () => {
+  // a thing in the scene at 32 m is a quarter of its size at 8 m; a pad's label, half
+  assert.equal(labelLook(32, PAD_LABEL_RANGE).scale, 0.5)
+  assert.equal(labelLook(32, PAD_LABEL_RANGE).opacity, 1, 'no fade: it only gets smaller')
+  assert.ok(labelLook(80, PAD_LABEL_RANGE).scale < LABEL_MIN_SCALE, 'smaller than a name ever gets')
+  assert.equal(labelLook(70, PAD_LABEL_RANGE).visible, true, 'still there where names are gone')
+  assert.equal(labelLook(129, PAD_LABEL_RANGE).visible, false, 'a few pixels: hidden (below a quarter)')
+  let last = 2
+  for (let d = 0; d <= 200; d += 1) { const s = labelLook(d, PAD_LABEL_RANGE).scale; assert.ok(s <= last + 1e-12, `at ${d} m`); last = s }
 })
