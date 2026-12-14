@@ -136,3 +136,22 @@ HG-L1; Esc and a tap outside step back.
 Checked at 390 × 844 with touch and at 1100 × 800: opening Arrange, using
 Rotate from it (the ring closes), the replacing layout with Back, an item's
 card on right-click, no page errors.
+
+## 7. The sketch's answers (the operator, ~20:12 PT)
+- **HG-L2: (a), the small ring** around the group's item, not replacing the
+  object's ring.
+- **HG-L5: the ring of small circles.**
+- **The mark stays on an open group** (in place of the sketch's "steps
+  aside"): its items sit a little further out, and a slight overlap with the
+  mark is fine.
+- **Where the group's items go:** a few fan out away from the object (as in
+  the sketch, above Arrange). More than fit that way **surround the group's
+  item** completely: the object's ring is dimmed then, so covering it doesn't
+  matter.
+
+**So the rules read:**
+- **HG2** A group's halo is a small ring around its item, its label beside
+  it. The items fan out away from the object while they fit in an arc of
+  about 200°, and otherwise go all around. The object's ring dims behind it;
+  a tap outside or Escape steps back.
+- **HG4** Pure groups carry a ring of small circles, open or not.

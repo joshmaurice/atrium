@@ -12,12 +12,34 @@
  * (R27). Every verb is the app's: `deps.run(id, node, point)` presses the
  * existing panel's button or does what a tap or a double-click does (R6).
  */
-import { objectItems, itemLabel, itemHalo, ringLayout } from './halo-model.js'
+import { objectItems, itemLabel, itemHalo, ringLayout, isGroup, groupRingLayout } from './halo-model.js'
 import { createHaloPress, LONG_PRESS_MS, LONG_PRESS_HINT_MS } from './halo-press.js'
 
 const ITEM_PX = 54
 const MAX_RING_PX = 150      // §11a note 3: a comfortable maximum
 const DIM = 0.45             // R26: the view outside the spotlight
+/** HG4 — how far a group's mark (its ring of small circles) reaches past the item's rim, in px. */
+const GROUP_MARK_PX = 10
+/** HG4 — the mark: a ring of small circles around the rim (the operator's pick, ~20:12 PT). */
+function groupMark() {
+  const NS = 'http://www.w3.org/2000/svg'
+  const svg = document.createElementNS(NS, 'svg')
+  svg.setAttribute('class', 'ohalo-mark')
+  svg.setAttribute('viewBox', '0 0 96 96')
+  svg.setAttribute('aria-hidden', 'true')
+  for (let i = 0; i < 8; i++) {
+    const a = ((i * 45 + 22.5) * Math.PI) / 180
+    const c = document.createElementNS(NS, 'circle')
+    c.setAttribute('cx', String(48 + 33 * Math.cos(a)))
+    c.setAttribute('cy', String(48 + 33 * Math.sin(a)))
+    c.setAttribute('r', '3.5')
+    svg.append(c)
+  }
+  return svg
+}
+/** Each halo button's item (HG1: a group button opens its ring, however it's asked). */
+const haloItemOf = new WeakMap()
+
 const CLOSES = new Set(['move', 'rotate', 'scale', 'details', 'about', 'near', 'use', 'delete', 'rename'])
 const REDRAWS = new Set(['duplicate', 'copy', 'group', 'ungroup', 'hide', 'show', 'inside'])
 
@@ -68,6 +90,7 @@ export function createObjectHalo(deps) {
   let raf = 0
   let outlineHidden = false   // §13.1: only while the object's box covers the whole view
   let shape = false           // §13.2: the object's own shape is the spotlight (else the circle)
+  let ringCentre = null       // halo-groups HG2: the ring's centre in the view (a group fans away from it)
   /** R27 — the item halos over the ring (or over a corner arc), innermost last. */
   const stack = []
   const pressTargets = new Map()   // touch id → the item element pressed, or null for the view
@@ -269,26 +292,104 @@ export function createObjectHalo(deps) {
     label.dataset.label = label.textContent
     label.dataset.kind = 'label'
     items = objectItems(s).map((it) => {
-      const b = el('button', {
-        class: 'ohalo-item' + (it.id === 'delete' ? ' ohalo-danger' : ''), type: 'button',
-        title: it.title, 'data-id': it.id, 'data-kind': it.kind, 'data-label': it.label,
-        'aria-label': itemLabel(it),
-      })
-      b.append(el('span', { class: 'ohalo-glyph', 'aria-hidden': 'true' }, it.icon), el('span', { class: 'ohalo-label-text' }, itemLabel(it)))
-      if (it.kind === 'sheet') b.append(el('span', { class: 'ohalo-opens', 'aria-hidden': 'true' }))
+      const b = itemButton(it)
       b.addEventListener('click', (e) => {
         e.stopPropagation()
         if (!press.canClick(performance.now())) return
-        const n = node
-        const p = openPoint ? { ...openPoint } : null
-        if (CLOSES.has(it.id)) close({ keep: it.id === 'details' || it.id === 'about' || it.id === 'rename' })
-        deps.run(it.id, n, p)
-        if (REDRAWS.has(it.id) && node) redraw()
-        if (it.id === 'details' || it.id === 'about') deps.onOpenChange(false, { showPanel: true })
+        // HG1 — a pure group has no action: a tap opens its halo
+        if (isGroup(it)) { openGroup(b, it); return }
+        useItem(it)
       })
       ring.append(b)
       return { ...it, el: b }
     })
+  }
+
+  /** One halo item's button: its icon and label; "…" (R20) or a group's mark (HG4). */
+  function itemButton(it, extraClass = '') {
+    const group = isGroup(it)
+    const b = el('button', {
+      class: 'ohalo-item' + (it.id === 'delete' ? ' ohalo-danger' : '') + (group ? ' ohalo-group' : '') + extraClass, type: 'button',
+      title: it.title, 'data-id': it.id, 'data-kind': it.kind, 'data-label': it.label,
+      'aria-label': group ? `${it.label} (${it.items.length} more)` : itemLabel(it),
+    })
+    if (group) {
+      b.setAttribute('aria-haspopup', 'true')
+      b.append(groupMark())
+    }
+    b.append(el('span', { class: 'ohalo-glyph', 'aria-hidden': 'true' }, it.icon), el('span', { class: 'ohalo-label-text' }, itemLabel(it)))
+    if (it.kind === 'sheet') b.append(el('span', { class: 'ohalo-opens', 'aria-hidden': 'true' }))
+    haloItemOf.set(b, it)
+    return b
+  }
+
+  /** What an item does when it's used (a tap), on the ring or in a group's ring. */
+  function useItem(it) {
+    const n = node
+    const p = openPoint ? { ...openPoint } : null
+    if (CLOSES.has(it.id)) close({ keep: it.id === 'details' || it.id === 'about' || it.id === 'rename' })
+    else if (stack.length) closeCards()   // a verb from inside a group: back to the ring, redrawn below
+    deps.run(it.id, n, p)
+    if (REDRAWS.has(it.id) && node) redraw()
+    if (it.id === 'details' || it.id === 'about') deps.onOpenChange(false, { showPanel: true })
+  }
+
+  /**
+   * HG2 — a group's halo: a small ring of its items around its item, the
+   * object's ring dimmed behind; one more level of the halo stack (R27), so a
+   * tap outside or Escape steps back.
+   */
+  function openGroup(target, group) {
+    const top = stack[stack.length - 1]
+    if (top?.group === group) return
+    const k = 1 / deps.pageScale()
+    const r = target.getBoundingClientRect()
+    const at = { x: r.left + r.width / 2, y: r.top + r.height / 2 }
+    const vb = viewportEl.getBoundingClientRect()
+    const from = target.closest('#ohalo-ring') && ringCentre
+      ? { x: vb.left + ringCentre.x, y: vb.top + ringCentre.y }
+      : { x: at.x, y: at.y + 1 }   // not on the object's ring: fan upward
+    const L = groupRingLayout({ n: group.items.length, at, from, size: ITEM_PX * k, gap: 8 * k, mark: GROUP_MARK_PX * k })
+    const sub = el('div', { class: 'ohalo-sub', role: 'group', 'aria-label': group.label })
+    sub.style.setProperty('--ohalo-k', String(k))
+    // the group's own item, lit, over the dimmed ring; a tap on it steps back
+    const self = itemButton(group, ' ohalo-lit')
+    self.style.left = `${at.x}px`; self.style.top = `${at.y}px`
+    self.addEventListener('click', (e) => { e.stopPropagation(); if (press.canClick(performance.now())) popCard() })
+    const name = el('div', { class: 'ohalo-label ohalo-sub-label', 'aria-hidden': 'true' }, group.label)
+    name.style.left = `${L.label.x}px`; name.style.top = `${L.label.y}px`
+    sub.append(self, name)
+    group.items.forEach((it, i) => {
+      const b = itemButton(it, ' ohalo-sub-item')
+      b.style.left = `${L.points[i].x}px`; b.style.top = `${L.points[i].y}px`
+      b.addEventListener('click', (e) => {
+        e.stopPropagation()
+        if (!press.canClick(performance.now())) return
+        if (isGroup(it)) { openGroup(b, it); return }
+        useItem(it)
+      })
+      sub.append(b)
+    })
+    pushLevel(sub, target, { group })
+    requestAnimationFrame(() => sub.classList.add('ohalo-shown'))
+    ;(sub.querySelector('.ohalo-sub-item') ?? self).focus({ preventScroll: true })
+    window.__itemHalo = { depth: stack.length, label: group.label, note: group.title || '', items: group.items.map((i) => i.id), group: true, around: L.around }
+  }
+
+  /** R27 — one more level over the halo: a catcher under it, the levels below dimmed. */
+  function pushLevel(card, from, extra = {}) {
+    const catcher = el('div', { class: 'ohalo-catcher' })
+    catcher.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); popCard() })
+    catcher.addEventListener('click', (e) => e.stopPropagation())
+    catcher.addEventListener('contextmenu', (e) => { e.preventDefault(); e.stopPropagation() })
+    const level = stack.length + 1
+    catcher.style.zIndex = String(40 + level * 2)
+    card.style.zIndex = String(41 + level * 2)
+    cards.append(catcher, card)
+    for (const c of stack) c.card.classList.add('ohalo-under')
+    if (node) ring.classList.add('ohalo-under')
+    document.getElementById('halo-arc')?.classList.add('ohalo-under')
+    stack.push({ card, catcher, from, ...extra })
   }
 
   // ── where it goes (R17, R25, R26) ────────────────────────────────────────
@@ -369,6 +470,7 @@ export function createObjectHalo(deps) {
     })
     label.style.left = `${L.label.x}px`
     label.style.top = `${L.label.y}px`
+    ringCentre = { x: L.cx, y: L.cy }
     // R26 — the spotlight's fallback, the soft circle (§13.2: the object's own
     // shape when the renderer can draw it; see afterRender)
     const r = L.hole.r
@@ -424,6 +526,13 @@ export function createObjectHalo(deps) {
   // ── R27: item halos ──────────────────────────────────────────────────────
   /** Open the small halo of a halo item (ring item, corner-arc item, or a ring's label). */
   function openCardFor(target) {
+    // HG1 — a group's halo is the ring of its items, however it's asked for
+    const asGroup = haloItemOf.get(target)
+    if (isGroup(asGroup)) {
+      if (target.classList.contains('ohalo-lit')) return   // already open
+      openGroup(target, asGroup)
+      return
+    }
     const isObjectLabel = target === label
     const isCard = !!target.closest('.ohalo-card')
     const item = {
@@ -452,14 +561,7 @@ export function createObjectHalo(deps) {
       card.append(b)
     }
     // a catcher under the card: a tap outside steps back one level
-    const catcher = el('div', { class: 'ohalo-catcher' })
-    catcher.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); popCard() })
-    catcher.addEventListener('click', (e) => e.stopPropagation())
-    catcher.addEventListener('contextmenu', (e) => { e.preventDefault(); e.stopPropagation() })
-    const level = stack.length + 1
-    catcher.style.zIndex = String(40 + level * 2)
-    card.style.zIndex = String(41 + level * 2)
-    cards.append(catcher, card)
+    pushLevel(card, target)
     // beside what it came from, kept on screen
     const r = target.getBoundingClientRect()
     const k = 1 / deps.pageScale()
@@ -472,10 +574,6 @@ export function createObjectHalo(deps) {
     y = Math.min(Math.max(y, 8), Math.max(8, vh - ch - 8))
     card.style.left = `${x}px`
     card.style.top = `${y}px`
-    for (const c of stack) c.card.classList.add('ohalo-under')
-    if (node) ring.classList.add('ohalo-under')
-    document.getElementById('halo-arc')?.classList.add('ohalo-under')
-    stack.push({ card, catcher, from: target })
     ;(card.querySelector('.ohalo-card-item') ?? name).focus({ preventScroll: true })
     window.__itemHalo = { depth: stack.length, label: h.label, note: h.note, items: h.items.map((i) => i.id) }
   }
@@ -491,7 +589,7 @@ export function createObjectHalo(deps) {
       document.getElementById('halo-arc')?.classList.remove('ohalo-under')
     }
     top.from?.focus?.({ preventScroll: true })
-    window.__itemHalo = prev ? { depth: stack.length } : null
+    window.__itemHalo = prev ? { depth: stack.length, group: !!prev.group, label: prev.group?.label } : null
   }
   function closeCards() { while (stack.length) popCard() }
 

@@ -140,16 +140,24 @@ describe('the arc (R4, the sketch §11)', () => {
 })
 
 // ── halos-2 (PREBRIEF-halos-2.md §4, R17, R20, R25, R27) ───────────────────
-import { objectItems, itemLabel, itemHalo, ringLayout } from '../src/halo-model.js'
+import { objectItems, itemLabel, itemHalo, ringLayout, groupItem, isGroup, flatItems, groupRingLayout } from '../src/halo-model.js'
 
 describe('the object halo (§4)', () => {
   const owner = { mode: 'edit', name: 'crate', canDuplicate: true, canCopy: true, canDelete: true, canGroup: true, visible: true }
-  test('an owner: the handles, the verbs, Details…, Delete last', () => {
-    assert.deepEqual(ids(objectItems(owner)), ['move', 'rotate', 'scale', 'duplicate', 'copy', 'group', 'hide', 'details', 'delete'])
+  test('an owner: Arrange (HG3), the verbs, Details…, Delete last', () => {
+    assert.deepEqual(ids(objectItems(owner)), ['arrange', 'duplicate', 'copy', 'group', 'hide', 'details', 'delete'])
+  })
+  test('HG3: Arrange is a pure group holding Move, Rotate and Scale', () => {
+    const arrange = objectItems(owner)[0]
+    assert.equal(isGroup(arrange), true)
+    assert.equal(arrange.kind, 'group')
+    assert.deepEqual(ids(arrange.items), ['move', 'rotate', 'scale'])
+    assert.ok(arrange.items.every((i) => i.kind === 'run' && !isGroup(i)), 'its items have actions of their own')
+    assert.deepEqual(ids(flatItems(objectItems(owner))).slice(0, 4), ['arrange', 'move', 'rotate', 'scale'])
   })
   test('R7: what can\'t be done is left out; a group; hidden; an action; far', () => {
     const s = { mode: 'edit', name: 'g', isGroup: true, canUngroup: true, visible: false, hasAction: true, showGoNear: true }
-    assert.deepEqual(ids(objectItems(s)), ['move', 'rotate', 'scale', 'ungroup', 'inside', 'show', 'use', 'details', 'near'])
+    assert.deepEqual(ids(objectItems(s)), ['arrange', 'ungroup', 'inside', 'show', 'use', 'details', 'near'])
   })
   test('no Visible checkbox: neither Hide nor Show', () => {
     assert.ok(!ids(objectItems({ mode: 'edit', visible: null })).some((i) => i === 'hide' || i === 'show'))
@@ -164,7 +172,8 @@ describe('the object halo (§4)', () => {
   test('R20: an item that opens something carries "…"', () => {
     const items = objectItems(owner)
     assert.equal(itemLabel(items.find((i) => i.id === 'details')), 'Details…')
-    assert.equal(itemLabel(items.find((i) => i.id === 'move')), 'Move')
+    assert.equal(itemLabel(flatItems(items).find((i) => i.id === 'move')), 'Move')
+    assert.equal(itemLabel(items.find((i) => i.id === 'arrange')), 'Arrange', 'a group carries no "…": its mark says it holds more')
     assert.equal(itemLabel(youItems(alice)[0]), 'Account…')
   })
 })
@@ -176,6 +185,15 @@ describe('item halos (R27)', () => {
   })
   test('a sheet item says it opens more', () => {
     assert.match(itemHalo({ label: 'Details', title: 'Its name', kind: 'sheet' }).note, /opens more/)
+  })
+  test('HG1: a group\'s halo is its name, its note and its items', () => {
+    const g = groupItem('arrange', '◈', 'Arrange', 'Everything that places it', [{ id: 'move', label: 'Move' }, { id: 'rotate', label: 'Rotate' }])
+    const h = itemHalo(g)
+    assert.equal(h.label, 'Arrange')
+    assert.equal(h.note, 'Everything that places it')
+    assert.deepEqual(ids(h.items), ['move', 'rotate'])
+    h.items.push({ id: 'x' })
+    assert.equal(g.items.length, 2, 'the halo holds a copy of the list')
   })
   test('an object\'s label: Rename… for someone who may edit, not for a visitor', () => {
     assert.deepEqual(ids(itemHalo({ label: 'crate' }, { isObjectLabel: true, canRename: true }).items), ['rename'])
@@ -216,5 +234,40 @@ describe('the ring (R17, R25, R26)', () => {
   test('a phone held upright: on screen', () => {
     const L = ringLayout({ n: 10, box: { minX: 300, minY: 560, maxX: 360, maxY: 640 }, view: { w: 390, h: 844 } })
     for (const p of L.points) assert.ok(p.x - 27 >= 0 && p.x + 27 <= 390, JSON.stringify(p))
+  })
+})
+
+describe('a group\'s small ring (HG2)', () => {
+  const near = (a, b) => Math.abs(a - b) < 1e-6
+  test('three items fan out away from the object, clear of the item and its mark', () => {
+    const L = groupRingLayout({ n: 3, at: { x: 200, y: 100 }, from: { x: 200, y: 300 } })
+    assert.equal(L.around, false)
+    assert.equal(L.points.length, 3)
+    assert.ok(L.r >= 54 + 12 - 4, `far enough out: ${L.r}`)
+    for (const p of L.points) assert.ok(p.y < 100 + 1e-6, 'all on the side away from the object (above it)')
+    assert.ok(near(L.points[1].x, 200) && near(L.points[1].y, 100 - L.r), 'the middle one straight out')
+    assert.ok(L.label.y > 100, 'the label on the object\'s side')
+  })
+  test('items never overlap one another', () => {
+    for (const n of [2, 3, 4, 5, 6, 8, 12]) {
+      const { points } = groupRingLayout({ n, at: { x: 0, y: 0 }, from: { x: 0, y: 200 } })
+      for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) {
+        const d = Math.hypot(points[i].x - points[j].x, points[i].y - points[j].y)
+        assert.ok(d >= 54 + 8 - 1e-6, `${n} items: ${i} and ${j} are ${d.toFixed(1)} apart`)
+      }
+    }
+  })
+  test('more than fit in the fan go all the way round (the operator, ~20:12 PT)', () => {
+    assert.equal(groupRingLayout({ n: 4, at: { x: 0, y: 0 }, from: { x: 0, y: 200 } }).around, false)
+    const L = groupRingLayout({ n: 6, at: { x: 0, y: 0 }, from: { x: 0, y: 200 } })
+    assert.equal(L.around, true)
+    assert.ok(L.points.some((p) => p.y > 0) && L.points.some((p) => p.y < 0), 'on both sides of the item')
+  })
+  test('the fan faces away from the object whichever side the group sits on', () => {
+    const L = groupRingLayout({ n: 3, at: { x: 300, y: 200 }, from: { x: 100, y: 200 } })
+    for (const p of L.points) assert.ok(p.x > 300 - 1e-6, 'to the right, away from the object')
+  })
+  test('nothing to show: no points', () => {
+    assert.deepEqual(groupRingLayout({ n: 0, at: { x: 0, y: 0 }, from: { x: 0, y: 1 } }).points, [])
   })
 })

@@ -188,17 +188,42 @@ export function arcLayout(n, { fromGear = false, size = 54, gap = 4 } = {}) {
  */
 
 /**
- * The object halo's items (§4), in ring order. R7: an item with nothing to
- * offer is left out. Delete is last, so it sits beside Move at the top.
+ * halo-groups HG1, HG5 — a pure group: an item with no action of its own that
+ * holds items. A tap and a right-click both open its halo, the ring of its
+ * items (`kind: 'group'`).
+ * @param {string} id
+ * @param {string} icon
+ * @param {string} label
+ * @param {string} title
+ * @param {object[]} items
+ */
+export function groupItem(id, icon, label, title, items) {
+  return { id, icon, label, title, kind: 'group', enabled: true, items }
+}
+
+/** HG1 — is this a pure group? */
+export function isGroup(item) {
+  return item?.kind === 'group' && Array.isArray(item.items)
+}
+
+/**
+ * The object halo's items (§4), in ring order, as a tree (halo-groups HG5:
+ * a group holds its items; the ring and the card draw whatever they're given).
+ * R7: an item with nothing to offer is left out. Delete is last, so it sits
+ * beside Arrange at the top.
  * @param {ObjectHaloState} s
  */
 export function objectItems(s) {
   const items = []
-  const add = (id, icon, label, title, kind = 'run') => items.push({ id, icon, label, title, kind, enabled: true })
+  const item = (id, icon, label, title, kind = 'run') => ({ id, icon, label, title, kind, enabled: true })
+  const add = (...a) => items.push(item(...a))
   if (s?.mode === 'edit') {
-    add('move', '✥', 'Move', 'Move it with the handles')
-    add('rotate', '⟳', 'Rotate', 'Turn it with the handles')
-    add('scale', '⤢', 'Scale', 'Resize it with the handles')
+    // HG3 — Arrange: Move, Rotate and Scale, where Move was
+    items.push(groupItem('arrange', '◈', 'Arrange', 'Move, Rotate and Scale: everything that places it', [
+      item('move', '✥', 'Move', 'Move it with the handles'),
+      item('rotate', '⟳', 'Rotate', 'Turn it with the handles'),
+      item('scale', '⤢', 'Scale', 'Resize it with the handles'),
+    ]))
     if (bool(s.canDuplicate)) add('duplicate', '⧉', 'Duplicate', 'Make a copy of it here')
     if (bool(s.canCopy)) add('copy', '⎘', 'Copy', 'Copy it, to paste here or in another world')
     if (bool(s.canGroup)) add('group', '▣', 'Group', 'Put it in a new group')
@@ -220,6 +245,13 @@ export function objectItems(s) {
   return items
 }
 
+/** Every item in the tree, groups' items included, in order (for a search by id). */
+export function flatItems(items) {
+  const out = []
+  for (const it of items ?? []) { out.push(it); if (isGroup(it)) out.push(...flatItems(it.items)) }
+  return out
+}
+
 /** R20 — the label as shown: "…" after an item that opens something. */
 export function itemLabel(item) {
   return item?.kind === 'sheet' ? `${item.label}…` : String(item?.label ?? '')
@@ -238,9 +270,56 @@ export function itemHalo(item, { isObjectLabel = false, canRename = false } = {}
   const note = isObjectLabel
     ? (canRename ? 'This object\'s name. You can rename it.' : 'This object\'s name.')
     : (item?.title ? String(item.title) : '') + (item?.kind === 'sheet' ? ' (opens more)' : '')
-  const items = []
+  // HG1 — a group's halo holds its items
+  const items = isGroup(item) ? [...item.items] : []
   if (isObjectLabel && canRename) items.push({ id: 'rename', icon: '✎', label: 'Rename', title: 'Give it a new name', kind: 'sheet', enabled: true })
   return { label, note, items }
+}
+
+/**
+ * HG2 — where a group's items go: a small ring around the group's item.
+ * They fan out away from the object while they fit in an arc of `maxArc`;
+ * beyond that, they go all the way round (the object's ring is dimmed then,
+ * so covering it doesn't matter: the operator, ~20:12 PT). All in CSS px.
+ *
+ * @param {object} p
+ * @param {number} p.n                       the group's items
+ * @param {{x:number,y:number}} p.at         the group's item, on screen
+ * @param {{x:number,y:number}} p.from       the object's ring centre (fan away from it)
+ * @param {number} [p.size]   item size (54 × the zoom factor)
+ * @param {number} [p.gap]    space between items
+ * @param {number} [p.mark]   how far the group's mark reaches past its rim
+ * @param {number} [p.maxArc] the widest fan, in radians, before going all around
+ * @returns {{ r:number, around:boolean, points:{x:number,y:number}[], label:{x:number,y:number} }}
+ */
+export function groupRingLayout({ n, at, from, size = 54, gap = 8, mark = 12, maxArc = (200 * Math.PI) / 180 }) {
+  // far enough out to clear the item and its mark (a slight overlap is fine)
+  let r = size / 2 + mark + size / 2 - 4
+  const dx = at.x - from.x, dy = at.y - from.y
+  const out = Math.hypot(dx, dy) > 1 ? Math.atan2(dy, dx) : -Math.PI / 2
+  const count = Math.max(0, n | 0)
+  if (count === 0) return { r, around: false, points: [], label: { x: at.x, y: at.y + size / 2 + mark + 10 } }
+  // the angle one item needs at this radius, and so the fan's width
+  const step = () => 2 * Math.asin(Math.min(1, (size + gap) / (2 * r)))
+  let fan = (count - 1) * step()
+  const around = fan > maxArc
+  if (around) {
+    // all around: grow the radius until they fit
+    r = Math.max(r, (size + gap) / (2 * Math.sin(Math.PI / count)))
+    fan = 2 * Math.PI
+  }
+  const points = []
+  for (let i = 0; i < count; i++) {
+    const a = around ? out + (i * 2 * Math.PI) / count : out + (count === 1 ? 0 : -fan / 2 + (i * fan) / (count - 1))
+    points.push({ x: at.x + r * Math.cos(a), y: at.y + r * Math.sin(a) })
+  }
+  // the label sits toward the object while the items fan away; all around, below
+  const toward = out + Math.PI
+  const lr = size / 2 + mark + 12
+  const label = around
+    ? { x: at.x, y: at.y + r + size / 2 + 14 }
+    : { x: at.x + lr * Math.cos(toward), y: at.y + lr * Math.sin(toward) }
+  return { r, around, points, label }
 }
 
 /**

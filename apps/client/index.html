@@ -798,6 +798,16 @@
   .ohalo-card .ohalo-card-label { position: static; transform: none; flex-basis: 100%; text-align: left; max-width: none; width: fit-content; }
   .ohalo-card-note { flex-basis: 100%; font-size: 12px; line-height: 1.35; color: #cbd5e1; }
   .ohalo-card .ohalo-card-item { position: relative; margin: 0; transform: none; opacity: 1; }
+  /* halo-groups HG4 — a pure group's mark: a ring of small circles round its rim */
+  .ohalo-mark { position: absolute; left: 50%; top: 50%; width: 96px; height: 96px; margin: -48px 0 0 -48px; pointer-events: none; overflow: visible; }
+  .ohalo-mark circle { fill: rgba(15,23,42,0.85); stroke: #a78bfa; stroke-width: 2; }
+  .ohalo-item.ohalo-lit { background: rgba(46,16,101,0.98); box-shadow: 0 0 0 2px #a78bfa; }
+  /* HG2 — a group's halo: a small ring of its items round its item, over the dimmed ring */
+  .ohalo-sub { position: fixed; inset: 0; pointer-events: none; transition: opacity 120ms; }
+  .ohalo-sub.ohalo-under { opacity: 0.35; }
+  .ohalo-sub .ohalo-item { pointer-events: auto; }
+  .ohalo-sub.ohalo-shown .ohalo-item { transform: scale(var(--ohalo-k, 1)); opacity: 1; }
+  .ohalo-sub .ohalo-sub-label { pointer-events: none; }
   @media (prefers-reduced-motion: reduce) { .ohalo-item, #ohalo-hint.ohalo-grow, #ohalo-ring { transition: none; } }
   #halo-sheet {
     position: absolute; z-index: 12; right: 12px; bottom: calc(80px + env(safe-area-inset-bottom, 0px));
