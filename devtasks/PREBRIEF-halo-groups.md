@@ -1,0 +1,113 @@
+# Pre-brief: halo groups (round "halo-groups", HG)
+
+**Draft 0.1, 2026-12-13 ~19:40 PT.** Branch `claude/halo-groups`, from `main`
+at `258b34e` (reconnect, released). The operator chose this round (~19:25 PT)
+after asking for the big picture first. The thinking behind it is in
+`NOTES-2026-12-13-halo-groups-and-agenda.md` §1–4.
+
+## 1. Why this round, and why now
+- **The aim (the operator):** Atrium re-engineers the internet's human
+  interface. Halo rules are basic rules of that interface, so they should
+  read the same everywhere and work alike on a laptop, a phone and, later, a
+  headset.
+- **The next items will crowd the ring.** The object's own sections
+  (Behaviour, Animation, Destination…), an Edit mode switch, avatar halos.
+  The Edit ring already holds up to 13 items. Groups are what keep rings
+  readable, so they come first, and the later items follow their pattern.
+- **This round sets the grammar; it doesn't fill the rings.** One group,
+  **Arrange** (Move, Rotate, Scale), proves the mechanism. Other groups and
+  the object's sections come in later rounds.
+
+## 2. What exists (by reading, `main` at `258b34e`)
+- `halo-model.js` `objectItems(s)`: a flat list of `{ id, icon, label, title,
+  kind }` per mode. `kind` is `'run'` (does a thing) or `'sheet'` (opens a
+  panel; shown with "…" and a small mark).
+- `object-halo.js` `build()`: one button per item on the object's ring. A tap
+  runs it (`deps.run(id)`). A right-click or long press on any item opens
+  **its halo** (R27, `openCardFor`): a small card with its name, its note and
+  its own items (only the object's label has one: Rename). Halos nest: each
+  card can open another, and a tap outside steps back one level.
+- `itemHalo(item)` already returns `{ label, note, items }`: the same shape as
+  every halo, "so a later round can give an item a full ring of its own"
+  (halos-2 R27). This round is that later round, for groups.
+
+## 3. The decisions
+Recommendations first; the operator decides.
+
+**HG-L1. The rule (from the operator's thinking, ~18:00–18:40 PT).**
+**Recommended**, as discussed:
+- Every item has **one halo**: its name, its note, and the items it holds
+  (none, one or several; it looks and works the same either way).
+- **An item with its own action:** a tap or click **uses it**; a right-click
+  or long press **opens its halo**.
+- **A pure group** has no action of its own, so a tap and a right-click both
+  **open its halo**.
+- The items inside a group follow the same rule (halos nest).
+
+**HG-L2. What a group's halo looks like.**
+(a) **Recommended:** a **small ring around the group's item**: Arrange stays
+where it is, its name as the label, and Move, Rotate and Scale appear around
+it. The object's ring dims behind it, as it does under an item's card now.
+A tap outside, or Escape, steps back to the object's ring. This is the
+operator's picture (~18:05 PT).
+(b) The group's items take the object ring's place, around the object, with a
+Back item.
+(c) The card, as an item's halo is now, listing its items.
+
+**HG-L3. What's in Arrange, and where it sits.** **Recommended:** Move,
+Rotate and Scale, in Edit mode, where Move was (top of the ring). The Edit
+ring goes from up to 13 items to up to 11. Nothing else is grouped yet.
+
+**HG-L4. After you use Move from inside Arrange.** **Recommended:** exactly
+as Move does now from the ring (the ring closes and the handles take over).
+The next right-click opens the object's ring as usual, not Arrange's.
+
+**HG-L5. The group mark (the operator, ~18:30 PT).** Only pure groups get it.
+A bold, fixed shape, the same on every group, not a count of its items,
+around the button's rim with the icon still in the middle. **Recommended:**
+the sketch tries **three**, and the operator picks by eye:
+1. **spokes ending in round knobs** (a simplified coronavirus drawing);
+2. **a ring of small circles** around the item (a mini halo);
+3. **a bold outer ring.**
+
+**HG-L6. Contents and layout apart (the operator).** **Recommended:**
+- **Contents:** `objectItems` returns a **tree**. A group is an item with
+  `items` and no action. The ring and the card don't know what's in them.
+- **Layout:** how a group's halo opens (HG-L2) is one function of the halo
+  code. Another layout can replace it without touching the contents.
+- **Configurable by the user later**, not this round: no settings yet, but
+  nothing that would stop them.
+
+**HG-L7. The keyboard (R21).** **Recommended:** Enter or Space on a group
+opens its halo; on any other item it uses it, as now. The context-menu key or
+Shift+F10 opens an item's halo. Escape steps back one level.
+
+**HG-L8. Labels that shrink with distance (ride-along, optional).** The names
+over other avatars and teleporters keep one size at any distance, so they
+crowd the screen from far off (the operator, ~08:12 PT). It's a small change
+in `LabelOverlay.js` and `pad-labels.js`. **Recommended:** include it, in
+its own commits so it can be dropped. Full size up close, shrinking with
+distance to about half, then fading out far away.
+
+**HG-L9. The sketch first.** **Recommended:** yes. A throwaway page with the
+Edit ring, Arrange opening its small ring (HG-L2 a, with b beside it for
+comparison), and the three marks (HG-L5) on a few items, at desktop and phone
+sizes. The operator picks before the real build.
+
+## 4. What doesn't change
+- Every other item, the Inspect ring, the corner halos (planet, figure), and
+  the item cards for items that aren't groups.
+- What Move, Rotate and Scale do.
+- Nothing on the server or in the protocol.
+
+## 5. Rules (to be firmed up once the decisions are made)
+- **HG1** One halo per item; a tap uses an item with an action; a right-click
+  or long press opens its halo; a pure group's tap opens its halo (HG-L1).
+- **HG2** A group's halo is a small ring around its item; the ring behind it
+  dims; a tap outside or Escape steps back (HG-L2 a).
+- **HG3** Arrange = Move, Rotate, Scale, in Edit mode (HG-L3, HG-L4).
+- **HG4** Pure groups carry the chosen mark (HG-L5).
+- **HG5** Contents are a tree from `halo-model.js`; the layout is separate
+  and replaceable (HG-L6).
+- **HG6** The keyboard as HG-L7.
+- **HG7** (optional) Labels shrink and fade with distance (HG-L8).
