@@ -210,6 +210,9 @@ with sync_playwright() as p:
     press_item(item(pg, 'Arrange')); time.sleep(0.35)
     press_item(pg.locator('.ohalo-sub .ohalo-lit')); time.sleep(0.3)
     check('a tap on the lit Arrange steps back to the ring', pg.evaluate(ITEMH) is None and bool(halo(pg)) and item(pg, 'Arrange').get_attribute('aria-expanded') == 'false')
+    press_item(item(pg, 'Arrange')); time.sleep(0.35)
+    ctx_on(pg, cdp, pg.locator('.ohalo-sub .ohalo-lit'))
+    check('a right-click / long press on the lit Arrange steps back too (both buttons alike)', pg.evaluate(ITEMH) is None and bool(halo(pg)) and item(pg, 'Arrange').get_attribute('aria-expanded') == 'false', pg.evaluate(ITEMH))
 
     # 5c. N-2: a press on the mark, just past the button's rim, opens the group too
     bb = item(pg, 'Arrange').bounding_box()

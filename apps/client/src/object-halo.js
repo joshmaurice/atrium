@@ -567,7 +567,13 @@ export function createObjectHalo(deps) {
     // HG1 — a group's halo is the ring of its items, however it's asked for
     const asGroup = haloItemOf.get(target)
     if (isGroupItem(asGroup)) {
-      if (target.classList.contains('ohalo-lit')) return   // already open
+      // the open group's own item: a right-click or long press closes it, as a
+      // tap does (the operator on a laptop, ~22:30 PT: both buttons alike)
+      if (target.classList.contains('ohalo-lit')) {
+        const i = stack.findIndex((lv) => lv.self === target)
+        if (i >= 0) while (stack.length > i) popCard()
+        return
+      }
       openGroup(target, asGroup)
       return
     }
