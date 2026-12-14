@@ -23,8 +23,9 @@ export class LabelOverlay {
    * @param {object} [opts]
    * @param {number} [opts.heightOffset=2.2] — vertical offset in meters
    * @param {string} [opts.className] — optional CSS class for styling
+   * @param {{ fadeFrom?: number, fadeTo?: number }} [opts.range] — HG7: how far it stays in sight
    */
-  addLabel(nodeName, text, somNode, { heightOffset = LABEL_HEIGHT_OFFSET, className } = {}) {
+  addLabel(nodeName, text, somNode, { heightOffset = LABEL_HEIGHT_OFFSET, className, range } = {}) {
     // Adding a key that already exists replaces its label. Overwriting the map
     // entry alone would orphan the old element: untracked, frozen on screen,
     // and out of reach of clear() until a page reload.
@@ -48,7 +49,7 @@ export class LabelOverlay {
       div.className = className
     }
     this._container.appendChild(div)
-    this._labels.set(nodeName, { div, somNode, heightOffset })
+    this._labels.set(nodeName, { div, somNode, heightOffset, range, shown: '', transform: '', opacity: '' })
   }
 
   removeLabel(nodeName) {
@@ -64,18 +65,22 @@ export class LabelOverlay {
     const camera = this._getCamera()
     // HG7 — the camera's place in the world (third person: behind the avatar)
     const eye = camera.getWorldPosition ? camera.getWorldPosition(this._eye ??= new THREE.Vector3()) : null
-    for (const { div, somNode, heightOffset } of this._labels.values()) {
+    for (const entry of this._labels.values()) {
+      const { div, somNode, heightOffset, range } = entry
       const t   = somNode.translation ?? [0, 0, 0]
       const pos = new THREE.Vector3(t[0], t[1] + heightOffset, t[2])
-      const look = labelLook(eye ? pos.distanceTo(eye) : NaN)
+      const look = labelLook(eye ? pos.distanceTo(eye) : NaN, range)
       pos.project(camera)
 
       if (pos.z > 1 || !look.visible) {
         div.style.display = 'none'
         continue
       }
-      div.style.transform = look.scale === 1 ? 'translate(-50%, -100%)' : `translate(-50%, -100%) scale(${look.scale.toFixed(3)})`
-      div.style.opacity = look.opacity === 1 ? '' : look.opacity.toFixed(3)
+      // the fresh check's N-7 — written only when it changes
+      const transform = look.scale === 1 ? 'translate(-50%, -100%)' : `translate(-50%, -100%) scale(${look.scale.toFixed(3)})`
+      const opacity = look.opacity === 1 ? '' : look.opacity.toFixed(3)
+      if (transform !== entry.transform) { div.style.transform = transform; entry.transform = transform }
+      if (opacity !== entry.opacity) { div.style.opacity = opacity; entry.opacity = opacity }
 
       const x = ( pos.x * 0.5 + 0.5) * w
       const y = (-pos.y * 0.5 + 0.5) * h

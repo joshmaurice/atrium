@@ -5,14 +5,15 @@
 
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { labelLook, LABEL_NEAR_M, LABEL_MIN_SCALE, LABEL_FADE_FROM_M, LABEL_FADE_TO_M } from '../src/label-distance.js'
+import { labelLook, LABEL_NEAR_M, LABEL_MIN_SCALE, LABEL_FADE_FROM_M, LABEL_FADE_TO_M, PAD_LABEL_RANGE } from '../src/label-distance.js'
 
 test('HG7: full size and fully shown up close', () => {
   for (const d of [0, 2, LABEL_NEAR_M]) assert.deepEqual(labelLook(d), { scale: 1, opacity: 1, visible: true })
 })
 
 test('HG7: smaller with distance, down to a readable minimum, never growing', () => {
-  assert.equal(labelLook(LABEL_NEAR_M * 1.5).scale, 1 / 1.5)
+  assert.equal(labelLook(LABEL_NEAR_M * 1.2).scale, 1 / 1.2)
+  assert.ok(LABEL_MIN_SCALE * 12 >= 9, 'N-5: never under 9 px for a 12 px label')
   assert.equal(labelLook(100).scale, LABEL_MIN_SCALE)
   let last = 2
   for (let d = 0; d <= 80; d += 0.5) { const s = labelLook(d).scale; assert.ok(s <= last + 1e-12, `at ${d} m`); last = s }
@@ -28,4 +29,11 @@ test('HG7: fades out between the two distances, then is hidden', () => {
 test('HG7: no distance (no camera): as before, full size', () => {
   assert.deepEqual(labelLook(NaN), { scale: 1, opacity: 1, visible: true })
   assert.deepEqual(labelLook(-1), { scale: 1, opacity: 1, visible: true })
+})
+
+test('N-6: pads stay in sight farther than names', () => {
+  assert.equal(labelLook(70).visible, false)
+  assert.equal(labelLook(70, PAD_LABEL_RANGE).visible, true)
+  assert.equal(labelLook(70, PAD_LABEL_RANGE).opacity, 1)
+  assert.equal(labelLook(PAD_LABEL_RANGE.fadeTo, PAD_LABEL_RANGE).visible, false)
 })

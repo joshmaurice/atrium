@@ -270,8 +270,8 @@ export function itemHalo(item, { isObjectLabel = false, canRename = false } = {}
   const note = isObjectLabel
     ? (canRename ? 'This object\'s name. You can rename it.' : 'This object\'s name.')
     : (item?.title ? String(item.title) : '') + (item?.kind === 'sheet' ? ' (opens more)' : '')
-  // HG1 — a group's halo holds its items
-  const items = isGroupItem(item) ? [...item.items] : []
+  // HG1 — an item's halo holds its items: a group's always; any item's that has some
+  const items = Array.isArray(item?.items) ? [...item.items] : []
   if (isObjectLabel && canRename) items.push({ id: 'rename', icon: '✎', label: 'Rename', title: 'Give it a new name', kind: 'sheet', enabled: true })
   return { label, note, items }
 }
@@ -282,44 +282,73 @@ export function itemHalo(item, { isObjectLabel = false, canRename = false } = {}
  * beyond that, they go all the way round (the object's ring is dimmed then,
  * so covering it doesn't matter: the operator, ~20:12 PT). All in CSS px.
  *
+ * The fresh check's M-1: given the `view`, every item and the label stay on
+ * it. A fan that would cross an edge turns toward the inside of the view,
+ * the nearest turn first (at the top edge: down, over the dimmed ring); an
+ * all-around ring, or a fan that fits no way, is pulled inside the edges.
+ *
  * @param {object} p
  * @param {number} p.n                       the group's items
  * @param {{x:number,y:number}} p.at         the group's item, on screen
- * @param {{x:number,y:number}} p.from       the object's ring centre (fan away from it)
+ * @param {{x:number,y:number}} p.from       the centre to fan away from (the object's ring, or a parent group)
+ * @param {{w:number,h:number}} [p.view]     the view, to stay on (none: no limit)
+ * @param {number} [p.edge]   margin to the view's edge
  * @param {number} [p.size]   item size (54 × the zoom factor)
  * @param {number} [p.gap]    space between items
  * @param {number} [p.mark]   how far the group's mark reaches past its rim
  * @param {number} [p.maxArc] the widest fan, in radians, before going all around
- * @returns {{ r:number, around:boolean, points:{x:number,y:number}[], label:{x:number,y:number} }}
+ * @returns {{ r:number, around:boolean, turned:number, points:{x:number,y:number}[], label:{x:number,y:number} }}
  */
-export function groupRingLayout({ n, at, from, size = 54, gap = 8, mark = 12, maxArc = (200 * Math.PI) / 180 }) {
+export function groupRingLayout({ n, at, from, view = null, edge = 10, size = 54, gap = 8, mark = 12, maxArc = (200 * Math.PI) / 180 }) {
   // far enough out to clear the item and its mark (a slight overlap is fine)
   let r = size / 2 + mark + size / 2 - 4
   const dx = at.x - from.x, dy = at.y - from.y
   const out = Math.hypot(dx, dy) > 1 ? Math.atan2(dy, dx) : -Math.PI / 2
   const count = Math.max(0, n | 0)
-  if (count === 0) return { r, around: false, points: [], label: { x: at.x, y: at.y + size / 2 + mark + 10 } }
+  const half = size / 2 + edge
+  const inside = (p) => !view || (p.x >= half && p.y >= half && p.x <= view.w - half && p.y <= view.h - half)
+  const clamp = (p) => (view ? { x: Math.min(Math.max(p.x, half), Math.max(half, view.w - half)), y: Math.min(Math.max(p.y, half), Math.max(half, view.h - half)) } : p)
+  const labelAt = (dir, around) => {
+    const lr = size / 2 + mark + 12
+    const p = around ? { x: at.x, y: at.y + r + size / 2 + 14 } : { x: at.x + lr * Math.cos(dir + Math.PI), y: at.y + lr * Math.sin(dir + Math.PI) }
+    if (!view) return p
+    const m = 12 + edge
+    return { x: Math.min(Math.max(p.x, m), Math.max(m, view.w - m)), y: Math.min(Math.max(p.y, m), Math.max(m, view.h - m)) }
+  }
+  if (count === 0) return { r, around: false, turned: 0, points: [], label: labelAt(out, false) }
   // the angle one item needs at this radius, and so the fan's width
-  const step = () => 2 * Math.asin(Math.min(1, (size + gap) / (2 * r)))
-  let fan = (count - 1) * step()
+  const step = 2 * Math.asin(Math.min(1, (size + gap) / (2 * r)))
+  let fan = (count - 1) * step
   const around = fan > maxArc
   if (around) {
-    // all around: grow the radius until they fit
+    // all around: grow the radius until they fit; then keep them on the view
     r = Math.max(r, (size + gap) / (2 * Math.sin(Math.PI / count)))
-    fan = 2 * Math.PI
+    const points = []
+    for (let i = 0; i < count; i++) {
+      const a = out + (i * 2 * Math.PI) / count
+      points.push(clamp({ x: at.x + r * Math.cos(a), y: at.y + r * Math.sin(a) }))
+    }
+    return { r, around, turned: 0, points, label: labelAt(out, true) }
   }
-  const points = []
-  for (let i = 0; i < count; i++) {
-    const a = around ? out + (i * 2 * Math.PI) / count : out + (count === 1 ? 0 : -fan / 2 + (i * fan) / (count - 1))
-    points.push({ x: at.x + r * Math.cos(a), y: at.y + r * Math.sin(a) })
+  const fanAt = (dir) => {
+    const pts = []
+    for (let i = 0; i < count; i++) {
+      const a = dir + (count === 1 ? 0 : -fan / 2 + (i * fan) / (count - 1))
+      pts.push({ x: at.x + r * Math.cos(a), y: at.y + r * Math.sin(a) })
+    }
+    return pts
   }
-  // the label sits toward the object while the items fan away; all around, below
-  const toward = out + Math.PI
-  const lr = size / 2 + mark + 12
-  const label = around
-    ? { x: at.x, y: at.y + r + size / 2 + 14 }
-    : { x: at.x + lr * Math.cos(toward), y: at.y + lr * Math.sin(toward) }
-  return { r, around, points, label }
+  // M-1 — the fan faces away from the object if it fits; else the nearest turn that fits
+  const STEP = Math.PI / 36   // 5°
+  for (let k = 0; k <= 36; k++) {
+    for (const sign of k === 0 ? [1] : [1, -1]) {
+      const turned = sign * k * STEP
+      const pts = fanAt(out + turned)
+      if (pts.every(inside)) return { r, around, turned, points: pts, label: labelAt(out + turned, false) }
+    }
+  }
+  // no way fits (a tiny view): away from the object, pulled inside the edges
+  return { r, around, turned: 0, points: fanAt(out).map(clamp), label: labelAt(out, false) }
 }
 
 /**

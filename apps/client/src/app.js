@@ -73,6 +73,7 @@ import { createThickOutline } from './thick-outline.js'           // halos-2 R26
 import { createHaloSpotlight } from './halo-spotlight.js'         // halos-2 §13.2
 import { goNearSpot } from './go-near.js'                          // halos-2 §13.3
 import { createReconnector, tabMemory, keepAvatarColour, TICK_MS } from './reconnect.js'   // reconnect RC1–RC6
+import { PAD_LABEL_RANGE } from './label-distance.js'                // halo-groups HG7 (N-6)
 
 /** reconnect — this tab's sessionStorage, or null where the page has none. */
 const tabStorage = (() => { try { return window.sessionStorage } catch { return null } })()
@@ -879,7 +880,7 @@ function rebuildPads() {
   padLabelNames = syncPadLabels(labels, padLabelNames, newPads, (pad) => ({
     text: '\u21B3 ' + teleporterLabel(pad.destination, currentWorldUrl),
     target: { name: pad.name, translation: pad.position },
-    options: { heightOffset: 1.2, className: 'pad-label' },
+    options: { heightOffset: 1.2, className: 'pad-label', range: PAD_LABEL_RANGE },   // HG7 (N-6): pads stay in sight farther
   }))
 }
 
@@ -6257,6 +6258,10 @@ if (HALOS_ON) {
     if (!(e.key === 'ContextMenu' || (e.key === 'F10' && e.shiftKey))) return
     if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return
     e.preventDefault()
+    // halo-groups HG-L7 (the fresh check's S-2): on a halo item, that item's
+    // own halo (a group's: its ring), not the selection's ring over again
+    const item = e.target?.closest?.('.ohalo-item, .ohalo-label, .halo-item')
+    if (item) { objectHalo.openHaloOf(item); return }
     objectHalo.openOnSelection()
   })
 }

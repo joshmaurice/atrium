@@ -271,3 +271,38 @@ describe('a group\'s small ring (HG2)', () => {
     assert.deepEqual(groupRingLayout({ n: 0, at: { x: 0, y: 0 }, from: { x: 0, y: 1 } }).points, [])
   })
 })
+
+describe('the small ring stays on the view (the fresh check\'s M-1)', () => {
+  const VIEW = { w: 1280, h: 800 }
+  const on = (p, size = 54, edge = 10, v = VIEW) => p.x >= size / 2 + edge - 1e-6 && p.y >= size / 2 + edge - 1e-6 && p.x <= v.w - size / 2 - edge + 1e-6 && p.y <= v.h - size / 2 - edge + 1e-6
+  test('the review\'s case: Arrange 37 px from the top fans down, every item on the view', () => {
+    const L = groupRingLayout({ n: 3, at: { x: 640, y: 37 }, from: { x: 640, y: 129 }, view: VIEW })
+    assert.ok(L.points.every((p) => on(p)), JSON.stringify(L.points))
+    assert.ok(L.turned !== 0, 'turned from straight up')
+    assert.ok(L.label.y >= 12 && L.label.y <= VIEW.h - 12)
+  })
+  test('the nearest turn that fits: near the top-left corner it turns no further than it must', () => {
+    const L = groupRingLayout({ n: 3, at: { x: 120, y: 60 }, from: { x: 120, y: 200 }, view: VIEW })
+    assert.ok(L.points.every((p) => on(p)), JSON.stringify(L.points))
+    assert.ok(Math.abs(L.turned) < Math.PI, `turned ${L.turned}`)
+  })
+  test('with room, nothing turns (as before)', () => {
+    const L = groupRingLayout({ n: 3, at: { x: 640, y: 300 }, from: { x: 640, y: 450 }, view: VIEW })
+    assert.equal(L.turned, 0)
+  })
+  test('phone portrait, an object near the top: on the view', () => {
+    const v = { w: 390, h: 844 }
+    const L = groupRingLayout({ n: 3, at: { x: 195, y: 37 }, from: { x: 195, y: 170 }, view: v })
+    assert.ok(L.points.every((p) => on(p, 54, 10, v)), JSON.stringify(L.points))
+  })
+  test('all around near an edge: pulled inside the view', () => {
+    const L = groupRingLayout({ n: 8, at: { x: 40, y: 40 }, from: { x: 300, y: 300 }, view: VIEW })
+    assert.equal(L.around, true)
+    assert.ok(L.points.every((p) => on(p)), JSON.stringify(L.points))
+  })
+})
+
+test('S-3 (fresh check): an item with an action that also holds items shows them in its halo', () => {
+  const h = itemHalo({ id: 'use', label: 'Use', title: 'Do it', kind: 'run', items: [{ id: 'a' }] })
+  assert.deepEqual(h.items.map((i) => i.id), ['a'])
+})

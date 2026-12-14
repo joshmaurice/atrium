@@ -155,7 +155,7 @@ with sync_playwright() as p:
     a = item(pg, 'Arrange')
     check('HG4: Arrange carries the ring of circles (8)', a.locator('.ohalo-mark circle').count() == 8, a.locator('.ohalo-mark circle').count())
     check('HG4: no other ring item carries a mark', pg.locator('#ohalo-ring .ohalo-item .ohalo-mark').count() == 1)
-    check('HG1: Arrange says it holds more (no "…")', a.get_attribute('aria-label') == 'Arrange (3 more)' and a.get_attribute('aria-haspopup') == 'true', a.get_attribute('aria-label'))
+    check('HG1, N-1: Arrange is named as a group of 3, collapsed (no "…")', a.get_attribute('aria-label') == 'Arrange, 3 items' and a.get_attribute('aria-expanded') == 'false', (a.get_attribute('aria-label'), a.get_attribute('aria-expanded')))
     shot(pg, 'ring')
 
     # 2. a tap opens its halo: the small ring
@@ -190,6 +190,8 @@ with sync_playwright() as p:
     ih = pg.evaluate(ITEMH)
     check('HG1: a right-click / long press on Arrange opens the same halo', bool(ih) and ih.get('group') and len(pg.evaluate(SUB)) == 3, ih)
 
+    check('N-1: the ring\'s Arrange says it is expanded while open', item(pg, 'Arrange').get_attribute('aria-expanded') == 'true')
+
     # 5. an item's own halo from inside the group, then Escape back level by level
     ctx_on(pg, cdp, sub_item(pg, 'scale'))
     ih = pg.evaluate(ITEMH)
@@ -198,8 +200,71 @@ with sync_playwright() as p:
     pg.keyboard.press('Escape'); time.sleep(0.25)
     ih = pg.evaluate(ITEMH)
     check('Escape: back to the group', bool(ih) and ih['depth'] == 1 and ih.get('group'), ih)
+    check('N-4: what a check reads is the group\'s again (its items)', bool(ih) and ih.get('items') == ['move', 'rotate', 'scale'], ih)
+    if not TOUCH:
+        check('focus comes back to the item the card came from', pg.evaluate("document.activeElement?.dataset?.id") == 'scale', pg.evaluate("document.activeElement?.dataset?.id"))
     pg.keyboard.press('Escape'); time.sleep(0.25)
     check('Escape: back to the ring', pg.evaluate(ITEMH) is None and bool(halo(pg)))
+
+    # 5b. a tap on the lit Arrange steps back (S-4)
+    pg.keyboard.press('Escape'); time.sleep(0.2)
+    press_item(item(pg, 'Arrange')); time.sleep(0.35)
+    press_item(pg.locator('.ohalo-sub .ohalo-lit')); time.sleep(0.3)
+    check('a tap on the lit Arrange steps back to the ring', pg.evaluate(ITEMH) is None and bool(halo(pg)) and item(pg, 'Arrange').get_attribute('aria-expanded') == 'false')
+
+    # 5c. N-2: a press on the mark, just past the button's rim, opens the group too
+    bb = item(pg, 'Arrange').bounding_box()
+    mx, my = bb['x'] + bb['width'] / 2 + bb['width'] / 2 + 5, bb['y'] + bb['height'] / 2
+    if TOUCH: cdp_press(pg, cdp, mx, my, 0.05)
+    else: pg.mouse.click(mx, my)
+    time.sleep(0.35)
+    check('N-2: a tap on the mark opens the group (not the scrim, which would close the halo)', bool(pg.evaluate(ITEMH)) and pg.evaluate(ITEMH).get('group') and bool(halo(pg)), (pg.evaluate(ITEMH), halo(pg)))
+
+    # 5d. S-1: a resize (a phone turned) with the group open: it follows the ring and stays on screen
+    v0 = dict(VIEW['viewport'])
+    pg.set_viewport_size({'width': v0['height'], 'height': v0['width']} if TOUCH else {'width': 1000, 'height': 700})
+    time.sleep(0.6)
+    lit = pg.evaluate(LIT)
+    rb = item(pg, 'Arrange').bounding_box()
+    sub = pg.evaluate(SUB)
+    vw, vh = pg.viewport_size['width'], pg.viewport_size['height']
+    same = bool(lit) and abs(lit['x'] - (rb['x'] + rb['width'] / 2)) < 2 and abs(lit['y'] - (rb['y'] + rb['height'] / 2)) < 2
+    on = bool(sub) and all(q['x'] - q['w'] / 2 >= 0 and q['y'] - q['w'] / 2 >= 0 and q['x'] + q['w'] / 2 <= vw and q['y'] + q['w'] / 2 <= vh for q in sub)
+    check('S-1: after a resize the lit Arrange sits on the ring\'s Arrange', same, (lit, rb))
+    check('S-1: and its items stay on screen', on, sub)
+    shot(pg, 'after-resize')
+    pg.set_viewport_size(v0); time.sleep(0.5)
+    pg.keyboard.press('Escape'); time.sleep(0.2)
+    pg.keyboard.press('Escape'); time.sleep(0.2)
+
+    # 5e. M-1: an object high in the view: the small ring turns inward and every item stays on screen
+    PROJ = """(n) => { const T = window.__THREE_Box3, o = stage.scene.getObjectByName(n), cam = stage.camera
+      const b = document.getElementById('viewport').getBoundingClientRect(); const box = new T().setFromObject(o); const c = box.getCenter(o.position.clone()).project(cam)
+      return { x: b.left + (c.x + 1) / 2 * b.width, y: b.top + (1 - c.y) / 2 * b.height, z: c.z } }"""
+    high = None
+    for pitch in [-0.25, -0.4, -0.55, -0.7, -0.85, -1.0]:
+        pg.evaluate(f'() => {{ stage.nav.pitch = {pitch} }}'); time.sleep(0.35)
+        q = pg.evaluate(PROJ, t['name'])
+        if q['z'] < 1 and 40 < q['y'] < 0.22 * VIEW['viewport']['height'] and pg.evaluate(f"document.elementFromPoint({q['x']}, {q['y']})?.tagName") == 'CANVAS':
+            high = q; break
+    if high:
+        open_on(pg, cdp, {'x': high['x'], 'y': high['y']})
+        if halo(pg):
+            press_item(item(pg, 'Arrange')); time.sleep(0.35)
+            sub = pg.evaluate(SUB)
+            vw, vh = VIEW['viewport']['width'], VIEW['viewport']['height']
+            on = len(sub) == 3 and all(q['x'] - q['w'] / 2 >= 0 and q['y'] - q['w'] / 2 >= 0 and q['x'] + q['w'] / 2 <= vw and q['y'] + q['w'] / 2 <= vh for q in sub)
+            print(f"   object at y {high['y']:.0f}; Arrange's items at", [(q['id'], round(q['x']), round(q['y'])) for q in sub])
+            check('M-1: an object high in the view: all of Arrange\'s items on screen', on, sub)
+            shot(pg, 'high-object')
+            press_item(sub_item(pg, 'rotate')); time.sleep(0.4)
+            check('M-1: and Rotate can be tapped', halo(pg) is None and pg.evaluate("__ep().gizmo?.mode") == 'rotate', pg.evaluate("__ep().gizmo?.mode"))
+        else:
+            check('M-1: the halo opens on the high object', False, halo(pg))
+    else:
+        print('   (no pitch put the object high enough to test M-1 here)')
+    pg.evaluate('() => { stage.nav.pitch = -0.15 }'); time.sleep(0.3)
+    t = pg.evaluate(FIND_JS, SKIP)[0]
 
     # 6. using an item from inside the group: as from the ring (HG-L4)
     press_item(item(pg, 'Arrange')); time.sleep(0.35)
@@ -215,6 +280,13 @@ with sync_playwright() as p:
         pg.keyboard.press('Enter'); time.sleep(0.3)
         ih = pg.evaluate(ITEMH)
         check('HG-L7: Enter on Arrange opens it, focus on its first item', bool(ih) and ih.get('group') and pg.evaluate("document.activeElement?.dataset?.id") == 'move', (ih, pg.evaluate("document.activeElement?.dataset?.id")))
+        # S-2: Shift+F10 on an item inside the group opens that item's halo
+        pg.keyboard.press('ArrowRight') if False else None
+        sub_item(pg, 'rotate').focus()
+        pg.keyboard.press('Shift+F10'); time.sleep(0.3)
+        ih = pg.evaluate(ITEMH)
+        check('S-2: Shift+F10 on Rotate inside Arrange opens Rotate\'s halo', bool(ih) and ih['depth'] == 2 and ih['label'] == 'Rotate', ih)
+        pg.keyboard.press('Escape'); time.sleep(0.25)
         pg.keyboard.press('Escape'); time.sleep(0.25)
         check('HG-L7: Escape steps back, focus on Arrange again', pg.evaluate(ITEMH) is None and pg.evaluate("document.activeElement?.dataset?.id") == 'arrange', pg.evaluate("document.activeElement?.dataset?.id"))
     pg.keyboard.press('Escape'); time.sleep(0.25)
