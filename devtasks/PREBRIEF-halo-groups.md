@@ -212,3 +212,9 @@ The rule (HG1) held.
 **Checks after the fixes:** the app suite 2,070 (1 skipped); `hg.py` at
 desktop, phone and landscape; `h2.py` (desktop, phone), `s13.py`, `fixes.py`,
 `tn.py` (58), `rc.py`, `h1.py` (74) and `c.py` (22): all pass.
+
+## 10. On DEV (the operator, ~22:30 PT)
+- **Both buttons alike on an open group:** a left-click on the open Arrange
+  closed its small ring, a right-click did nothing. Now a right-click or a
+  long press on it closes it too, as a tap does (`hg.py` checks it at all
+  three sizes).
