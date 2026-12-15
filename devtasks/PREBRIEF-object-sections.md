@@ -1,6 +1,6 @@
 # Pre-brief: object sections (round "object-sections", OS)
 
-**Draft 0.1, 2026-12-14 ~23:45 PT.** For branch `claude/object-sections`, from
+**Draft 0.2, 2026-12-15 ~00:15 PT** (the operator's notes on 0.1: Details, the number box, snapping, scaling all three). For branch `claude/object-sections`, from
 `claude/halo-groups` at `1591fbf` (`main` at `09ad42b` plus one notes-only commit).
 Read with `PREBRIEF-halo-groups.md` and `NOTES-2026-12-13-halo-groups-and-agenda.md`.
 
@@ -26,6 +26,17 @@ grouping items so the ring doesn't grow with them.
 - **Destination:** `teleporter-form.js` only ADDS a teleporter. The panel has no
   field to change an existing one's destination. The server's rules already
   accept that change (`send-policy.js`, `TELEPORTER_LEAF`).
+- **Details opens the whole Edit panel**, not only the object's part: Add (cube …
+  Library), the sky, empty groups and Paste are in it too. The panel shows when
+  Edit is turned on; opening a ring hides it, and only Details… (or leaving and
+  re-entering Edit) brings it back.
+- **Snapping** (`applySnaps`): Grid 0.25 m, 15° and Scale 0.1 make the HANDLES
+  move in steps. All are off by default. Typed numbers are not snapped. The
+  operator never knew what the boxes did.
+- **Scaling all three at once exists:** the small white cube at the centre of the
+  Scale handles (three r163, axis `XYZ`). It is small and nothing explains it.
+  With Scale 0.1 on, each axis is rounded on its own, so an object whose three
+  scales differ can lose its proportions.
 - **Icons** are text characters (`it.icon`, written as `textContent`).
 
 ## 3. Decided by the operator (2026-12-14, 23:24–23:37 PT)
@@ -37,6 +48,10 @@ grouping items so the ring doesn't grow with them.
 - **OS-D4.** Their icons: a small shape inside a larger one (circles or
   squares), with arrows from the outer to the inner for Go in, and from the
   inner to the outer for Go out.
+
+- **OS-D5 (2026-12-15 00:06 PT).** Choosing Move, Rotate or Scale opens a small
+  **number box** on the screen with that one's three numbers, and an ✕ in its
+  corner to close it when it's in the way.
 
 ## 4. To decide (recommendations first)
 **OS-L1. Which icon drawing.** `sketches/object-sections-go-in-out.svg`:
@@ -63,21 +78,42 @@ switches), Loop, Choose clip…. Only on models that have clips.
 opens the world list and address field the New teleporter form uses, filled with
 the current destination. Undo must cover it (to check).
 
-**OS-L6. What stays in Details.** **Recommended:** everything, for now; the ring
-is a second way in, so nothing is lost if an item turns out wrong. A later round
-can trim the panel.
+**OS-L6. Details leaves the object's ring (the operator's doubt about keeping it,
+00:06 PT).** **Recommended:** yes, as this round's LAST step, once everything in it
+has another home:
+| In the panel now | New home |
+| --- | --- |
+| Position, Rotation, Scale, snapping, World / Local | the number box (OS-L7) |
+| Name | Rename, on the ring's label (it exists; it must stop needing the panel) |
+| Credit, model address and status | the ring label's card |
+| Move to… (a group) | Grouping |
+| Behaviour, its log; Animation; Destination | their own items |
+| Add, sky, empty groups, Paste | not about the object: an **Add…** item in the world's halo while editing, opening what's left of the panel |
+
+**OS-L7. The number box.** **Recommended:**
+- at an edge of the view, clear of the object and of the touch stick;
+- the numbers follow the handles live, and typing one moves the object;
+- one **Snap** switch, in plain words for the one you chose ("Snap to 0.25 m",
+  "Snap to 15°", "Snap to 0.1"); World / Local on Move and Rotate;
+- on Scale, a **Keep proportions** switch, on by default: changing one number
+  scales all three by the same ratio. Off: each on its own;
+- ✕ closes it until Move, Rotate or Scale is next chosen.
+
+**OS-L8. The all-three Scale handle.** **Recommended:** make the centre cube bigger
+and easier to touch, and keep proportions when Scale snapping is on.
 
 ## 5. The ring after this round (Edit)
 | Object | Now | After | After, without Grouping |
 | --- | --- | --- | --- |
-| Plain object | 7 | 8 | 8 |
-| Animated model | 7 | 9 | 9 |
-| A group, top level | 9 | 8 | 10 |
-| Everything at once | 11 | 12 | 15 |
+| Plain object | 7 | 7 | 7 |
+| Animated model | 7 | 8 | 8 |
+| A group, top level | 9 | 7 | 9 |
+| Everything at once | 11 | 11 | 14 |
 
-Use and Go near are left out of the first three rows; each adds one when it
-applies. Grouping's four items fit the existing fan (about 180° of the 200°
-allowed), so the layout code should not need to change.
+Counted with Details gone (OS-L6). Use and Go near are left out of the first three rows; each adds one when it
+applies. Grouping's items (Group, Ungroup, Go in, Go out) fit the existing fan (about 180° of the
+200° allowed); with Move to… as a fifth it goes all around, which the layout
+already does.
 
 ## 6. Rules (to firm up once §4 is decided)
 - **OS1** Grouping = Group, Ungroup, Go in, Go out, each only when it applies
@@ -92,6 +128,8 @@ allowed), so the layout code should not need to change.
   (`setEnabled`, `remove`, `play`, `stop`, `setLoop`), as the other items do; no
   second way to write.
 - **OS5** Destination… (OS-L5).
+- **OS6** The number box writes through the panel's own path (`commitVectorField`),
+  so Undo and the checks are unchanged (OS-D5, OS-L7).
 
 ## 7. What doesn't change
 Arrange, the corner halos, double-click, the selection path, and what Behaviour
@@ -99,8 +137,10 @@ and Animation do. No server or protocol change is expected.
 
 ## 8. Order of work, cheapest first
 1. Grouping, Go in, Go out and the icons.
-2. Animation, then Behaviour.
-3. Destination…, in its own commits so it can be dropped.
+2. The number box, snapping and the Scale handle.
+3. Animation, then Behaviour.
+4. Destination….
+5. Details off the ring, with Add… in the world's halo.
 
 Each step can stop and release on its own if credits run short. No separate
 sketch page is needed: the layout is halo-groups'. Then Claude's browser checks,
