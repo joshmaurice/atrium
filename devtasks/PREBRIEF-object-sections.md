@@ -1,6 +1,6 @@
 # Pre-brief: object sections (round "object-sections", OS)
 
-**Draft 0.3, 2026-12-15 ~00:15 PT: the operator accepts OS-L1 (C), OS-L2 and the rest; step 1 (Grouping) is being built.** Draft 0.2 (the operator's notes on 0.1: Details, the number box, snapping, scaling all three). For branch `claude/object-sections`, from
+**Draft 0.4, 2026-12-15 ~01:20 PT: steps 1 (Grouping, §9) and 2 (the number box, §10) are built; OS-D6 (Add to) is new.** Draft 0.3: the operator accepts OS-L1 (C), OS-L2 and the rest. Draft 0.2 (the operator's notes on 0.1: Details, the number box, snapping, scaling all three). For branch `claude/object-sections`, from
 `claude/halo-groups` at `1591fbf` (`main` at `09ad42b` plus one notes-only commit).
 Read with `PREBRIEF-halo-groups.md` and `NOTES-2026-12-13-halo-groups-and-agenda.md`.
 
@@ -53,6 +53,8 @@ grouping items so the ring doesn't grow with them.
 - **OS-D5 (2026-12-15 00:06 PT).** Choosing Move, Rotate or Scale opens a small
   **number box** on the screen with that one's three numbers, and an ✕ in its
   corner to close it when it's in the way.
+- **OS-D6 (2026-12-15 01:00–01:02 PT).** The panel's **Move to…** belongs in
+  Grouping too, and is called **Add to** there. Not built yet (§11).
 
 ## 4. To decide (recommendations first)
 **OS-L1. Which icon drawing.** `sketches/object-sections-go-in-out.svg`:
@@ -87,7 +89,7 @@ has another home:
 | Position, Rotation, Scale, snapping, World / Local | the number box (OS-L7) |
 | Name | Rename, on the ring's label (it exists; it must stop needing the panel) |
 | Credit, model address and status | the ring label's card |
-| Move to… (a group) | Grouping |
+| Move to… (a group) | Grouping, as Add to (OS-D6) |
 | Behaviour, its log; Animation; Destination | their own items |
 | Add, sky, empty groups, Paste | not about the object: an **Add…** item in the world's halo while editing, opening what's left of the panel |
 
@@ -117,8 +119,8 @@ applies. Grouping's items (Group, Ungroup, Go in, Go out) fit the existing fan (
 already does.
 
 ## 6. Rules (to firm up once §4 is decided)
-- **OS1** Grouping = Group, Ungroup, Go in, Go out, each only when it applies
-  (OS-D2, OS-L2).
+- **OS1** Grouping = Group, Ungroup, Go in, Go out and, once built, Add to, each
+  only when it applies (OS-D2, OS-D6, OS-L2).
 - **OS2** Go in is today's Go inside, renamed. Go out selects the object's direct
   parent, only when it has one, by Escape's own rule (`escapeTarget`: left out when another
   node shares the parent's name). Both in Edit and Inspect; the ring redraws on the new
@@ -160,5 +162,40 @@ itself), the rest of the brief, and starting with Grouping.
 - **Checked:** client tests 2,074 passed, 1 skipped; the new
   `checks/object-sections/os1.py` (desktop, phone, landscape, and a visitor);
   `hg.py` at three sizes; `h2.py` and `s13.py` (desktop, phone); `fixes.py`.
-- **Not done yet:** Claude Duet's fresh check, the operator's try on DEV, and steps
-  2 to 5 (§8). Next is the number box.
+- **Not done yet:** see §11.
+
+## 10. Step 2 built: the number box, snapping, the Scale handle (2026-12-15, ~01:20 PT)
+- **`number-box.js`** (OS-D5, OS-L7): the box, and `numberBoxSpot`, which picks an
+  edge of the view clear of the page's controls first and of the object second,
+  top spots first (a phone's keyboard covers the bottom). It stays put while it is
+  clear.
+- **When it shows:** Move, Rotate or Scale chosen from a ring opens it, and from
+  then it comes and goes with the handles, so clicking another object keeps it.
+  ✕ closes it until the next choice. It is never beside the Edit panel, which has
+  the same numbers until step 5, and not on the classic page.
+- **OS6:** typing goes through `commitVectorField`, so one number is one Undo step.
+  The Snap switch IS the panel's box, and World / Local is the panel's button.
+- **Keep proportions** is about typed numbers. The X, Y and Z handles still scale
+  one axis each; the white cube does all three.
+- **A half-typed number** is sent to the object it was typed for before the halo
+  moves to another object.
+- **`whole-scale.js`** (OS-L8): the centre cube is drawn 1.8 × bigger and more solid,
+  and wins where it is drawn (the zone of a handle pointing at the camera lay in
+  front of it). With Snap on, the largest axis lands on 0.1 and the others follow.
+- **Beyond the brief, for the operator to judge:** the cube's drag is new. three
+  measured it from the cube's middle, so a press there could only grow the object,
+  by a jump. Now right or up grows, left or down shrinks, and 120 px doubles or
+  halves. The box also says "The white cube scales all three."
+- **Checked:** client tests 2,104 passed, 1 skipped (20 of them in the new `number-box.test.js`); the
+  new `checks/object-sections/os2.py` (desktop, phone, landscape); `os1.py` and
+  `hg.py` at three sizes; `h2.py` and `s13.py` (desktop, phone); `fixes.py`;
+  selection-parts `c5.py`, `c6.py`; `tn.py`. In phone portrait `os2.py` skips the
+  half-typed number (no second object in view); landscape covers it by touch.
+
+## 11. Not done yet
+- Claude Duet's fresh check and the operator's try on DEV, for steps 1 and 2.
+- **Add to** (OS-D6). It needs nothing from step 5, so it can come any time. To
+  decide: the panel's list also has Top level, which takes an object OUT of its
+  group, and "Add to" doesn't say that. Recommended: keep it in the same list, worded
+  "No group (top level)".
+- Steps 3 to 5 (§8). Next is Animation, then Behaviour.

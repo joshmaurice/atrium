@@ -74,6 +74,8 @@ import { createHaloSpotlight } from './halo-spotlight.js'         // halos-2 §1
 import { goNearSpot } from './go-near.js'                          // halos-2 §13.3
 import { createReconnector, tabMemory, keepAvatarColour, TICK_MS } from './reconnect.js'   // reconnect RC1–RC6
 import { PAD_LABEL_RANGE } from './label-distance.js'                // halo-groups HG7 (N-6)
+import { createNumberBox, NUMBER_BOX_MODES } from './number-box.js'   // object-sections OS-D5, OS-L7
+import { createWholeScaleHandle, proportionalScale } from './whole-scale.js'   // object-sections OS-L8
 
 /** reconnect — this tab's sessionStorage, or null where the page has none. */
 const tabStorage = (() => { try { return window.sessionStorage } catch { return null } })()
@@ -2266,6 +2268,11 @@ let modelForm     = null   // the Edit panel's Model form (Z7), wired at the end
 let selectedObj   = null   // its three.js object, owned by DocumentView
 let gizmo         = null   // TransformControls (r163: an Object3D in the scene)
 let outline       = null   // BoxHelper on selectedObj
+// object-sections OS-D5 — the box of three numbers (made at the end of this file,
+// only with the halos), and whether Move, Rotate or Scale asked for it
+let numberBox       = null
+let numberBoxWanted = false
+let numberBoxFor    = null   // { node, mode } it was last placed for
 let activeGesture = null   // the handle drag under way (B4)
 let pressDown     = null   // { x, y, onHandle } at the last viewport mousedown
 let pendingRename = null   // { seq, node } while a rename is unanswered
@@ -2681,6 +2688,7 @@ function setEditMode(on) {
     editPanel.style.display = 'none'
     editToggleBtn.classList.remove('active')
     handlesHeld = false
+    numberBoxWanted = false   // object-sections OS-D5
     haloShowPanels()   // halos-2 R16 — the panel is back for the next Edit
   }
   clearEditError()
@@ -2736,6 +2744,8 @@ function syncGizmoEnabled() {
   // halos-2 R16 — held handles are not drawn either (the outline shows the selection)
   // (and never drawn with nothing attached: `detach()` hides it — the fresh check's M-1)
   gizmo.visible = !held && !!gizmo.object
+  // object-sections OS-D5 — the number box comes and goes with the handles
+  if (typeof syncNumberBox === 'function') syncNumberBox()
 }
 
 /**
@@ -2796,8 +2806,16 @@ function putBackHandle() {
 function ensureGizmo() {
   if (gizmo) return
   gizmo = new TransformControls(stage.camera, canvas)
+  // object-sections OS-L8 — before the two listeners below: they read the scale
+  // it has put right
+  createWholeScaleHandle({
+    THREE, control: gizmo, surface: viewportEl, pageScale,
+    step: () => (epSnapScale.checked ? SCALE_STEP : null),
+  })
   gizmo.addEventListener('dragging-changed', (e) => onHandleDragging(e.value))
   gizmo.addEventListener('objectChange', onHandleChange)
+  // object-sections OS-L7 — a drag may have put the object under the number box
+  gizmo.addEventListener('dragging-changed', (e) => { if (!e.value) placeNumberBox() })
   threeScene.add(gizmo)          // the scene, not sceneGroup (replaced on reload)
   applySnaps()
 }
@@ -2862,11 +2880,14 @@ function onHandleChange() {
   refreshSpawnNote()
 }
 
+const SCALE_STEP = 0.1
+
 function applySnaps() {
+  syncNumberBox()   // object-sections OS-L7 — its Snap switch is the panel's box
   if (!gizmo) return
   gizmo.setTranslationSnap(epSnapGrid.checked ? 0.25 : null)
   gizmo.setRotationSnap(epSnapAngle.checked ? THREE.MathUtils.degToRad(15) : null)
-  gizmo.setScaleSnap(epSnapScale.checked ? 0.1 : null)
+  gizmo.setScaleSnap(epSnapScale.checked ? SCALE_STEP : null)
 }
 for (const cb of [epSnapGrid, epSnapAngle, epSnapScale]) cb.addEventListener('change', applySnaps)
 
@@ -2875,6 +2896,7 @@ epModes.addEventListener('click', (e) => {
   if (!btn || !gizmo) return
   gizmo.setMode(btn.dataset.mode)
   for (const b of epModes.querySelectorAll('button[data-mode]')) b.classList.toggle('active', b === btn)
+  syncNumberBox()
 })
 
 epSpaceBtn.addEventListener('click', () => {
@@ -2882,6 +2904,7 @@ epSpaceBtn.addEventListener('click', () => {
   const next = gizmo.space === 'world' ? 'local' : 'world'
   gizmo.setSpace(next)
   epSpaceBtn.textContent = next === 'world' ? 'World' : 'Local'
+  syncNumberBox()
 })
 
 // Every frame: the handles follow the active camera (Space cycles cameras),
@@ -2905,6 +2928,7 @@ function selectForEdit(node) {
   // handles never carry a drag to another object (SP-L9 (a)).
   endHandleDrag()
   if (activeGesture) { activeGesture.end(); activeGesture = null }
+  leaveNumberBox()   // a number being typed is the old selection's
   selected = node
   attachSelected()
   clearEditError()
@@ -3261,6 +3285,7 @@ function refreshEditVectors() {
   // F6 — the Visible checkbox reads the SOM's own value, through the one
   // visibility path (`extras.__atrium_visible`, SOMNode.visible).
   if (epVisible) setIfChanged(epVisible, 'checked', selected.visible !== false)
+  refreshNumberBox(values)
 }
 
 // Why the selected node's name can't be edited, or '' — the same rules the
@@ -3288,6 +3313,7 @@ function refreshNameField() {
   syncGizmoEnabled()
   // small-fixes R4 — change-only (this runs on every som:set of the selection)
   for (const input of epVectorInputs) setIfChanged(input, 'disabled', !!locked)
+  refreshNumberBox()
   if (epVisible) setIfChanged(epVisible, 'disabled', !!locked)       // F6 — disabled in flight
   setIfChanged(epName, 'disabled', !!(locked || reason))
   setIfChanged(epName, 'title', reason)
@@ -3311,9 +3337,10 @@ function onEditFieldKey(e) {
   }
 }
 
-function commitVectorField(field) {
+/** `box`: the number box, when the number was typed there and not in the panel (OS6). */
+function commitVectorField(field, box = null) {
   if (!selected) return
-  const inputs = epVectorInputs.filter(i => i.dataset.field === field)
+  const inputs = box ? box.inputs : epVectorInputs.filter(i => i.dataset.field === field)
   // Y4 — the dispatch path, not only the button state: an undo or a redo in
   // flight (or a pending structural request) leaves the field as it was
   if (editDispatchBlocked()) {
@@ -3330,9 +3357,15 @@ function commitVectorField(field) {
   const current = field === 'rotation'
     ? quatToEulerDeg(selected.rotation ?? [0, 0, 0, 1])
     : [...(selected[field] ?? (field === 'scale' ? [1, 1, 1] : [0, 0, 0]))]
-  inputs.forEach((input, i) => {
-    if (input.value.trim() !== input.dataset.shown) current[i] = nums[i]
-  })
+  // object-sections OS-L7 — Keep proportions: the three by the ratio of the one typed
+  const typed = inputs.findIndex((input) => input.value.trim() !== input.dataset.shown)
+  if (field === 'scale' && box?.keepProportions && typed >= 0) {
+    proportionalScale(current, typed, nums[typed]).forEach((v, i) => { current[i] = v })
+  } else {
+    inputs.forEach((input, i) => {
+      if (input.value.trim() !== input.dataset.shown) current[i] = nums[i]
+    })
+  }
   const value = field === 'rotation' ? eulerDegToQuat(current) : current
   editTracker.commit(selected, field, value)
   refreshEditVectors()
@@ -3393,10 +3426,111 @@ epName.addEventListener('change', () => {
 
 function showEditError(text) {
   epError.textContent = text || ''
+  numberBox?.setError(text)   // object-sections — the panel is out of sight while it shows
 }
 
 function clearEditError() {
   epError.textContent = ''
+  numberBox?.setError('')
+}
+
+// ── The number box (object-sections OS-D5, OS-L7) ───────────────────────
+//
+// Move, Rotate and Scale from a ring open it; ✕ closes it until one of them is
+// chosen again. It shows only while the handles do, and not beside the Edit
+// panel, which has the same numbers.
+
+function syncNumberBox() {
+  if (!numberBox) return
+  const show = numberBoxWanted && modes.edit && !!gizmo && !!selected && !!selectedObj &&
+    !handlesHeld && haloHiddenPanels.has(editPanel)
+  if (!show) {
+    if (numberBox.open) numberBox.hide()
+    numberBoxFor = null
+    return
+  }
+  numberBox.show()
+  refreshNumberBox()
+  // This runs on every som:set of the selection (a spinner sends 35 a second),
+  // and placing measures the object: only when it is another object or mode.
+  if (numberBoxFor?.node === selected && numberBoxFor.mode === gizmo.mode) return
+  numberBoxFor = { node: selected, mode: gizmo.mode }
+  placeNumberBox()
+}
+
+/** The numbers, the switches and the lock, as they are now. */
+function refreshNumberBox(values = null) {
+  if (!numberBox?.open || !selected || !gizmo) return
+  const { field } = NUMBER_BOX_MODES[gizmo.mode]
+  const now = values?.[field] ?? (field === 'rotation'
+    ? quatToEulerDeg(selected.rotation ?? [0, 0, 0, 1])
+    : selected[field] ?? (field === 'scale' ? [1, 1, 1] : [0, 0, 0]))
+  numberBox.update({
+    mode: gizmo.mode,
+    texts: now.map(fmt),
+    snap: snapBoxFor(gizmo.mode).checked,
+    space: gizmo.space,
+    disabled: fieldsDisabled({
+      renaming: !!pendingRename && pendingRename.node === selected,
+      blocked: editDispatchBlocked(),
+    }),
+  })
+}
+
+/** The panel's own snapping box for a mode: the number box's switch is that box. */
+function snapBoxFor(mode) {
+  return { translate: epSnapGrid, rotate: epSnapAngle, scale: epSnapScale }[mode]
+}
+
+/**
+ * The selection is about to change: a number half typed belongs to the object it
+ * was typed for, so it is committed now, or dropped if that object has gone.
+ */
+function leaveNumberBox() {
+  const field = numberBox?.inputs.find((i) => i === document.activeElement)
+  if (!field) return
+  if (!selected || client.som?.getNodeByName(selected.name) !== selected) field.value = field.dataset.shown ?? ''
+  field.blur()
+}
+
+/** At an edge of the view, clear of the page's controls and of the object. */
+function placeNumberBox() {
+  if (!numberBox?.open || numberBox.el.contains(document.activeElement)) return
+  const view = viewportEl.getBoundingClientRect()
+  const fixed = []
+  for (const id of ['hud', 'touch-stick', 'touch-fp', 'halo-cluster', 'reconnect-bar']) {
+    const r = document.getElementById(id)?.getBoundingClientRect()
+    if (r && r.width > 0 && r.height > 0) fixed.push({ x: r.left - view.left, y: r.top - view.top, w: r.width, h: r.height })
+  }
+  numberBox.place({ fixed, object: selectionRect(view.width, view.height) })
+}
+
+/** The selection and its handles on the view, in px; null when they are out of it. */
+function selectionRect(w, h) {
+  if (!selectedObj) return null
+  stage.camera.updateMatrixWorld()
+  selectedObj.updateWorldMatrix(true, true)
+  const toView = (v) => {
+    const p = v.project(stage.camera)
+    return p.z > 1 ? null : { x: (p.x + 1) / 2 * w, y: (1 - p.y) / 2 * h }   // z > 1: behind the camera
+  }
+  const points = []
+  const box = new THREE.Box3().setFromObject(selectedObj)
+  if (!box.isEmpty()) {
+    for (let i = 0; i < 8; i++) {
+      points.push(toView(new THREE.Vector3(
+        i & 1 ? box.max.x : box.min.x, i & 2 ? box.max.y : box.min.y, i & 4 ? box.max.z : box.min.z)))
+    }
+  }
+  // the handles keep one size on the screen: about 0.13 of the view's height each way
+  const at = toView(selectedObj.getWorldPosition(new THREE.Vector3()))
+  const reach = 0.13 * h
+  if (at) points.push({ x: at.x - reach, y: at.y - reach }, { x: at.x + reach, y: at.y + reach })
+  const seen = points.filter(Boolean)
+  if (seen.length === 0) return null
+  const x0 = Math.max(0, Math.min(...seen.map((p) => p.x))), x1 = Math.min(w, Math.max(...seen.map((p) => p.x)))
+  const y0 = Math.max(0, Math.min(...seen.map((p) => p.y))), y1 = Math.min(h, Math.max(...seen.map((p) => p.y)))
+  return x1 > x0 && y1 > y0 ? { x: x0, y: y0, w: x1 - x0, h: y1 - y0 } : null
 }
 
 // ── Answers from the server (B4, B6, B7) ────────────────────────────────
@@ -6136,6 +6270,7 @@ function haloRun(id, node, point) {
   switch (id) {
     case 'move': case 'rotate': case 'scale': {
       handlesHeld = false
+      numberBoxWanted = true   // object-sections OS-D5
       epModes?.querySelector(`button[data-mode="${{ move: 'translate', rotate: 'rotate', scale: 'scale' }[id]}"]`)?.click()
       syncGizmoEnabled()
       return
@@ -6210,6 +6345,7 @@ function haloOpenChange(open, { showPanel = false } = {}) {
 function haloShowPanels() {
   for (const p of haloHiddenPanels) p.style.visibility = ''
   haloHiddenPanels.clear()
+  syncNumberBox()   // object-sections OS-L7 — the panel has the same numbers
 }
 
 if (HALOS_ON) {
@@ -6230,6 +6366,19 @@ if (HALOS_ON) {
   // let go. With the halos, a key released anywhere is let go (a release of a
   // key that isn't held changes nothing). The classic page is unchanged.
   document.addEventListener('keyup', (e) => { if (e.target !== canvas) nav.onKeyUp(e.code) })
+  // object-sections OS-D5, OS-L7 — the number box
+  numberBox = createNumberBox({
+    parent: viewportEl,
+    pageScale,
+    onKey: onEditFieldKey,
+    onCommit: (field) => commitVectorField(field, numberBox),
+    onLeave: () => refreshNumberBox(),
+    onSnap: (on) => { snapBoxFor(gizmo.mode).checked = on; applySnaps() },
+    onSpace: (space) => { if (gizmo.space !== space) epSpaceBtn.click() },
+    onClose: () => { numberBoxWanted = false; syncNumberBox() },
+  })
+  window.addEventListener('resize', placeNumberBox)
+  window.visualViewport?.addEventListener('resize', placeNumberBox)
   window.__halos = halos   // for the harness checks, like window.atriumClient
   // halos-2 §6.1 (the operator) — the planet's padlock was stale until Public
   // and Delete opened: opening the world halo fetches the saved worlds too
