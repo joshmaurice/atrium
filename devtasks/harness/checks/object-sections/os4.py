@@ -6,10 +6,32 @@
 #   HARNESS_ROOT=/tmp/ah python3 devtasks/harness/checks/object-sections/os4.py [phone|landscape|desktop]
 # Small and mirrored scales, with Undo; refusals that can be seen; the number box
 # with a phone's keyboard open; a card after a turn; Tab under an open card.
-import os
+import math, os
 _os2 = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'os2.py')
 __file__ = _os2
 exec(compile(open(_os2).read().split('\nwith sync_playwright()')[0], _os2, 'exec'))
+
+# where one of the X handles can be taken, and which way is outwards, on the screen
+HANDLE_X = """() => { const g = __ep().gizmo, b = document.querySelector('#viewport canvas').getBoundingClientRect(), o = __ep().selectedObj
+  stage.camera.updateMatrixWorld(); g.updateMatrixWorld()
+  const scr = (v) => { v.project(stage.camera); return { x: b.left + (v.x + 1) / 2 * b.width, y: b.top + (1 - v.y) / 2 * b.height } }
+  const c = scr(o.getWorldPosition(o.position.clone())), inside = (p) => p.x > 20 && p.y > 20 && p.x < innerWidth - 20 && p.y < innerHeight - 20
+  for (const m of g._gizmo.picker.scale.children.filter((m) => m.name === 'X')) {
+    m.geometry.computeBoundingBox()
+    for (const k of [1, 1.25, 1.5]) {
+      const p = scr(m.geometry.boundingBox.getCenter(o.position.clone()).multiplyScalar(k).applyMatrix4(m.matrixWorld))
+      g.pointerHover({ x: (p.x - b.left) / b.width * 2 - 1, y: -((p.y - b.top) / b.height * 2 - 1), button: -1 })
+      const hit = g.axis === 'X' && inside(p) && document.elementFromPoint(p.x, p.y)?.tagName === 'CANVAS'; g.axis = null
+      if (hit) return { x: p.x, y: p.y, dx: p.x - c.x, dy: p.y - c.y }
+    }
+  } return null }"""
+def redo(pg): pg.evaluate("document.getElementById('ep-redo').click()"); time.sleep(0.6)
+def drag_x(pg, cdp, k):
+    """Drag an X handle: outwards 30 px (k 0), or by k times its distance from the centre (-2: as far past it)."""
+    h = pg.evaluate(HANDLE_X)
+    if not h: return False
+    if k == 0: k = 30 / math.hypot(h['dx'], h['dy'])   # well past a finger's slop
+    drag(pg, cdp, h['x'], h['y'], h['dx'] * k, h['dy'] * k, 16); return True
 
 MSG = "document.getElementById('halo-message').textContent"
 def set_scale(pg, name, s):
@@ -37,6 +59,25 @@ with sync_playwright() as p:
     check('S-1: the cube grows a small object a little, not ten times', 0.00105 < s[0] < 0.0014, s)
     undo(pg)
     check('S-1: and Undo gives 0.001 back', close_to(pg.evaluate(NODE, 'scale'), small, 1e-12), pg.evaluate(NODE, 'scale'))
+    # Duet's second check, A and B: the X handle itself, with Undo and Redo after a real drag
+    set_check(pg, '.nb-snap', True)
+    for start, k, want, say in [
+        (small, 0, lambda v: 0.001 < v[0] < 0.005 and close_to(v[1:], small[1:], 1e-12), 'A: snapped, the X handle grows a small object a little'),
+        ([-1, 1, 1], -2, lambda v: close_to(v, [-0.1, 1, 1], 1e-9), 'B: snapped, a mirrored axis dragged past the centre stays mirrored'),
+        ([1, 1, 1], 0, lambda v: 1.05 < v[0] < 5 and abs(v[0] * 10 - round(v[0] * 10)) < 1e-6 and v[1:] == [1, 1], 'an ordinary one still snaps to 0.1')]:
+        set_scale(pg, t['name'], start)
+        got = drag_x(pg, cdp, k); v = pg.evaluate(NODE, 'scale')
+        check(say, got and want(v), (got, v))
+        undo(pg); check('  Undo: exactly what was there', pg.evaluate(NODE, 'scale') == start, pg.evaluate(NODE, 'scale'))
+        redo(pg); check('  Redo: exactly what was dragged', pg.evaluate(NODE, 'scale') == v, pg.evaluate(NODE, 'scale'))
+    set_check(pg, '.nb-snap', False)
+    set_scale(pg, t['name'], [-1, 1, 1])
+    got = drag_x(pg, cdp, -2); v = pg.evaluate(NODE, 'scale')
+    check('B: and not snapped', got and close_to(v, [-0.01, 1, 1], 1e-9), (got, v))
+    set_scale(pg, t['name'], [1, 1, 1])
+    type_in(pg, 0, '-2')
+    b = pg.evaluate(BOX)
+    check('C: a negative size is refused, with the reason, and nothing shrinks', pg.evaluate(NODE, 'scale') == [1, 1, 1] and 'negative' in b['error'], (pg.evaluate(NODE, 'scale'), b))
     set_scale(pg, t['name'], [-1, 1, 1])
     set_check(pg, '.nb-keep', False)
     type_in(pg, 1, '0.5')

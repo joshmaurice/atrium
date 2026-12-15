@@ -58,3 +58,28 @@ browser: everything else is by reading.
 **Tests missing:** blur and commit beyond source order, the hover wrapper, scales below
 0.01, a stale Add to choice, `haloChoices`, the `syncNumberBox` conditions, the label's
 place, `numberBoxSpot` with a keyboard or a page zoom.
+
+---
+
+<!-- Claude Duet's second check, of the S-1 fix only, from https://claude.ai/artifact/K3f27YpvYyih5FKJQCzyfv on 2026-12-15, shortened. What was done with it: PREBRIEF-object-sections.md §13. -->
+
+# Check of the S-1 scale fix, at `5e48130`
+
+**Verdict: S-1 is fixed for what it set out to fix, with 3 should-fix on paths next to it.**
+Undo and Redo are exact, bit for bit. No path from a valid world sends a scale the
+server refuses. 200,000 random edits: no refusal, no sign change from the cube, no other
+axis changed. No browser.
+
+- **A.** The X/Y/Z handles with Snap on still make a small object jump: snapping was three's
+  (`Math.round(v / 0.1) * 0.1 || 0.1`), so 0.001 became 0.1. Fix: snap in
+  `createWholeScaleHandle` for every Scale handle, by `wholeScale`'s rule.
+- **B.** A mirrored axis flips back when its handle is dragged to the centre (with Snap,
+  just before it). Fix: keep the sign of the start.
+- **C.** Keep proportions with a negative number on a positive axis shrinks the whole object
+  to the floor. There before the fix. Fix: one rule for a sign change, either way round.
+- **Notes.** (1) An unchanged zero axis, which only a world's file can hold, is now sent as it
+  is and refused. (2) The floor steps down with each edit; `PANEL_MIN_SCALE`'s comment is
+  out of date. (3) "The smallest … -0.01" reads oddly. (4) The cube on an object exactly one
+  step large can't shrink with Snap on: by the rule.
+- **Tests to add:** A, B and C; Undo and Redo after a real drag; every value against the
+  server's `checkTransformValues`; an unchanged zero axis.

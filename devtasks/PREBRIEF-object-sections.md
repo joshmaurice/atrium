@@ -1,6 +1,6 @@
 # Pre-brief: object sections (round "object-sections", OS)
 
-**Draft 0.6, 2026-12-15: steps 1 (Grouping, §9) and 2 (the number box, §10) and Add to (OS-D6, §11) are built, and Claude Duet's findings fixed (§12).** Draft 0.3: the operator accepts OS-L1 (C), OS-L2 and the rest. Draft 0.2 (the operator's notes on 0.1: Details, the number box, snapping, scaling all three). For branch `claude/object-sections`, from
+**Draft 0.6, 2026-12-15: steps 1 (Grouping, §9) and 2 (the number box, §10) and Add to (OS-D6, §11) are built, and Claude Duet's findings fixed (§12, §13).** Draft 0.3: the operator accepts OS-L1 (C), OS-L2 and the rest. Draft 0.2 (the operator's notes on 0.1: Details, the number box, snapping, scaling all three). For branch `claude/object-sections`, from
 `claude/halo-groups` at `1591fbf` (`main` at `09ad42b` plus one notes-only commit).
 Read with `PREBRIEF-halo-groups.md` and `NOTES-2026-12-13-halo-groups-and-agenda.md`.
 
@@ -162,7 +162,7 @@ itself), the rest of the brief, and starting with Grouping.
 - **Checked:** client tests 2,074 passed, 1 skipped; the new
   `checks/object-sections/os1.py` (desktop, phone, landscape, and a visitor);
   `hg.py` at three sizes; `h2.py` and `s13.py` (desktop, phone); `fixes.py`.
-- **Not done yet:** see §13.
+- **Not done yet:** see §14.
 
 ## 10. Step 2 built: the number box, snapping, the Scale handle (2026-12-15, ~01:20 PT)
 - **`number-box.js`** (OS-D5, OS-L7): the box, and `numberBoxSpot`, which picks an
@@ -244,6 +244,25 @@ against the code first; all were real.
   grouping `c1.py`, `c2.py`, `c5.py`; selection-parts `c5.py`, `c6.py`; `tn.py`. The phone
   keyboard is simulated (a smaller visual viewport): worth a try on a real phone.
 
-## 13. Not done yet
-- The operator's try on DEV, of this build.
+## 13. Duet's second check, of the scale fix (2026-12-15)
+The operator tried `5e48130` on DEV: "everything seems fine". Duet then checked only the
+S-1 fix (`REVIEW-object-sections-duet.md`, second part): fixed, with three findings next to it.
+- **A fixed:** every Scale handle's snapping is now in `whole-scale.js` (`axisScale`); three's
+  own is off. An axis smaller than a step isn't snapped until it has grown to one.
+- **B fixed:** an axis dragged by its handle stays on its side of zero.
+- **C fixed:** a negative size typed on an ordinary axis is refused, with the reason, in the
+  box and in the panel (which used to make it 0.01). On a mirrored axis a negative number
+  is taken, and a positive one turns that axis back.
+- **Notes:** (1) a zero axis from a world's file is sent as 0.000001, which the server takes;
+  (2) the comment is corrected, the rule is unchanged; (3) the message has no minus sign;
+  (4) left, by the rule.
+- **The operator's decisions (07:25–07:44 PT):** Keep proportions stays for typed numbers only,
+  since the white cube is always there for dragging; its wording stays; the cube keeps
+  right / up to grow and left / down to shrink.
+- **Checked:** client tests 2,133 passed, 1 skipped (among them 20,000 random edits against the
+  server's own rule); `os4.py` at three sizes, now with real X handle drags, Undo and Redo;
+  `os1.py`, `os2.py`, `os3.py`, `hg.py`, `h2.py`; selection-parts `c5.py`, `c6.py`.
+
+## 14. Not done yet
+- DEV again with this build, then MAIN and PROD, by the operator.
 - Steps 3 to 5 (§8). Next is Animation, then Behaviour.

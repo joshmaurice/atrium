@@ -33,6 +33,7 @@ def choose(pg, cdp, t, id_):
 
 def drag(pg, cdp, x, y, dx, dy, steps=12):
     if TOUCH:
+        steps = 5   # past the touch slop at once: a finger that dawdles there is a long press (R15)
         cdp.send('Input.dispatchTouchEvent', {'type': 'touchStart', 'touchPoints': [{'x': x, 'y': y, 'id': 1}]})
         for k in range(1, steps + 1):
             cdp.send('Input.dispatchTouchEvent', {'type': 'touchMove', 'touchPoints': [{'x': x + dx * k / steps, 'y': y + dy * k / steps, 'id': 1}]}); time.sleep(0.03)

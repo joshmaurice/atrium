@@ -2892,7 +2892,8 @@ function applySnaps() {
   if (!gizmo) return
   gizmo.setTranslationSnap(epSnapGrid.checked ? 0.25 : null)
   gizmo.setRotationSnap(epSnapAngle.checked ? THREE.MathUtils.degToRad(15) : null)
-  gizmo.setScaleSnap(epSnapScale.checked ? SCALE_STEP : null)
+  // Scale's snapping is createWholeScaleHandle's, for every handle (Duet's A):
+  // the control's own would pull a small object up to a whole step
 }
 for (const cb of [epSnapGrid, epSnapAngle, epSnapScale]) cb.addEventListener('change', applySnaps)
 
@@ -3372,6 +3373,9 @@ function commitVectorField(field, box = null) {
     : [...(selected[field] ?? (field === 'scale' ? [1, 1, 1] : [0, 0, 0]))]
   // object-sections OS-L7 — Keep proportions: the three by the ratio of the one typed
   const before = [...current]
+  if (field === 'scale' && typed >= 0 && nums[typed] < 0 && before[typed] >= 0) {
+    return refuse('A size can’t be negative.')   // Duet's C
+  }
   if (field === 'scale' && box?.keepProportions && typed >= 0) {
     proportionalScale(current, typed, nums[typed]).forEach((v, i) => { current[i] = v })
   } else {
@@ -3386,7 +3390,7 @@ function commitVectorField(field, box = null) {
   if (field === 'scale' && typed >= 0) {
     // S-1: say so when the number typed is under what an edit allows
     const least = sanitizeTransform('scale', value, before)[typed]
-    if (Math.abs(least - nums[typed]) > 1e-12) showEditError(limited = `The smallest it can go from here is ${fmtField('scale', least)}.`)
+    if (Math.abs(least - nums[typed]) > 1e-12) showEditError(limited = `The smallest it can go from here is ${fmtField('scale', Math.abs(least))}.`)
   }
   const seq = editTracker.commit(selected, field, value)
   if (limited) editNoteSeq = seq   // its own answer mustn't clear what was said about it

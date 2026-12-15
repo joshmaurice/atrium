@@ -97,9 +97,12 @@ export function scaleFloor(from) {
   return size > 0 && size <= MIN_SCALE ? Math.max(SCALE_LIMIT, size / 100) : MIN_SCALE
 }
 
+/** Off zero by the server's limit, on its own side: a world's file can hold a zero axis. */
+const offZero = (v) => (Math.abs(v) >= SCALE_LIMIT ? v : v < 0 ? -SCALE_LIMIT : SCALE_LIMIT)
+
 /** One scale axis: unchanged is left alone; a mirrored axis may stay mirrored. */
 function sanitizeScale(v, from) {
-  if (v === from) return v
+  if (v === from) return offZero(v)
   const floor = scaleFloor(from)
   return from < 0 && v < 0 ? Math.min(-floor, v) : Math.max(floor, v)
 }
@@ -489,7 +492,7 @@ export function createEditTracker({
     const start = read(node, field)
     // an undo or a redo puts back a scale the world already held, as it was
     // (Duet's S-1: clamped, an object at 0.001 came back at 0.01)
-    const v = !record && field === 'scale' ? [...value] : sanitizeTransform(field, value, start)
+    const v = !record && field === 'scale' ? value.map(offZero) : sanitizeTransform(field, value, start)
     if (same(v, start)) return null
     const rec = recordFor(node, field, start)
     writeLocal(node, field, v)

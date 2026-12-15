@@ -67,9 +67,28 @@ export function wholeScale(start, factor, step = null) {
 }
 
 /**
+ * One axis dragged by its own handle (Duet's A and B): `value` is three's,
+ * unsnapped. It keeps the side of zero it started on, however far past the centre
+ * it is dragged, and stops at its floor. With a `step` it lands on a multiple of
+ * it, by `wholeScale`'s rule: not before it has reached one.
+ *
+ * @param {number} start
+ * @param {number} value
+ * @param {number|null} [step]
+ * @returns {number}
+ */
+export function axisScale(start, value, step = null) {
+  if (!Number.isFinite(value)) return start
+  const sign = start < 0 ? -1 : 1
+  let size = sign * value
+  if (step && Math.max(Math.abs(start), size) >= step) size = Number((Math.max(1, Math.round(size / step)) * step).toFixed(6))
+  return sign * Math.max(scaleFloor(start), size)
+}
+
+/**
  * One scale number typed with Keep proportions on: all three by the same ratio.
  * That axis alone when there is no ratio to keep (a zero axis), or when the number
- * turns a mirrored axis back. Too large a number gives a value that isn't finite:
+ * is on the other side of zero. Too large a number gives a value that isn't finite:
  * the caller refuses it.
  *
  * @param {number[]} current  the node's full-precision scale
@@ -78,7 +97,7 @@ export function wholeScale(start, factor, step = null) {
  * @returns {number[]}
  */
 export function proportionalScale(current, axis, typed) {
-  if (!hasRatio(current) || (current[axis] < 0 && typed > 0)) return current.map((v, k) => (k === axis ? typed : v))
+  if (!hasRatio(current) || typed * current[axis] < 0) return current.map((v, k) => (k === axis ? typed : v))
   const f = typed / current[axis]
   const least = leastFactor(current)
   if (!(f >= least)) return current.map((v) => v * least)
@@ -86,7 +105,9 @@ export function proportionalScale(current, axis, typed) {
 }
 
 /**
- * OS-L8 — make the control's centre cube bigger and have it keep proportions.
+ * OS-L8 — make the control's centre cube bigger and have it keep proportions, and
+ * do the snapping of every Scale handle (the control's own must stay off: it pulls
+ * a small axis up to a whole step, and turns a mirrored one over).
  * Call it BEFORE the app's own `objectChange` listener is added: listeners run
  * in order, and the app must read the corrected scale.
  *
@@ -126,7 +147,7 @@ export function createWholeScaleHandle({ THREE, control, surface, pageScale, ste
 
   let from = null    // where the press began, { id, x, y }
   let at = null      // where that pointer is now
-  let start = null   // the scale when the cube was taken; null when it isn't held
+  let start = null   // the scale when a Scale handle was taken; null when none is held
   surface.addEventListener('pointerdown', (e) => {
     if (control.dragging) return             // another finger while the cube is held
     from = at = { id: e.pointerId, x: e.clientX, y: e.clientY }
@@ -135,11 +156,17 @@ export function createWholeScaleHandle({ THREE, control, surface, pageScale, ste
     if (from && e.pointerId === from.id) at = { id: e.pointerId, x: e.clientX, y: e.clientY }
   }, true)
   control.addEventListener('dragging-changed', (e) => {
-    start = e.value && control.mode === 'scale' && control.axis === 'XYZ' && control.object
+    start = e.value && control.mode === 'scale' && control.axis && control.object
       ? control.object.scale.toArray() : null
   })
   control.addEventListener('objectChange', () => {
-    if (!start || !from || control.mode !== 'scale' || control.axis !== 'XYZ') return
+    if (!start || !from || control.mode !== 'scale' || !control.axis) return
+    if (control.axis !== 'XYZ') {
+      // one axis, or the two of a plane: the others stay exactly as they were
+      const now = control.object.scale.toArray()
+      control.object.scale.fromArray(start.map((v, i) => (control.axis.includes('XYZ'[i]) ? axisScale(v, now[i], step()) : v)))
+      return
+    }
     // Until the press is past the slop it may still be a click: nothing changes,
     // and the drag is measured from where it begins, so it doesn't jump (N-5).
     if (!begun()) { from = at; control.object.scale.fromArray(start); return }

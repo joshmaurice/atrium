@@ -26,7 +26,12 @@ import { moveCounts, treeBoundsProblem, treeCounts, topLevelOf, generationBelow,
 import { multiply, decomposeTRS, SHEAR_TOLERANCE } from './part-transform.js'
 import { localMatrix } from '@atrium/som'
 
-/** The panel's smallest scale component (edit-gesture.js MIN_SCALE, review S4). */
+/**
+ * The smallest scale component a COMPUTED move may give (review S4). It was the
+ * panel's own floor; an edit can now go under it on an object that is small
+ * already (edit-gesture.js `scaleFloor`), and such an object, like a mirrored one,
+ * is still refused here when its scale has to be worked out again.
+ */
 export const PANEL_MIN_SCALE = 0.01
 /** GR-L6 (a) — the base of a new group's name: `group-01`, `group-02`, … */
 export const GROUP_BASE = 'group'

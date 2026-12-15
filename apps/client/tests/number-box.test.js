@@ -8,8 +8,9 @@ import { test, describe } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { numberBoxSpot, NUMBER_BOX_MODES, plainNumber } from '../src/number-box.js'
-import { wholeScale, proportionalScale, dragFactor, DOUBLE_PX, createWholeScaleHandle } from '../src/whole-scale.js'
+import { wholeScale, proportionalScale, axisScale, dragFactor, DOUBLE_PX, createWholeScaleHandle } from '../src/whole-scale.js'
 import { MIN_SCALE, TRANSFORM_FIELDS, sanitizeTransform, scaleFloor, createEditTracker } from '../src/edit-gesture.js'
+import { checkTransformValues } from '../../../packages/server/src/send-policy.js'
 import { quatToEulerDeg, eulerDegToQuat } from '../src/rotation-degrees.js'
 
 const code = readFileSync(new URL('../src/app.js', import.meta.url), 'utf-8')
@@ -78,8 +79,8 @@ describe('OS-L7: Keep proportions', () => {
     assert.ok(near(proportionalScale([1, 2, 4], 1, 3), [1.5, 3, 6]))
     assert.equal(proportionalScale([0.3, 0.7, 1.1], 1, 1.3)[1], 1.3)
   })
-  test('zero, a negative or a tiny number stops at the smallest size that keeps the proportions', () => {
-    for (const typed of [0, -2, 0.0001]) {
+  test('zero or a tiny number stops at the smallest size that keeps the proportions', () => {
+    for (const typed of [0, 0.0001]) {
       assert.ok(near(proportionalScale([1, 2, 4], 0, typed), [MIN_SCALE, 2 * MIN_SCALE, 4 * MIN_SCALE]), String(typed))
     }
   })
@@ -89,6 +90,7 @@ describe('OS-L7: Keep proportions', () => {
   test('a mirrored object keeps its mirror and its proportions; typed the other way round, that axis alone', () => {
     assert.ok(near(proportionalScale([-1, 1, 2], 1, 2), [-2, 2, 4]))
     assert.deepEqual(proportionalScale([-1, 1, 1], 0, 1), [1, 1, 1])
+    assert.deepEqual(proportionalScale([1, 1, 1], 0, -2), [-2, 1, 1], 'either way round (Duet’s C)')
   })
   test('S-1: a small model takes the number typed, smaller or larger', () => {
     assert.ok(near(proportionalScale([0.001, 0.001, 0.001], 0, 0.002), [0.002, 0.002, 0.002]))
@@ -149,6 +151,9 @@ describe('OS-L8: the all-three handle', () => {
       r.change(220, [7, 2, 3])
       assert.deepEqual(r.control.object.scale.v, [7, 2, 3], JSON.stringify(opts))
     }
+    const plane = rig({ axis: 'XY', step: 0.1, scale: [0.001, 1, 0.7777] })
+    plane.change(220, [0.0012, 1.234, 0.7777])
+    assert.deepEqual(plane.control.object.scale.v, [0.0012, 1.2, 0.7777], 'a plane: its two axes, each by the rule; the third untouched')
     const r = rig()
     r.control.fire('dragging-changed', { value: false })
     r.change(220, [7, 7, 7])
@@ -215,6 +220,19 @@ describe('OS6: a number from the box goes through the panel’s commit', () => {
       assert.equal(p.said.length, 1, 'and it says why (N-7, N-13)')
     }
   })
+  test('C: a negative size on an ordinary axis is refused, whatever Keep proportions says; a mirrored one takes it', () => {
+    for (const keep of [true, false]) {
+      const p = page({ selected: { name: 'crate', scale: [1, 1, 1] } })
+      p.commit('scale', boxOf(['1', '1', '1'], ['-2', '1', '1'], keep))
+      assert.equal(p.sent.length, 0)
+      assert.match(p.said[0], /negative/)
+      const m = page({ selected: { name: 'crate', scale: [-1, 1, 1] } })
+      m.commit('scale', boxOf(['-1', '1', '1'], ['-2', '1', '1'], keep))
+      assert.deepEqual(m.sent[0][2], keep ? [-2, 2, 2] : [-2, 1, 1])
+      m.commit('scale', boxOf(['-1', '1', '1'], ['1', '1', '1'], keep))
+      assert.deepEqual(m.sent[1][2], [1, 1, 1], 'typed positive: turned back')
+    }
+  })
   test('S-1: too small a number goes as far as it can, and says so; too large a one is refused (N-2)', () => {
     const p = page({ selected: { name: 'crate', scale: [1, 1, 1] } })
     p.commit('scale', boxOf(['1', '1', '1'], ['0', '1', '1'], true))
@@ -273,6 +291,52 @@ describe('S-1: the edit path’s own floor (edit-gesture.js)', () => {
       const { node, t } = tracked([3, 3, 3])
       t.commit(node, 'scale', was, { record: false })
       assert.deepEqual(node.scale, was)
+    }
+  })
+})
+
+describe('Duet’s second check: one handle, one axis', () => {
+  test('A: snapped, a small axis isn’t pulled up to a step, up or down', () => {
+    assert.equal(axisScale(0.001, 0.00101, 0.1), 0.00101)
+    assert.equal(axisScale(0.03, 0.0294, 0.1), 0.0294)
+    assert.equal(axisScale(0.05, 0.12, 0.1), 0.1, 'grown to a step: snapped')
+    assert.equal(axisScale(1, 1.234, 0.1), 1.2)
+    assert.equal(axisScale(1, 0.01, 0.1), 0.1, 'an ordinary one stops at a step')
+  })
+  test('B: an axis stays on its side of zero, however far past the centre, snapped or not', () => {
+    for (const start of [1, -1, 0.001, -0.001]) for (const step of [null, 0.1]) {
+      for (const f of [0.5, 0.05, 0.04, 0.01, 0, -0.01, -0.4, -3]) {
+        const v = axisScale(start, start * f, step)
+        assert.equal(Math.sign(v), Math.sign(start), `${start} × ${f}, step ${step}: ${v}`)
+      }
+    }
+    assert.equal(axisScale(-1, 0.4), -MIN_SCALE)
+    assert.equal(axisScale(1, NaN), 1)
+  })
+  test('a zero axis in a world’s file: an edit to another axis, and an Undo, send what the server takes', () => {
+    assert.deepEqual(sanitizeTransform('scale', [2, 0, 1], [1, 0, 1]), [2, 1e-6, 1])
+    const node = { scale: [2, 1, 1] }
+    const t = createEditTracker({ read: (n, f) => n[f], writeLocal: (n, f, v) => { n[f] = v }, writeSend: (n, f, v) => { n[f] = v; return 1 } })
+    t.commit(node, 'scale', [1, 0, 1], { record: false })
+    assert.deepEqual(node.scale, [1, 1e-6, 1])
+  })
+  test('20,000 edits: the server takes every one, no axis changes side, no other axis changes', () => {
+    let seed = 7
+    const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647
+    const size = () => 10 ** (rnd() * 8 - 5.9) * (rnd() < 0.2 ? -1 : 1)   // about 1e-6 to 1e2
+    for (let n = 0; n < 20000; n++) {
+      const start = [size(), size(), size()], i = n % 3, f = rnd() * 4 - 1, step = rnd() < 0.5 ? 0.1 : null
+      const one = start.map((v, k) => (k === i ? axisScale(v, v * f, step) : v))
+      const all = wholeScale(start, Math.abs(f) + 1e-4, step)
+      const typed = proportionalScale(start, i, start[i] * Math.abs(f))
+      for (const [what, value] of [['one axis', one], ['the cube', all], ['typed', typed]]) {
+        const v = sanitizeTransform('scale', value, start)
+        const say = `${what}: ${start} → ${v}`
+        assert.equal(checkTransformValues({ scale: v }).ok, true, say)
+        assert.ok(v.every((x, k) => Math.sign(x) === Math.sign(start[k])), say)
+        if (what === 'one axis') assert.ok(v.every((x, k) => k === i || x === start[k]), say)
+        else assert.ok(v.every((x, k) => Math.abs(x / start[k] / (v[0] / start[0]) - 1) < 1e-6), say)
+      }
     }
   })
 })
