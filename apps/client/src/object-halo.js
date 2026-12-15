@@ -37,11 +37,51 @@ function groupMark() {
   }
   return svg
 }
+/**
+ * object-sections OS3 — the icons that are drawings: a fixed set of our own,
+ * in a 24 × 24 box, never anything from a world. Go in and Go out (OS-L1 (c)):
+ * a part inside a larger square, with an arrow from the outer to the inner, or
+ * from the inner to the outer.
+ */
+const FRAME = { x: 1, y: 1, width: 22, height: 22, rx: 3 }
+const PART = { x: 12, y: 12, width: 7.5, height: 7.5, rx: 1.2 }
+const DRAWINGS = Object.freeze({
+  'go-in': { rects: [FRAME, PART], path: 'M4.2 4.2L10.2 10.2M10.2 10.2L5.8 9.8M10.2 10.2L9.8 5.8' },
+  'go-out': { rects: [FRAME, PART], path: 'M10.2 10.2L4.2 4.2M4.2 4.2L8.6 4.6M4.2 4.2L4.6 8.6' },
+  grouping: {
+    rects: [FRAME, ...[[5, 5], [13.5, 5], [5, 13.5], [13.5, 13.5]].map(([x, y]) => ({ x, y, width: 5.5, height: 5.5, rx: 1 }))],
+    path: '',
+  },
+})
+/** An item's icon: its drawing where it names one we have, else its character. */
+function glyph(it) {
+  const span = document.createElement('span')
+  span.className = 'ohalo-glyph'
+  span.setAttribute('aria-hidden', 'true')
+  const d = Object.hasOwn(DRAWINGS, it.drawing ?? '') ? DRAWINGS[it.drawing] : null
+  if (!d) { span.textContent = it.icon; return span }
+  const NS = 'http://www.w3.org/2000/svg'
+  const svg = document.createElementNS(NS, 'svg')
+  svg.setAttribute('viewBox', '0 0 24 24')
+  svg.setAttribute('class', 'ohalo-drawing')
+  for (const r of d.rects) {
+    const e = document.createElementNS(NS, 'rect')
+    for (const [k, v] of Object.entries(r)) e.setAttribute(k, String(v))
+    svg.append(e)
+  }
+  if (d.path) {
+    const e = document.createElementNS(NS, 'path')
+    e.setAttribute('d', d.path)
+    svg.append(e)
+  }
+  span.append(svg)
+  return span
+}
 /** Each halo button's item (HG1: a group button opens its ring, however it's asked). */
 const haloItemOf = new WeakMap()
 
 const CLOSES = new Set(['move', 'rotate', 'scale', 'details', 'about', 'near', 'use', 'delete', 'rename'])
-const REDRAWS = new Set(['duplicate', 'copy', 'group', 'ungroup', 'hide', 'show', 'inside'])
+const REDRAWS = new Set(['duplicate', 'copy', 'group', 'ungroup', 'hide', 'show', 'go-in', 'go-out'])
 
 /**
  * @param {object} deps
@@ -333,7 +373,7 @@ export function createObjectHalo(deps) {
       b.setAttribute('aria-expanded', 'false')
       b.append(groupMark())
     }
-    b.append(el('span', { class: 'ohalo-glyph', 'aria-hidden': 'true' }, it.icon), el('span', { class: 'ohalo-label-text' }, itemLabel(it)))
+    b.append(glyph(it), el('span', { class: 'ohalo-label-text' }, itemLabel(it)))
     if (it.kind === 'sheet') b.append(el('span', { class: 'ohalo-opens', 'aria-hidden': 'true' }))
     haloItemOf.set(b, it)
     return b
@@ -610,7 +650,7 @@ export function createObjectHalo(deps) {
     if (h.note) card.append(el('div', { class: 'ohalo-card-note' }, h.note))
     for (const it of h.items) {
       const b = el('button', { class: 'ohalo-item ohalo-card-item', type: 'button', title: it.title, 'data-id': it.id, 'data-kind': it.kind, 'data-label': it.label, 'aria-label': itemLabel(it) })
-      b.append(el('span', { class: 'ohalo-glyph', 'aria-hidden': 'true' }, it.icon), el('span', { class: 'ohalo-label-text' }, itemLabel(it)))
+      b.append(glyph(it), el('span', { class: 'ohalo-label-text' }, itemLabel(it)))
       if (it.kind === 'sheet') b.append(el('span', { class: 'ohalo-opens', 'aria-hidden': 'true' }))
       b.addEventListener('click', (e) => {
         e.stopPropagation()

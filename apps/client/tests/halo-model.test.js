@@ -157,14 +157,33 @@ describe('the object halo (§4)', () => {
   })
   test('R7: what can\'t be done is left out; a group; hidden; an action; far', () => {
     const s = { mode: 'edit', name: 'g', isGroup: true, canUngroup: true, visible: false, hasAction: true, showGoNear: true }
-    assert.deepEqual(ids(objectItems(s)), ['arrange', 'ungroup', 'inside', 'show', 'use', 'details', 'near'])
+    assert.deepEqual(ids(objectItems(s)), ['arrange', 'grouping', 'show', 'use', 'details', 'near'])
   })
   test('no Visible checkbox: neither Hide nor Show', () => {
     assert.ok(!ids(objectItems({ mode: 'edit', visible: null })).some((i) => i === 'hide' || i === 'show'))
   })
-  test('a visitor: About…, Copy, Go inside, Use, Go near; nothing that edits', () => {
+  test('a visitor: About…, Copy, Go in, Use, Go near; nothing that edits', () => {
     const s = { mode: 'inspect', canCopy: true, isGroup: true, hasAction: true, showGoNear: true, canDelete: true, canDuplicate: true }
-    assert.deepEqual(ids(objectItems(s)), ['about', 'copy', 'inside', 'use', 'near'])
+    assert.deepEqual(ids(objectItems(s)), ['about', 'copy', 'go-in', 'use', 'near'])
+  })
+  test('OS1: Grouping holds what applies, in order', () => {
+    const grouping = (s) => objectItems(s).find((i) => i.id === 'grouping')
+    const all = grouping({ ...owner, canUngroup: true, isGroup: true, canGoOut: true })
+    assert.equal(isGroupItem(all), true)
+    assert.deepEqual(ids(all.items), ['group', 'ungroup', 'go-in', 'go-out'])
+    assert.deepEqual(ids(grouping({ ...owner, canGoOut: true }).items), ['group', 'go-out'], 'a part that isn\'t a group')
+    assert.deepEqual(ids(objectItems({ ...owner, canGoOut: true })), ['arrange', 'duplicate', 'copy', 'grouping', 'hide', 'details', 'delete'], 'where Group was')
+  })
+  test('OS-L2: one of them alone is on the ring itself; none, nothing', () => {
+    const of = (s) => ids(objectItems(s)).filter((i) => ['grouping', 'group', 'ungroup', 'go-in', 'go-out'].includes(i))
+    assert.deepEqual(of(owner), ['group'])
+    assert.deepEqual(of({ ...owner, canGroup: false, canGoOut: true }), ['go-out'])
+    assert.deepEqual(of({ ...owner, canGroup: false }), [])
+  })
+  test('OS2: a visitor\'s Go in and Go out are in Grouping too, and nothing that edits', () => {
+    const s = { mode: 'inspect', canCopy: true, isGroup: true, canGoOut: true, canGroup: true, canUngroup: true }
+    assert.deepEqual(ids(objectItems(s)), ['about', 'copy', 'grouping'])
+    assert.deepEqual(ids(objectItems(s)[2].items), ['go-in', 'go-out'])
   })
   test('no mode: no items', () => {
     assert.deepEqual(objectItems({}), [])

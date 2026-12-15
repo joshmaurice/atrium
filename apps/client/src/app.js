@@ -6040,9 +6040,12 @@ function haloObjectState(node, mode) {
   const name = node?.extras?.displayName || node?.name || ''
   const isGroup = (node?.children?.length ?? 0) > 0
   const hasAction = !!activateClickTarget(node)
-  if (mode === 'inspect') return { mode, name, isGroup, hasAction, canCopy: haloUsable(ipCopy) }
+  // object-sections OS2 — Go out: offered when Escape would go up a level (a
+  // parent whose name another node shares can't be selected, E7)
+  const canGoOut = !!node?.parent && !!escapeTarget(node, { isDuplicatedName }).node
+  if (mode === 'inspect') return { mode, name, isGroup, canGoOut, hasAction, canCopy: haloUsable(ipCopy) }
   return {
-    mode, name, isGroup, hasAction,
+    mode, name, isGroup, canGoOut, hasAction,
     canDuplicate: haloUsable(epDuplicate),
     canCopy: haloUsable(epCopy),
     canDelete: haloUsable(epDelete),
@@ -6146,7 +6149,7 @@ function haloRun(id, node, point) {
       return
     }
     case 'delete': return press(epDelete)
-    case 'inside': {
+    case 'go-in': {
       // what a double-click does: one level deeper, at the point it was opened
       const b = viewportEl.getBoundingClientRect()
       const at = point ?? { x: b.width / 2, y: b.height / 2 }
@@ -6157,6 +6160,14 @@ function haloRun(id, node, point) {
       if (!part) return
       if (modes.edit) selectForEdit(part)
       else inspectSelect(part)
+      return
+    }
+    case 'go-out': {
+      // what Escape does: the parent (selection-parts T15)
+      const up = escapeTarget(node, { isDuplicatedName }).node
+      if (!up) return
+      if (modes.edit) selectForEdit(up)
+      else inspectSelect(up)
       return
     }
     case 'use': {

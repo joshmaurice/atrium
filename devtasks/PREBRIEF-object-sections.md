@@ -1,6 +1,6 @@
 # Pre-brief: object sections (round "object-sections", OS)
 
-**Draft 0.2, 2026-12-15 ~00:15 PT** (the operator's notes on 0.1: Details, the number box, snapping, scaling all three). For branch `claude/object-sections`, from
+**Draft 0.3, 2026-12-15 ~00:15 PT: the operator accepts OS-L1 (C), OS-L2 and the rest; step 1 (Grouping) is being built.** Draft 0.2 (the operator's notes on 0.1: Details, the number box, snapping, scaling all three). For branch `claude/object-sections`, from
 `claude/halo-groups` at `1591fbf` (`main` at `09ad42b` plus one notes-only commit).
 Read with `PREBRIEF-halo-groups.md` and `NOTES-2026-12-13-halo-groups-and-agenda.md`.
 
@@ -19,7 +19,8 @@ grouping items so the ring doesn't grow with them.
   point where the ring was opened, or the group's first part if there is none
   there. It is on the Inspect ring too.
 - **The way back out** isn't on the ring. It is the selection path at the top
-  of the panel (`renderPath`, `wireCrumbs`).
+  of the panel (`renderPath`, `wireCrumbs`), or, with a keyboard, Escape
+  (`escapeTarget`, selection-parts T15). A phone has only the path.
 - **Behaviour** (`behavior-form.js`): template, settings, Enabled, Save,
   Remove, Import a graph, a log. **Animation** (`model-animation-panel.js`):
   clip, Loop, Play, Stop.
@@ -119,8 +120,8 @@ already does.
 - **OS1** Grouping = Group, Ungroup, Go in, Go out, each only when it applies
   (OS-D2, OS-L2).
 - **OS2** Go in is today's Go inside, renamed. Go out selects the object's direct
-  parent, only when it has one, with the breadcrumb's own checks (a duplicated
-  name is refused). Both in Edit and Inspect; the ring redraws on the new
+  parent, only when it has one, by Escape's own rule (`escapeTarget`: left out when another
+  node shares the parent's name). Both in Edit and Inspect; the ring redraws on the new
   selection.
 - **OS3** An item's icon may be a drawing as well as a character; drawings come
   from our own fixed set, never from a world's data.

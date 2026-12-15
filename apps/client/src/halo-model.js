@@ -176,7 +176,8 @@ export function arcLayout(n, { fromGear = false, size = 54, gap = 4 } = {}) {
  * @typedef {object} ObjectHaloState
  * @property {'edit'|'inspect'} mode   whose rules opened it (R16)
  * @property {string}  name            the object's name, for the label (R25)
- * @property {boolean} [isGroup]       it has parts (Go inside)
+ * @property {boolean} [isGroup]       it has parts (Go in)
+ * @property {boolean} [canGoOut]      it is in a group that can be selected (Go out)
  * @property {boolean} [canDuplicate]  the panel's buttons are enabled
  * @property {boolean} [canCopy]
  * @property {boolean} [canDelete]
@@ -201,6 +202,19 @@ export function groupItem(id, icon, label, title, items) {
   return { id, icon, label, title, kind: 'group', enabled: true, items }
 }
 
+/**
+ * object-sections OS1 — Grouping: what has to do with object groups (Group,
+ * Ungroup, Go in, Go out), in one group on the ring. With only one of them to
+ * offer, that item takes its place, with no group around it (OS-L2): one
+ * action is an item, several are a group. None: nothing (R7).
+ * @param {object[]} items  the ones that apply
+ * @returns {object[]}      no item, the one item, or the group
+ */
+export function groupingItems(items) {
+  if (items.length < 2) return [...items]
+  return [{ ...groupItem('grouping', '❖', 'Grouping', 'Group it, take it apart, or select inside and outside its group', items), drawing: 'grouping' }]
+}
+
 /** HG1 — is this a pure group? */
 export function isGroupItem(item) {
   return item?.kind === 'group' && Array.isArray(item.items)
@@ -217,6 +231,12 @@ export function objectItems(s) {
   const items = []
   const item = (id, icon, label, title, kind = 'run') => ({ id, icon, label, title, kind, enabled: true })
   const add = (...a) => items.push(item(...a))
+  // OS2 — selecting one level in or out. `drawing` names one of the fixed
+  // drawings the ring has (OS3); `icon` is the character to fall back on.
+  const goInOut = (inNote) => [
+    ...(bool(s.isGroup) ? [{ ...item('go-in', '⤵', 'Go in', inNote), drawing: 'go-in' }] : []),
+    ...(bool(s.canGoOut) ? [{ ...item('go-out', '⤴', 'Go out', 'Select the group it is in'), drawing: 'go-out' }] : []),
+  ]
   if (s?.mode === 'edit') {
     // HG3 — Arrange: Move, Rotate and Scale, where Move was
     items.push(groupItem('arrange', '◈', 'Arrange', 'Move, Rotate and Scale: everything that places it', [
@@ -226,9 +246,11 @@ export function objectItems(s) {
     ]))
     if (bool(s.canDuplicate)) add('duplicate', '⧉', 'Duplicate', 'Make a copy of it here')
     if (bool(s.canCopy)) add('copy', '⎘', 'Copy', 'Copy it, to paste here or in another world')
-    if (bool(s.canGroup)) add('group', '▣', 'Group', 'Put it in a new group')
-    if (bool(s.canUngroup)) add('ungroup', '▢', 'Ungroup', 'Take this group apart')
-    if (bool(s.isGroup)) add('inside', '⤵', 'Go inside', 'Select one of its parts (as a double-click does)')
+    items.push(...groupingItems([
+      ...(bool(s.canGroup) ? [item('group', '▣', 'Group', 'Put it in a new group')] : []),
+      ...(bool(s.canUngroup) ? [item('ungroup', '▢', 'Ungroup', 'Take this group apart')] : []),
+      ...goInOut('Select one of its parts (as a double-click does)'),
+    ]))
     if (s.visible === true) add('hide', '◌', 'Hide', 'Hide it from everyone')
     if (s.visible === false) add('show', '●', 'Show', 'Show it again')
     if (bool(s.hasAction)) add('use', '☝', 'Use', 'Do what it does when tapped')
@@ -238,7 +260,7 @@ export function objectItems(s) {
   } else if (s?.mode === 'inspect') {
     add('about', 'ⓘ', 'About', 'What it is, who made it, what it does', 'sheet')
     if (bool(s.canCopy)) add('copy', '⎘', 'Copy', 'Copy it, to paste in a world of yours')
-    if (bool(s.isGroup)) add('inside', '⤵', 'Go inside', 'Look at one of its parts')
+    items.push(...groupingItems(goInOut('Look at one of its parts')))
     if (bool(s.hasAction)) add('use', '☝', 'Use', 'Do what it does when tapped')
     if (bool(s.showGoNear)) add('near', '➜', 'Go near', 'Move yourself close to it')
   }
