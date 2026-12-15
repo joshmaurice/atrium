@@ -41,13 +41,15 @@ function groupMark() {
  * object-sections OS3 — the icons that are drawings: a fixed set of our own,
  * in a 24 × 24 box, never anything from a world. Go in and Go out (OS-L1 (c)):
  * a part inside a larger square, with an arrow from the outer to the inner, or
- * from the inner to the outer.
+ * from the inner to the outer. Add to (OS-D6): a part outside, with an arrow
+ * into the larger square.
  */
 const FRAME = { x: 1, y: 1, width: 22, height: 22, rx: 3 }
 const PART = { x: 12, y: 12, width: 7.5, height: 7.5, rx: 1.2 }
 const DRAWINGS = Object.freeze({
   'go-in': { rects: [FRAME, PART], path: 'M4.2 4.2L10.2 10.2M10.2 10.2L5.8 9.8M10.2 10.2L9.8 5.8' },
   'go-out': { rects: [FRAME, PART], path: 'M10.2 10.2L4.2 4.2M4.2 4.2L8.6 4.6M4.2 4.2L4.6 8.6' },
+  'add-to': { rects: [{ x: 9, y: 4.5, width: 14, height: 15, rx: 2.5 }, { x: 1, y: 9.2, width: 5.6, height: 5.6, rx: 1.2 }], path: 'M9 12H17.5M17.5 12L14.2 8.7M17.5 12L14.2 15.3' },
   grouping: {
     rects: [FRAME, ...[[5, 5], [13.5, 5], [5, 13.5], [13.5, 13.5]].map(([x, y]) => ({ x, y, width: 5.5, height: 5.5, rx: 1 }))],
     path: '',
@@ -94,7 +96,8 @@ const REDRAWS = new Set(['duplicate', 'copy', 'group', 'ungroup', 'hide', 'show'
  * @param {(node: object) => 'edit'|'inspect'|null} deps.selectForHalo   R16
  * @param {(node: object, mode: string) => object} deps.stateFor          ObjectHaloState minus showGoNear
  * @param {(node: object) => {inReach: boolean, small: boolean}|null} deps.reachFor  R24
- * @param {(id: string, node: object, point: {x:number,y:number}|null) => void} deps.run
+ * @param {(id: string, node: object, point: {x:number,y:number}|null, choice?: any) => void} deps.run
+ * @param {(id: string, node: object) => {note: string, choices: {label: string, value: any}[]}} deps.choicesFor  what an item with `choose` offers (OS-D6)
  * @param {() => object|null} deps.currentSelection
  * @param {() => void} deps.closeCornerHalo
  * @param {() => boolean} deps.cornerHaloOpen
@@ -353,6 +356,7 @@ export function createObjectHalo(deps) {
         if (!press.canClick(performance.now())) return
         // HG1 — a pure group has no action: a tap opens its halo
         if (isGroupItem(it)) { openGroup(b, it); return }
+        if (it.choose) { openChoices(b, it); return }
         useItem(it)
       })
       ring.append(b)
@@ -414,6 +418,7 @@ export function createObjectHalo(deps) {
         e.stopPropagation()
         if (!press.canClick(performance.now())) return
         if (isGroupItem(it)) { openGroup(b, it); return }
+        if (it.choose) { openChoices(b, it); return }
         useItem(it)
       })
       sub.append(b)
@@ -664,7 +669,44 @@ export function createObjectHalo(deps) {
     }
     // a catcher under the card: a tap outside steps back one level
     const cardLevel = pushLevel(card, target)
-    // beside what it came from, kept on screen
+    placeCard(card, target)
+    ;(card.querySelector('.ohalo-card-item') ?? name).focus({ preventScroll: true })
+    setRecord(cardLevel, { depth: stack.length, label: h.label, note: h.note, items: h.items.map((i) => i.id) })
+  }
+
+  /**
+   * object-sections OS-D6 — an item that chooses from a list (Add to): a card
+   * with the choices, one more level of the halo, so a tap outside or Escape
+   * steps back. The labels are names from the world: text, never markup.
+   */
+  function openChoices(target, it) {
+    const n = node
+    const { note, choices } = deps.choicesFor(it.id, n)
+    const card = el('div', { class: 'ohalo-card ohalo-choices', role: 'dialog', 'aria-label': it.label })
+    card.append(el('div', { class: 'ohalo-choices-title' }, it.label))
+    const list = el('div', { class: 'ohalo-choices-list' })
+    for (const c of choices) {
+      const b = el('button', { class: 'ohalo-choice', type: 'button', title: c.label }, c.label)
+      b.addEventListener('click', (e) => {
+        e.stopPropagation()
+        if (!press.canClick(performance.now())) return
+        const p = openPoint ? { ...openPoint } : null
+        closeCards()
+        deps.run(it.id, n, p, c.value)
+        if (node) redraw()
+      })
+      list.append(b)
+    }
+    if (choices.length) card.append(list)
+    if (note) card.append(el('div', { class: 'ohalo-card-note' }, note))
+    const level = pushLevel(card, target)
+    placeCard(card, target)
+    card.querySelector('.ohalo-choice')?.focus({ preventScroll: true })
+    setRecord(level, { depth: stack.length, label: it.label, note, items: choices.map((c) => c.label) })
+  }
+
+  /** A card beside what it came from, kept on screen. */
+  function placeCard(card, target) {
     const r = target.getBoundingClientRect()
     const k = 1 / deps.pageScale()
     card.style.setProperty('--ohalo-k', String(k))
@@ -676,8 +718,6 @@ export function createObjectHalo(deps) {
     y = Math.min(Math.max(y, 8), Math.max(8, vh - ch - 8))
     card.style.left = `${x}px`
     card.style.top = `${y}px`
-    ;(card.querySelector('.ohalo-card-item') ?? name).focus({ preventScroll: true })
-    setRecord(cardLevel, { depth: stack.length, label: h.label, note: h.note, items: h.items.map((i) => i.id) })
   }
 
   function popCard() {

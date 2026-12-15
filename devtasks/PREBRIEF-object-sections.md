@@ -1,6 +1,6 @@
 # Pre-brief: object sections (round "object-sections", OS)
 
-**Draft 0.4, 2026-12-15 ~01:20 PT: steps 1 (Grouping, §9) and 2 (the number box, §10) are built; OS-D6 (Add to) is new.** Draft 0.3: the operator accepts OS-L1 (C), OS-L2 and the rest. Draft 0.2 (the operator's notes on 0.1: Details, the number box, snapping, scaling all three). For branch `claude/object-sections`, from
+**Draft 0.5, 2026-12-15 ~02:00 PT: steps 1 (Grouping, §9) and 2 (the number box, §10) and Add to (OS-D6, §11) are built.** Draft 0.3: the operator accepts OS-L1 (C), OS-L2 and the rest. Draft 0.2 (the operator's notes on 0.1: Details, the number box, snapping, scaling all three). For branch `claude/object-sections`, from
 `claude/halo-groups` at `1591fbf` (`main` at `09ad42b` plus one notes-only commit).
 Read with `PREBRIEF-halo-groups.md` and `NOTES-2026-12-13-halo-groups-and-agenda.md`.
 
@@ -54,7 +54,7 @@ grouping items so the ring doesn't grow with them.
   **number box** on the screen with that one's three numbers, and an ✕ in its
   corner to close it when it's in the way.
 - **OS-D6 (2026-12-15 01:00–01:02 PT).** The panel's **Move to…** belongs in
-  Grouping too, and is called **Add to** there. Not built yet (§11).
+  Grouping too, and is called **Add to** there (§11).
 
 ## 4. To decide (recommendations first)
 **OS-L1. Which icon drawing.** `sketches/object-sections-go-in-out.svg`:
@@ -119,8 +119,8 @@ applies. Grouping's items (Group, Ungroup, Go in, Go out) fit the existing fan (
 already does.
 
 ## 6. Rules (to firm up once §4 is decided)
-- **OS1** Grouping = Group, Ungroup, Go in, Go out and, once built, Add to, each
-  only when it applies (OS-D2, OS-D6, OS-L2).
+- **OS1** Grouping = Group, Add to, Ungroup, Go in, Go out, each only when it applies
+  (OS-D2, OS-D6, OS-L2).
 - **OS2** Go in is today's Go inside, renamed. Go out selects the object's direct
   parent, only when it has one, by Escape's own rule (`escapeTarget`: left out when another
   node shares the parent's name). Both in Edit and Inspect; the ring redraws on the new
@@ -162,7 +162,7 @@ itself), the rest of the brief, and starting with Grouping.
 - **Checked:** client tests 2,074 passed, 1 skipped; the new
   `checks/object-sections/os1.py` (desktop, phone, landscape, and a visitor);
   `hg.py` at three sizes; `h2.py` and `s13.py` (desktop, phone); `fixes.py`.
-- **Not done yet:** see §11.
+- **Not done yet:** see §12.
 
 ## 10. Step 2 built: the number box, snapping, the Scale handle (2026-12-15, ~01:20 PT)
 - **`number-box.js`** (OS-D5, OS-L7): the box, and `numberBoxSpot`, which picks an
@@ -192,10 +192,23 @@ itself), the rest of the brief, and starting with Grouping.
   selection-parts `c5.py`, `c6.py`; `tn.py`. In phone portrait `os2.py` skips the
   half-typed number (no second object in view); landscape covers it by touch.
 
-## 11. Not done yet
-- Claude Duet's fresh check and the operator's try on DEV, for steps 1 and 2.
-- **Add to** (OS-D6). It needs nothing from step 5, so it can come any time. To
-  decide: the panel's list also has Top level, which takes an object OUT of its
-  group, and "Add to" doesn't say that. Recommended: keep it in the same list, worded
-  "No group (top level)".
+## 11. Add to built (OS-D6, 2026-12-15, ~02:00 PT)
+- **The item:** after Group in Grouping, in Edit only, when the panel's Move to list has
+  anything in it. A tap opens a list over the ring; a tap outside or Escape steps back.
+- **Taking it out:** an object in a group also has **No group (top level)** at the end of
+  the same list (Claude's wording; the operator went ahead without picking one).
+- **One way to write:** the list is the panel's own, built afresh when it opens, and a
+  choice goes through the panel's own control: its checks, its question when an Undo
+  would be refused, its one Undo step. The object doesn't move in the world.
+- **OS-L2 follows:** in a world with a group, a plain object now has two grouping items
+  (Group, Add to), so it gets Grouping and not a lone Group. The ring's count is the same.
+- **Code:** `choose` on an item (`halo-model.js`), `openChoices` (`object-halo.js`),
+  `haloChoices` (`app.js`). Any later item with a list (Choose clip…, OS-L4) can use it.
+- **Checked:** client tests 2,105 passed, 1 skipped; the new `os3.py` at three sizes (in, out,
+  Undo, a hidden group, a group that goes while the list is open, 17 groups, a name that
+  looks like markup, a visitor); `os1.py` (now without the world's lamp, and with Add to)
+  and `os2.py` at three sizes; `hg.py`, `h2.py`; grouping `c1.py`, `c2.py`, `c5.py`.
+
+## 12. Not done yet
+- Claude Duet's fresh check and the operator's try on DEV, for steps 1 and 2 and Add to.
 - Steps 3 to 5 (§8). Next is Animation, then Behaviour.

@@ -183,6 +183,7 @@ export function arcLayout(n, { fromGear = false, size = 54, gap = 4 } = {}) {
  * @property {boolean} [canDelete]
  * @property {boolean} [canGroup]
  * @property {boolean} [canUngroup]
+ * @property {boolean} [canAddTo]      a group (or the top level) can take it (Add to)
  * @property {boolean|null} [visible]  the Visible checkbox, or null when it has none
  * @property {boolean} [hasAction]     the object answers a tap (Use)
  * @property {boolean} [showGoNear]    out of reach, or looks small (R19, R24)
@@ -204,7 +205,7 @@ export function groupItem(id, icon, label, title, items) {
 
 /**
  * object-sections OS1 — Grouping: what has to do with object groups (Group,
- * Ungroup, Go in, Go out), in one group on the ring. With only one of them to
+ * Add to, Ungroup, Go in, Go out), in one group on the ring. With only one of them to
  * offer, that item takes its place, with no group around it (OS-L2): one
  * action is an item, several are a group. None: nothing (R7).
  * @param {object[]} items  the ones that apply
@@ -248,6 +249,8 @@ export function objectItems(s) {
     if (bool(s.canCopy)) add('copy', '⎘', 'Copy', 'Copy it, to paste here or in another world')
     items.push(...groupingItems([
       ...(bool(s.canGroup) ? [item('group', '▣', 'Group', 'Put it in a new group')] : []),
+      // OS-D6 — `choose`: a tap opens a list to choose from, not a panel
+      ...(bool(s.canAddTo) ? [{ ...item('add-to', '⇥', 'Add to', 'Put it in a group that is already there, or take it out of its group', 'sheet'), drawing: 'add-to', choose: true }] : []),
       ...(bool(s.canUngroup) ? [item('ungroup', '▢', 'Ungroup', 'Take this group apart')] : []),
       ...goInOut('Select one of its parts (as a double-click does)'),
     ]))

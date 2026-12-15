@@ -180,6 +180,16 @@ describe('the object halo (§4)', () => {
     assert.deepEqual(of({ ...owner, canGroup: false, canGoOut: true }), ['go-out'])
     assert.deepEqual(of({ ...owner, canGroup: false }), [])
   })
+  test('OS-D6: Add to comes after Group, opens a list, and never reaches a visitor', () => {
+    const g = objectItems({ ...owner, canAddTo: true }).find((i) => i.id === 'grouping')
+    assert.deepEqual(ids(g.items), ['group', 'add-to'], 'two of them: a group, even on a plain object')
+    const add = g.items[1]
+    assert.equal(itemLabel(add), 'Add to…')
+    assert.ok(add.choose && add.drawing === 'add-to')
+    const all = objectItems({ ...owner, canAddTo: true, canUngroup: true, isGroup: true, canGoOut: true }).find((i) => i.id === 'grouping')
+    assert.deepEqual(ids(all.items), ['group', 'add-to', 'ungroup', 'go-in', 'go-out'])
+    assert.ok(!flatItems(objectItems({ mode: 'inspect', name: 'x', canAddTo: true, isGroup: true, canGoOut: true })).some((i) => i.id === 'add-to'))
+  })
   test('OS2: a visitor\'s Go in and Go out are in Grouping too, and nothing that edits', () => {
     const s = { mode: 'inspect', canCopy: true, isGroup: true, canGoOut: true, canGroup: true, canUngroup: true }
     assert.deepEqual(ids(objectItems(s)), ['about', 'copy', 'grouping'])

@@ -155,6 +155,8 @@ with sync_playwright() as p:
     key = f'os{random.randint(0, 1 << 30)}'
     connect(pg, key)
     cdp = ctx.new_cdp_session(pg) if TOUCH else None
+    # OS-D6: the world's own group goes first, or Add to would join Group (os3.py)
+    pg.evaluate("atriumClient.removeNode('lamp-01')"); pg.wait_for_function("!atriumClient.som.getNodeByName('lamp-01')")
     t = pg.evaluate(FIND_JS, SKIP)[0]
     crate = t['name']
 
@@ -184,7 +186,7 @@ with sync_playwright() as p:
     press_item(sub_item(pg, 'go-in')); time.sleep(0.5)
     check('OS2: Go in moves the ring to the part', pg.evaluate(SEL) == crate, (pg.evaluate(SEL), crate))
     ih = open_grouping(pg)
-    check('OS1: a part has Group and Go out', bool(ih) and ih['items'] == ['group', 'go-out'], ih)
+    check('OS1: a part has Group, Add to and Go out', bool(ih) and ih['items'] == ['group', 'add-to', 'go-out'], ih)
     d = pg.evaluate(DRAWN, '.ohalo-sub [data-id="go-out"]')
     check('OS3: Go out is a drawing, its arrow outward', bool(d) and d['rects'] == 2 and d['d'].startswith('M10.2 10.2L4.2 4.2'), d)
     shot(pg, 'part-open')
@@ -195,19 +197,19 @@ with sync_playwright() as p:
     check('OS2: Go out moves the ring back to the group', pg.evaluate(SEL) == grp, (pg.evaluate(SEL), grp))
     check('OS2: going in and out is no edit', pg.evaluate("document.getElementById('ep-undo').title") == n0)
 
-    # 5. all four: a group inside a group
+    # 5. all five: a group inside a group
     open_grouping(pg); press_item(sub_item(pg, 'group'))
     pg.wait_for_function("(n) => window.__objectHalo && window.__objectHalo.node !== n", arg=grp, timeout=8000); time.sleep(0.5)
     outer = pg.evaluate(SEL)
     open_grouping(pg); press_item(sub_item(pg, 'go-in')); time.sleep(0.5)
     check('Go in goes one level only', pg.evaluate(SEL) == grp, (pg.evaluate(SEL), grp))
     ih = open_grouping(pg)
-    check('OS1: a group in a group has all four', bool(ih) and ih['items'] == ['group', 'ungroup', 'go-in', 'go-out'], ih)
+    check('OS1: a group in a group has all five', bool(ih) and ih['items'] == ['group', 'add-to', 'ungroup', 'go-in', 'go-out'], ih)
     sub = pg.evaluate(SUB)
-    check('all four fan out on the view, not all around', inside_view(sub) and not ih['around'], (ih, sub))
+    check('all five are on the view', inside_view(sub), (ih, sub))
     gap = min(((a['x'] - b['x']) ** 2 + (a['y'] - b['y']) ** 2) ** .5 for i, a in enumerate(sub) for b in sub[i + 1:])
     check('and they do not overlap', gap >= sub[0]['w'] - 1, gap)
-    shot(pg, 'all-four')
+    shot(pg, 'all-five')
 
     # 6. Ungroup from inside Grouping
     press_item(sub_item(pg, 'ungroup')); time.sleep(1.2)

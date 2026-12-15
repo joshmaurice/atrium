@@ -6185,8 +6185,32 @@ function haloObjectState(node, mode) {
     canDelete: haloUsable(epDelete),
     canGroup: haloUsable(epGroup),
     canUngroup: haloUsable(epUngroup),
+    canAddTo: haloCanAddTo(),
     visible: epVisible && haloUsable(epVisible) ? epVisible.checked : null,
   }
+}
+
+/** object-sections OS-D6 — has the panel's Move to list anything in it? (rebuilt only when its key changes) */
+function haloCanAddTo() {
+  if (!haloUsable(epMoveTo)) return false
+  syncMoveOptions()
+  return moveOptions.length > 0
+}
+
+/**
+ * OS-D6 — what Add to offers: the panel's own Move to list, built afresh (its
+ * key doesn't see a group being hidden or turned), with its words for what was
+ * left out. `value` is the group's node, or null for the top level.
+ */
+function haloChoices(id, node) {
+  if (id !== 'add-to' || node !== selected || !haloUsable(epMoveTo)) return { note: 'Not possible just now. Try again in a moment.', choices: [] }
+  buildMoveOptions()
+  const choices = moveOptions.map((o, i) => ({
+    value: o.node,
+    label: o.node ? shownText(epMoveTo.options[i + 1].textContent) : 'No group (top level)',
+  }))
+  const skipped = epMoveNote.style.display === 'none' ? '' : epMoveNote.textContent
+  return { note: choices.length ? skipped : skipped || 'No group here can take it.', choices }
 }
 
 /**
@@ -6265,7 +6289,7 @@ function haloGoNear(node) {
 }
 
 /** §4 — every verb is the page's own (R6). `point` is in view px, or null. */
-function haloRun(id, node, point) {
+function haloRun(id, node, point, choice) {
   const press = (el) => { if (haloUsable(el)) el.click() }
   switch (id) {
     case 'move': case 'rotate': case 'scale': {
@@ -6279,6 +6303,16 @@ function haloRun(id, node, point) {
     case 'copy': return press(modes.inspect ? ipCopy : epCopy)
     case 'group': return press(epGroup)
     case 'ungroup': return press(epUngroup)
+    case 'add-to': {
+      // OS-D6 — the panel's own Move to: its checks, its question, its one Undo step
+      if (node !== selected || !haloUsable(epMoveTo)) return
+      buildMoveOptions()
+      const i = moveOptions.findIndex((o) => o.node === choice)
+      if (i < 0) return
+      epMoveTo.value = String(i)
+      epMoveTo.dispatchEvent(new Event('change'))
+      return
+    }
     case 'hide': case 'show': {
       if (epVisible && haloUsable(epVisible) && epVisible.checked !== (id === 'show')) epVisible.click()
       return
@@ -6396,6 +6430,7 @@ if (HALOS_ON) {
     stateFor: haloObjectState,
     reachFor: haloReach,
     run: haloRun,
+    choicesFor: haloChoices,
     currentSelection: () => (modes.edit ? selected : modes.inspect ? inspected : null),
     closeCornerHalo: () => halos.close(),
     cornerHaloOpen: () => halos.isOpen(),
