@@ -227,3 +227,16 @@ desktop, phone and landscape; `h2.py` (desktop, phone), `s13.py`, `fixes.py`,
 - **Teleporter labels "stop shrinking":** seen on `b00080d`, which still had
   the names' rule for pads (down to ¾, then a fade at 80–120 m). The half-rate
   rule with no minimum is `2b32df7`, not yet on DEV.
+
+## 11. Accepted and released (the operator, 2026-12-14 ~23:00 PT)
+- Accepted on DEV at `09ad42b` (the long-press selection fix on top of `dfaf5e0`)
+  and released: DEV, MAIN and PROD at `09ad42b`, release state COMPLETE, both
+  healths ok.
+- On the way: the morning's DEV deploy of `09ad42b` was cut off before its
+  health checks (marker `HEALTHY=0`, phase pre-commit), which left the record at
+  `b00080d` and refused the next gate. `atrium-deploy recover` rolled DEV back to
+  `b00080d`, and a fresh `atrium-deploy-gate "dev 09ad42b…"` ran to the end
+  before the MAIN and PROD approvals. Lesson: keep the terminal open until
+  `DEV DEPLOY SUCCESS`, and if a gate refuses with "an interrupted DEV deploy is
+  recorded", run `atrium-deploy recover` (it rolls back unless the deploy had
+  passed health), then deploy again.
