@@ -324,9 +324,23 @@ describe('the small ring stays on the view (the fresh check\'s M-1)', () => {
     const L = groupRingLayout({ n: 3, at: { x: 195, y: 37 }, from: { x: 195, y: 170 }, view: v })
     assert.ok(L.points.every((p) => on(p, 54, 10, v)), JSON.stringify(L.points))
   })
-  test('all around near an edge: pulled inside the view', () => {
+  test('five (Grouping with Add to): on the view and apart, wherever the item is, on a phone and a laptop', () => {
+    for (const v of [{ w: 390, h: 844 }, { w: 844, h: 390 }, VIEW]) {
+      for (let x = 37; x <= v.w - 37; x += 10) for (let y = 37; y <= v.h - 37; y += 10) {
+        const { points } = groupRingLayout({ n: 5, at: { x, y }, from: { x: v.w / 2, y: v.h / 2 }, view: v })
+        assert.ok(points.every((p) => on(p, 54, 10, v)), `off the view at ${x}, ${y} of ${v.w} × ${v.h}`)
+        for (let i = 0; i < 5; i++) for (let j = i + 1; j < 5; j++) {
+          const d = Math.hypot(points[i].x - points[j].x, points[i].y - points[j].y)
+          assert.ok(d >= 54, `${i} and ${j} are ${d.toFixed(1)} apart at ${x}, ${y} of ${v.w} × ${v.h}`)
+        }
+      }
+    }
+  })
+  test('five in the open still go all the way round (the operator’s choice)', () => {
+    assert.equal(groupRingLayout({ n: 5, at: { x: 640, y: 300 }, from: { x: 640, y: 450 }, view: VIEW }).around, true)
+  })
+  test('a lot of items near an edge: on the view', () => {
     const L = groupRingLayout({ n: 8, at: { x: 40, y: 40 }, from: { x: 300, y: 300 }, view: VIEW })
-    assert.equal(L.around, true)
     assert.ok(L.points.every((p) => on(p)), JSON.stringify(L.points))
   })
 })

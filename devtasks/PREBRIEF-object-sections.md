@@ -204,10 +204,15 @@ itself), the rest of the brief, and starting with Grouping.
   (Group, Add to), so it gets Grouping and not a lone Group. The ring's count is the same.
 - **Code:** `choose` on an item (`halo-model.js`), `openChoices` (`object-halo.js`),
   `haloChoices` (`app.js`). Any later item with a list (Choose clip…, OS-L4) can use it.
-- **Checked:** client tests 2,105 passed, 1 skipped; the new `os3.py` at three sizes (in, out,
+- **Five in Grouping near an edge** (a group inside a group): all around, they were pulled
+  in on top of each other on a phone on its side. Near an edge they now fan out, turned
+  inward (`groupRingLayout`); in the open they still go all around. A test puts the item
+  everywhere on two phone views and a laptop's.
+- **Checked:** client tests 2,107 passed, 1 skipped; the new `os3.py` at three sizes (in, out,
   Undo, a hidden group, a group that goes while the list is open, 17 groups, a name that
   looks like markup, a visitor); `os1.py` (now without the world's lamp, and with Add to)
-  and `os2.py` at three sizes; `hg.py`, `h2.py`; grouping `c1.py`, `c2.py`, `c5.py`.
+  and `os2.py` at three sizes; `hg.py` (three sizes; it expects Grouping's mark
+  too now), `h2.py`; grouping `c1.py`, `c2.py`, `c5.py`.
 
 ## 12. Not done yet
 - Claude Duet's fresh check and the operator's try on DEV, for steps 1 and 2 and Add to.

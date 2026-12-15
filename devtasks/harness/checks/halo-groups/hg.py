@@ -154,7 +154,9 @@ with sync_playwright() as p:
     check('HG3: Arrange first, and Move, Rotate, Scale not on the ring', bool(h) and h['items'][0] == 'arrange' and not set(['move', 'rotate', 'scale']) & set(h['items']), h and h['items'])
     a = item(pg, 'Arrange')
     check('HG4: Arrange carries the ring of circles (8)', a.locator('.ohalo-mark circle').count() == 8, a.locator('.ohalo-mark circle').count())
-    check('HG4: no other ring item carries a mark', pg.locator('#ohalo-ring .ohalo-item .ohalo-mark').count() == 1)
+    # object-sections: Grouping (Group and Add to, the world has a lamp) is a pure group too
+    marked = pg.evaluate("[...document.querySelectorAll('#ohalo-ring .ohalo-item')].filter(e => e.querySelector('.ohalo-mark')).map(e => e.dataset.id)")
+    check('HG4: only the pure groups carry a mark', marked == ['arrange', 'grouping'], marked)
     check('HG1, N-1: Arrange is named as a group of 3, collapsed (no "…")', a.get_attribute('aria-label') == 'Arrange, 3 items' and a.get_attribute('aria-expanded') == 'false', (a.get_attribute('aria-label'), a.get_attribute('aria-expanded')))
     shot(pg, 'ring')
 

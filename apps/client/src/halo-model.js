@@ -310,7 +310,8 @@ export function itemHalo(item, { isObjectLabel = false, canRename = false } = {}
  * The fresh check's M-1: given the `view`, every item and the label stay on
  * it. A fan that would cross an edge turns toward the inside of the view,
  * the nearest turn first (at the top edge: down, over the dimmed ring); an
- * all-around ring, or a fan that fits no way, is pulled inside the edges.
+ * all-around ring that would cross one becomes a wider fan turned the same way;
+ * what fits no way is pulled inside the edges.
  *
  * @param {object} p
  * @param {number} p.n                       the group's items
@@ -343,7 +344,7 @@ export function groupRingLayout({ n, at, from, view = null, edge = 10, size = 54
   if (count === 0) return { r, around: false, turned: 0, points: [], label: labelAt(out, false) }
   // the angle one item needs at this radius, and so the fan's width
   const step = 2 * Math.asin(Math.min(1, (size + gap) / (2 * r)))
-  let fan = (count - 1) * step
+  const fan = (count - 1) * step
   const around = fan > maxArc
   if (around) {
     // all around: grow the radius until they fit; then keep them on the view
@@ -351,29 +352,45 @@ export function groupRingLayout({ n, at, from, view = null, edge = 10, size = 54
     const points = []
     for (let i = 0; i < count; i++) {
       const a = out + (i * 2 * Math.PI) / count
-      points.push(clamp({ x: at.x + r * Math.cos(a), y: at.y + r * Math.sin(a) }))
+      points.push({ x: at.x + r * Math.cos(a), y: at.y + r * Math.sin(a) })
     }
-    return { r, around, turned: 0, points, label: labelAt(out, true) }
+    if (!points.every(inside)) {
+      // object-sections (Add to made Grouping five): pulled inside an edge,
+      // neighbours land on each other. A fan further out, turned inward, keeps
+      // them apart: the widest that fits (a corner has room for a quarter turn).
+      // Where none does (a lot of items, a tiny view), they are pulled in.
+      for (let arc = maxArc; arc > Math.PI / 3; arc -= Math.PI / 18) {
+        const wide = turnedFan((size + gap) / (2 * Math.sin(arc / (count - 1) / 2)), arc)
+        if (wide) return wide
+      }
+    }
+    return { r, around, turned: 0, points: points.map(clamp), label: labelAt(out, true) }
   }
-  const fanAt = (dir) => {
+  const fitted = turnedFan(r, fan)
+  if (fitted) return fitted
+  // no way fits (a tiny view): away from the object, pulled inside the edges
+  return { r, around, turned: 0, points: fanAt(out, r, fan).map(clamp), label: labelAt(out, false) }
+
+  function fanAt(dir, radius, arc) {
     const pts = []
     for (let i = 0; i < count; i++) {
-      const a = dir + (count === 1 ? 0 : -fan / 2 + (i * fan) / (count - 1))
-      pts.push({ x: at.x + r * Math.cos(a), y: at.y + r * Math.sin(a) })
+      const a = dir + (count === 1 ? 0 : -arc / 2 + (i * arc) / (count - 1))
+      pts.push({ x: at.x + radius * Math.cos(a), y: at.y + radius * Math.sin(a) })
     }
     return pts
   }
-  // M-1 — the fan faces away from the object if it fits; else the nearest turn that fits
-  const STEP = Math.PI / 36   // 5°
-  for (let k = 0; k <= 36; k++) {
-    for (const sign of k === 0 ? [1] : [1, -1]) {
-      const turned = sign * k * STEP
-      const pts = fanAt(out + turned)
-      if (pts.every(inside)) return { r, around, turned, points: pts, label: labelAt(out + turned, false) }
+  /** M-1 — the fan faces away from the object if it fits; else the nearest turn that fits; else null. */
+  function turnedFan(radius, arc) {
+    const STEP = Math.PI / 36   // 5°
+    for (let k = 0; k <= 36; k++) {
+      for (const sign of k === 0 ? [1] : [1, -1]) {
+        const turned = sign * k * STEP
+        const pts = fanAt(out + turned, radius, arc)
+        if (pts.every(inside)) return { r: radius, around: false, turned, points: pts, label: labelAt(out + turned, false) }
+      }
     }
+    return null
   }
-  // no way fits (a tiny view): away from the object, pulled inside the edges
-  return { r, around, turned: 0, points: fanAt(out).map(clamp), label: labelAt(out, false) }
 }
 
 /**
