@@ -812,6 +812,9 @@
   .ohalo-choices-list { display: flex; flex-direction: column; gap: 6px; max-height: min(46vh, 320px); overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; }
   .ohalo-choice { flex: none; text-align: left; padding: 10px 12px; min-height: 40px; font-size: 13px; background: rgba(30,27,46,0.96); border: 1px solid #475569; border-radius: 8px;
     color: #e2e8f0; white-space: normal; overflow-wrap: anywhere; }
+  .ohalo-choice-name { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+  .ohalo-choice-path { display: block; margin-top: 2px; font-size: 11px; color: #94a3b8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .ohalo-choice-out { background: transparent; border-style: dashed; color: #cbd5e1; }
   .ohalo-choice:hover { border-color: #7c3aed; background: rgba(46,16,101,0.96); }
   /* halo-groups HG4 — a pure group's mark: a ring of small circles round its rim */
   .ohalo-mark { position: absolute; left: 50%; top: 50%; width: 96px; height: 96px; margin: -48px 0 0 -48px; pointer-events: none; overflow: visible; }
@@ -899,12 +902,19 @@
   #number-box .nb-error { color: #f87171; font-size: 11px; margin-top: 6px; width: 0; min-width: 100%; }
   /* a finger: bigger targets, and 16 px type so iOS doesn't zoom to the field */
   @media (pointer: coarse) {
-    #number-box input[type="text"] { width: 78px; font-size: 16px; padding: 6px 5px; }
+    #number-box input[type="text"] { width: 78px; min-height: 40px; box-sizing: border-box; font-size: 16px; padding: 6px 5px; }
     #number-box .nb-close { width: 40px; height: 40px; margin: -6px -4px -6px 0; }
     #number-box .nb-check { min-height: 36px; font-size: 13px; }
     #number-box .nb-check input { width: 18px; height: 18px; }
     #number-box .nb-axes button { min-height: 36px; padding: 4px 14px; font-size: 13px; }
   }
+  .nb-say { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  /* object-sections S-2 — a refusal while the Edit panel is out of sight */
+  #halo-message {
+    position: fixed; z-index: 95; width: max-content; padding: 9px 14px; transform-origin: top center; pointer-events: none;
+    background: rgba(24,10,14,0.97); border: 1px solid #f87171; border-radius: 10px; color: #fecaca; font-size: 13px; overflow-wrap: anywhere;
+  }
+  #halo-message:empty { visibility: hidden; padding: 0; border: 0; }
   #halo-toggles[hidden] { display: none; }
   /* The Edit and Inspect panels reach the bottom of the view when tall (seen in
      landscape on a phone, §3.2): they stop above the corner, by its measured

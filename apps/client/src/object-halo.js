@@ -97,7 +97,7 @@ const REDRAWS = new Set(['duplicate', 'copy', 'group', 'ungroup', 'hide', 'show'
  * @param {(node: object, mode: string) => object} deps.stateFor          ObjectHaloState minus showGoNear
  * @param {(node: object) => {inReach: boolean, small: boolean}|null} deps.reachFor  R24
  * @param {(id: string, node: object, point: {x:number,y:number}|null, choice?: any) => void} deps.run
- * @param {(id: string, node: object) => {note: string, choices: {label: string, value: any}[]}} deps.choicesFor  what an item with `choose` offers (OS-D6)
+ * @param {(id: string, node: object) => {note: string, choices: {label: string, path?: string, out?: boolean, value: any}[]}} deps.choicesFor  what an item with `choose` offers (OS-D6)
  * @param {() => object|null} deps.currentSelection
  * @param {() => void} deps.closeCornerHalo
  * @param {() => boolean} deps.cornerHaloOpen
@@ -454,12 +454,14 @@ export function createObjectHalo(deps) {
     const L = groupRingLayout({
       n: level.group.items.length, at, from, view: { w: window.innerWidth, h: window.innerHeight },
       edge: 10 * k, size: ITEM_PX * k, gap: 8 * k, mark: GROUP_MARK_PX * k,
+      name: { w: (level.name.offsetWidth || 90) * k, h: (level.name.offsetHeight || 26) * k },
     })
     level.at = at
     level.around = L.around
     level.card.style.setProperty('--ohalo-k', String(k))
     level.self.style.left = `${at.x}px`; level.self.style.top = `${at.y}px`
-    level.name.style.left = `${L.label.x}px`; level.name.style.top = `${L.label.y}px`
+    level.name.style.visibility = L.label ? '' : 'hidden'   // N-9: no clear place for it
+    if (L.label) { level.name.style.left = `${L.label.x}px`; level.name.style.top = `${L.label.y}px` }
     level.buttons.forEach((b, i) => { b.style.left = `${L.points[i].x}px`; b.style.top = `${L.points[i].y}px` })
   }
 
@@ -468,6 +470,17 @@ export function createObjectHalo(deps) {
     level.record = record
     window.__itemHalo = record
   }
+
+  /** A level beneath another: dimmed, and out of Tab's reach (Duet's N-10). */
+  function under(level, on) {
+    level.classList.toggle('ohalo-under', on)
+    level.inert = on
+  }
+  // N-10 — a phone turned with a card open: put it beside its item again, once
+  // the ring under it has been laid out for the new view
+  window.addEventListener('resize', () => requestAnimationFrame(() => requestAnimationFrame(() => {
+    for (const lv of stack) if (!lv.group && lv.from?.isConnected) placeCard(lv.card, lv.from)
+  })))
 
   /** R27 — one more level over the halo: a catcher under it, the levels below dimmed. */
   function pushLevel(card, from, level = {}) {
@@ -479,8 +492,8 @@ export function createObjectHalo(deps) {
     catcher.style.zIndex = String(40 + depth * 2)
     card.style.zIndex = String(41 + depth * 2)
     cards.append(catcher, card)
-    for (const c of stack) c.card.classList.add('ohalo-under')
-    if (node) ring.classList.add('ohalo-under')
+    for (const c of stack) under(c.card, true)
+    if (node) under(ring, true)
     document.getElementById('halo-arc')?.classList.add('ohalo-under')
     Object.assign(level, { card, catcher, from })
     stack.push(level)
@@ -686,7 +699,11 @@ export function createObjectHalo(deps) {
     card.append(el('div', { class: 'ohalo-choices-title' }, it.label))
     const list = el('div', { class: 'ohalo-choices-list' })
     for (const c of choices) {
-      const b = el('button', { class: 'ohalo-choice', type: 'button', title: c.label }, c.label)
+      // Duet's N-11: its own name first, where it is under it; `out` (no group) is
+      // drawn unlike any group, whatever a group is called
+      const b = el('button', { class: 'ohalo-choice' + (c.out ? ' ohalo-choice-out' : ''), type: 'button', title: c.path ? `${c.path} › ${c.label}` : c.label })
+      b.append(el('span', { class: 'ohalo-choice-name' }, c.label))
+      if (c.path) b.append(el('span', { class: 'ohalo-choice-path' }, `in ${c.path}`))
       b.addEventListener('click', (e) => {
         e.stopPropagation()
         if (!press.canClick(performance.now())) return
@@ -726,9 +743,9 @@ export function createObjectHalo(deps) {
     top.card.remove(); top.catcher.remove()
     if (top.group) top.from?.setAttribute?.('aria-expanded', 'false')
     const prev = stack[stack.length - 1]
-    if (prev) prev.card.classList.remove('ohalo-under')
+    if (prev) under(prev.card, false)
     else {
-      ring.classList.remove('ohalo-under')
+      under(ring, false)
       document.getElementById('halo-arc')?.classList.remove('ohalo-under')
     }
     top.from?.focus?.({ preventScroll: true })

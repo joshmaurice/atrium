@@ -14,7 +14,7 @@ exec(compile(open(_os1).read().split('\nwith sync_playwright()')[0], _os1, 'exec
 BOX = """(() => { const e = document.getElementById('number-box'); if (!e || e.hidden) return null; const r = e.getBoundingClientRect()
   return { mode: e.dataset.mode, x: r.left, y: r.top, w: r.width, h: r.height, v: [...e.querySelectorAll('.nb-axis input')].map(i => i.value),
     snap: e.querySelector('.nb-snap span').textContent, on: e.querySelector('.nb-snap input').checked,
-    keep: e.querySelector('.nb-keep').getClientRects().length > 0, axes: e.querySelector('.nb-axes').getClientRects().length > 0,   // as drawn error: e.querySelector('.nb-error').textContent,
+    keep: e.querySelector('.nb-keep').getClientRects().length > 0, axes: e.querySelector('.nb-axes').getClientRects().length > 0, /* as drawn */ error: e.querySelector('.nb-error').textContent,
     disabled: e.querySelector('.nb-axis input').disabled } })()"""
 NODE = "(f) => { const n = __ep().selected; return n && [...n[f]] }"
 RECT = "(id) => { const e = document.getElementById(id); if (!e || e.hidden) return null; const r = e.getBoundingClientRect(); return r.width ? { x: r.left, y: r.top, w: r.width, h: r.height } : null }"

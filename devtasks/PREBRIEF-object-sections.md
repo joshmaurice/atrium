@@ -1,6 +1,6 @@
 # Pre-brief: object sections (round "object-sections", OS)
 
-**Draft 0.5, 2026-12-15 ~02:00 PT: steps 1 (Grouping, §9) and 2 (the number box, §10) and Add to (OS-D6, §11) are built.** Draft 0.3: the operator accepts OS-L1 (C), OS-L2 and the rest. Draft 0.2 (the operator's notes on 0.1: Details, the number box, snapping, scaling all three). For branch `claude/object-sections`, from
+**Draft 0.6, 2026-12-15: steps 1 (Grouping, §9) and 2 (the number box, §10) and Add to (OS-D6, §11) are built, and Claude Duet's findings fixed (§12).** Draft 0.3: the operator accepts OS-L1 (C), OS-L2 and the rest. Draft 0.2 (the operator's notes on 0.1: Details, the number box, snapping, scaling all three). For branch `claude/object-sections`, from
 `claude/halo-groups` at `1591fbf` (`main` at `09ad42b` plus one notes-only commit).
 Read with `PREBRIEF-halo-groups.md` and `NOTES-2026-12-13-halo-groups-and-agenda.md`.
 
@@ -162,7 +162,7 @@ itself), the rest of the brief, and starting with Grouping.
 - **Checked:** client tests 2,074 passed, 1 skipped; the new
   `checks/object-sections/os1.py` (desktop, phone, landscape, and a visitor);
   `hg.py` at three sizes; `h2.py` and `s13.py` (desktop, phone); `fixes.py`.
-- **Not done yet:** see §12.
+- **Not done yet:** see §13.
 
 ## 10. Step 2 built: the number box, snapping, the Scale handle (2026-12-15, ~01:20 PT)
 - **`number-box.js`** (OS-D5, OS-L7): the box, and `numberBoxSpot`, which picks an
@@ -214,8 +214,36 @@ itself), the rest of the brief, and starting with Grouping.
   and `os2.py` at three sizes; `hg.py` (three sizes; it expects Grouping's mark
   too now), `h2.py`; grouping `c1.py`, `c2.py`, `c5.py`.
 
-## 12. Not done yet
-- Claude Duet's fresh check of steps 1 and 2 and Add to, in one pass:
-  `OUTSIDE-REVIEW-PROMPT-object-sections.md`, pinned to `499d1c9`.
-- The operator's try on DEV.
+## 12. Claude Duet's fresh check, and what was done (2026-12-15)
+`REVIEW-object-sections-duet.md`: no must-fix, 3 should-fix, 13 notes. Each was checked
+against the code first; all were real.
+- **S-1 fixed, and it went further than the review.** The 0.01 floor is applied again where
+  every scale edit is sent (`sanitizeTransform`), so changing only the cube would not have
+  helped. That older floor also made **Undo** put an object at 0.001 back at 0.01, changed
+  the other axes when one was typed, and flattened a mirrored object (-1 became 0.01).
+  Now: an axis an edit doesn't change is left alone; a mirrored one stays mirrored; the
+  floor is 0.01, or a hundredth of what the axis is when that is small already
+  (`scaleFloor`); an Undo or Redo puts back exactly what was there. Snapping doesn't pull
+  an object smaller than a step up to one. Small scales show their digits. A number under
+  the floor says how far it went. Move to's own refusal under 0.01 (GR8) is unchanged.
+- **S-2 fixed:** `halo-message.js`, a message over the view for 6 s, whenever the panel's
+  error line is out of sight and the number box isn't open (the box shows its own). Add to
+  says when the group is gone or can't take the object any more.
+- **S-3 fixed:** the box is placed in what can be seen (the visual viewport), moves out from
+  under a keyboard while typing, and is checked again once the camera has been still for
+  15 frames. It stays put unless another spot is clearer.
+- **Fixed:** N-1 (`hasMoveTarget`), N-2, N-3, N-5, N-7 (it says so), N-9 (no clear place: no
+  label, since the lit item says the same word), N-10 (`inert` beneath; placed again on a
+  resize), N-11 (the name, then "in …"; the way out is dashed), N-12, N-13 (but not before
+  exactly three digits: "1,000" is refused, not read as 1). In a group the box says
+  "Measured from its group."
+- **Left as they are:** N-4 (an axis that close to the camera can hardly be dragged with or
+  without the cube: turn a little, or type), N-6 and N-8 (the panel's older behaviour).
+- **Checked:** client tests 2,127 passed, 1 skipped; the new `os4.py` (the fixes) with
+  `os1.py`, `os2.py`, `os3.py` and `hg.py` at three sizes; `h2.py`, `s13.py`, `fixes.py`;
+  grouping `c1.py`, `c2.py`, `c5.py`; selection-parts `c5.py`, `c6.py`; `tn.py`. The phone
+  keyboard is simulated (a smaller visual viewport): worth a try on a real phone.
+
+## 13. Not done yet
+- The operator's try on DEV, of this build.
 - Steps 3 to 5 (§8). Next is Animation, then Behaviour.

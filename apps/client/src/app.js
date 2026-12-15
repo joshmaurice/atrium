@@ -15,7 +15,7 @@ import { teleportFailureMessage, evictionMessage, codeToReason, formatDestinatio
 import { TransformControls } from 'three/addons/controls/TransformControls.js'
 import { resolveScopedSelection, topLevelAncestor } from '@atrium/interaction'   // selection-parts T13
 import { createEditModes } from './edit-modes.js'
-import { createEditTracker, createBehaviorHold, handleUpdate, TRANSFORM_FIELDS, REMOVED_MESSAGE } from './edit-gesture.js'
+import { createEditTracker, createBehaviorHold, handleUpdate, sanitizeTransform, TRANSFORM_FIELDS, REMOVED_MESSAGE } from './edit-gesture.js'
 import { CLICK_SLOP_PX, pickEditSelection, isSelectClick, nodeForHitObject, findNodeObject, selectionPath, breadcrumbItems, escapeTarget, DUPLICATE_NAME_MESSAGE } from './edit-selection.js'
 import { createHandlePress } from './edit-press.js'   // selection-parts T17
 import { createTouchNav, TOUCH_LOOK_SLOP_PX, STICK_RADIUS_PX } from './touch-nav.js'       // touch-nav T2
@@ -49,7 +49,7 @@ import { createModelBridge, countVertices, measureBounds, specTemplateKey, MODEL
 import { createAnimationControls, MODEL_ANIMATION_FIELD } from './model-animation-panel.js'
 import { prepareDuplicate, duplicateRuleProblem, prepareRestore, DUPLICATE_OFFSET_X, ownNodeProblem, isReferenced } from './edit-duplicate.js'
 import {
-  groupPlan, ungroupPlan, groupName, moveValue, moveProblem, moveTargets, bareNodes, bareNodesKey, isBareNode,
+  groupPlan, ungroupPlan, groupName, moveValue, moveProblem, moveTargets, hasMoveTarget, breadcrumbText, bareNodes, bareNodesKey, isBareNode,
   regroupCounts, ungroupUndoProblem, moveUndoProblem, deleteUndoProblem, MOVE_REASONS, BOUNDS_REASON,
 } from './edit-group.js'   // grouping GR8
 import { treeBoundsProblem } from '@atrium/client/add-spec'   // grouping GR4 (the client's copy)
@@ -74,7 +74,8 @@ import { createHaloSpotlight } from './halo-spotlight.js'         // halos-2 §1
 import { goNearSpot } from './go-near.js'                          // halos-2 §13.3
 import { createReconnector, tabMemory, keepAvatarColour, TICK_MS } from './reconnect.js'   // reconnect RC1–RC6
 import { PAD_LABEL_RANGE } from './label-distance.js'                // halo-groups HG7 (N-6)
-import { createNumberBox, NUMBER_BOX_MODES } from './number-box.js'   // object-sections OS-D5, OS-L7
+import { createNumberBox, NUMBER_BOX_MODES, plainNumber } from './number-box.js'   // object-sections OS-D5, OS-L7
+import { createHaloMessage } from './halo-message.js'   // object-sections S-2
 import { createWholeScaleHandle, proportionalScale } from './whole-scale.js'   // object-sections OS-L8
 
 /** reconnect — this tab's sessionStorage, or null where the page has none. */
@@ -2273,6 +2274,9 @@ let outline       = null   // BoxHelper on selectedObj
 let numberBox       = null
 let numberBoxWanted = false
 let numberBoxFor    = null   // { node, mode } it was last placed for
+let numberBoxEye    = { at: null, still: 0, moved: false }   // S-3: has the camera come to rest?
+let editNoteSeq     = null   // the edit whose message says it was limited (S-1)
+let haloMessage     = null   // S-2: a refusal, where it can be seen
 let activeGesture = null   // the handle drag under way (B4)
 let pressDown     = null   // { x, y, onHandle } at the last viewport mousedown
 let pendingRename = null   // { seq, node } while a rename is unanswered
@@ -2811,6 +2815,7 @@ function ensureGizmo() {
   createWholeScaleHandle({
     THREE, control: gizmo, surface: viewportEl, pageScale,
     step: () => (epSnapScale.checked ? SCALE_STEP : null),
+    begun: () => !!activeGesture,
   })
   gizmo.addEventListener('dragging-changed', (e) => onHandleDragging(e.value))
   gizmo.addEventListener('objectChange', onHandleChange)
@@ -3239,6 +3244,11 @@ function fmt(v) {
   return String(Number(v.toFixed(3)))
 }
 
+/** One number of a field. A small scale keeps its digits: 0.0005 isn't "0.001", nor 0.0001 "0" (S-1). */
+function fmtField(field, v) {
+  return field === 'scale' && v !== 0 && Math.abs(v) < 0.1 ? String(Number(v.toPrecision(3))) : fmt(v)
+}
+
 function refreshEditPanel() {
   renderPath(epPath, selected)
   // small-fixes R4: runs on every som:set of the selection; change-only
@@ -3279,7 +3289,7 @@ function refreshEditVectors() {
   for (const input of epVectorInputs) {
     if (document.activeElement === input) continue
     // small-fixes R4 — only a value that changed is written
-    setIfChanged(input, 'value', fmt(values[input.dataset.field][Number(input.dataset.i)]))
+    setIfChanged(input, 'value', fmtField(input.dataset.field, values[input.dataset.field][Number(input.dataset.i)]))
     setIfChanged(input.dataset, 'shown', input.value)
   }
   // F6 — the Visible checkbox reads the SOM's own value, through the one
@@ -3343,14 +3353,17 @@ function commitVectorField(field, box = null) {
   const inputs = box ? box.inputs : epVectorInputs.filter(i => i.dataset.field === field)
   // Y4 — the dispatch path, not only the button state: an undo or a redo in
   // flight (or a pending structural request) leaves the field as it was
-  if (editDispatchBlocked()) {
+  // object-sections — a number that isn't taken says why (Duet's N-7, N-13)
+  const typed = inputs.findIndex((input) => input.value.trim() !== input.dataset.shown)
+  const refuse = (why) => {
     for (const i of inputs) i.value = i.dataset.shown ?? ''
-    return
+    if (typed >= 0) showEditError(why)
   }
-  const nums = inputs.map(i => Number(i.value.trim()))
-  if (inputs.some(i => i.value.trim() === '') || nums.some(n => !Number.isFinite(n))) {
-    for (const i of inputs) i.value = i.dataset.shown ?? ''
-    return
+  if (editDispatchBlocked()) return refuse('That number wasn’t saved: another change is still going through. Try it again.')
+  const texts = inputs.map(i => plainNumber(i.value))
+  const nums = texts.map(Number)
+  if (texts.some(t => t === '') || nums.some(n => !Number.isFinite(n))) {
+    return refuse('That isn’t a number. Use a dot for decimals, and no commas.')
   }
   // Start from the node's full-precision value and replace only the axes whose
   // text changed, so the other axes aren't re-sent rounded to the display.
@@ -3358,7 +3371,7 @@ function commitVectorField(field, box = null) {
     ? quatToEulerDeg(selected.rotation ?? [0, 0, 0, 1])
     : [...(selected[field] ?? (field === 'scale' ? [1, 1, 1] : [0, 0, 0]))]
   // object-sections OS-L7 — Keep proportions: the three by the ratio of the one typed
-  const typed = inputs.findIndex((input) => input.value.trim() !== input.dataset.shown)
+  const before = [...current]
   if (field === 'scale' && box?.keepProportions && typed >= 0) {
     proportionalScale(current, typed, nums[typed]).forEach((v, i) => { current[i] = v })
   } else {
@@ -3366,8 +3379,17 @@ function commitVectorField(field, box = null) {
       if (input.value.trim() !== input.dataset.shown) current[i] = nums[i]
     })
   }
+  if (!current.every(Number.isFinite)) return refuse('That number is too large.')   // N-2
   const value = field === 'rotation' ? eulerDegToQuat(current) : current
-  editTracker.commit(selected, field, value)
+  clearEditError()
+  let limited = ''
+  if (field === 'scale' && typed >= 0) {
+    // S-1: say so when the number typed is under what an edit allows
+    const least = sanitizeTransform('scale', value, before)[typed]
+    if (Math.abs(least - nums[typed]) > 1e-12) showEditError(limited = `The smallest it can go from here is ${fmtField('scale', least)}.`)
+  }
+  const seq = editTracker.commit(selected, field, value)
+  if (limited) editNoteSeq = seq   // its own answer mustn't clear what was said about it
   refreshEditVectors()
   // Z7 — a numeric commit moves the pad too.
   refreshSpawnNote()
@@ -3426,12 +3448,17 @@ epName.addEventListener('change', () => {
 
 function showEditError(text) {
   epError.textContent = text || ''
-  numberBox?.setError(text)   // object-sections — the panel is out of sight while it shows
+  // object-sections — the panel is out of sight while a ring or the number box is
+  // in use: the box says it, else a message over the view (Duet's S-2)
+  numberBox?.setError(text)
+  if (text && !numberBox?.open && haloHiddenPanels?.has(editPanel)) haloMessage?.show(text)
+  else haloMessage?.clear()
 }
 
 function clearEditError() {
   epError.textContent = ''
   numberBox?.setError('')
+  haloMessage?.clear()
 }
 
 // ── The number box (object-sections OS-D5, OS-L7) ───────────────────────
@@ -3467,7 +3494,8 @@ function refreshNumberBox(values = null) {
     : selected[field] ?? (field === 'scale' ? [1, 1, 1] : [0, 0, 0]))
   numberBox.update({
     mode: gizmo.mode,
-    texts: now.map(fmt),
+    texts: now.map((v) => fmtField(field, v)),
+    inGroup: !!selected.parent,
     snap: snapBoxFor(gizmo.mode).checked,
     space: gizmo.space,
     disabled: fieldsDisabled({
@@ -3493,16 +3521,46 @@ function leaveNumberBox() {
   field.blur()
 }
 
-/** At an edge of the view, clear of the page's controls and of the object. */
-function placeNumberBox() {
-  if (!numberBox?.open || numberBox.el.contains(document.activeElement)) return
+/**
+ * S-3 — the part of the viewport that can be seen, in its own px: less than all of
+ * it while a phone's keyboard is open, or on a page zoomed in (the visual
+ * viewport, as the corner halo uses).
+ */
+function visibleView() {
+  const r = viewportEl.getBoundingClientRect(), v = window.visualViewport
+  if (!v) return { x: 0, y: 0, w: r.width, h: r.height }
+  const x = Math.max(0, v.offsetLeft - r.left), y = Math.max(0, v.offsetTop - r.top)
+  const w = Math.min(r.width, v.offsetLeft + v.width - r.left) - x
+  const h = Math.min(r.height, v.offsetTop + v.height - r.top) - y
+  return w > 0 && h > 0 ? { x, y, w, h } : { x: 0, y: 0, w: r.width, h: r.height }
+}
+
+/**
+ * At an edge of the view, clear of the page's controls and of the object. Left
+ * where it is while a number is typed, unless what can be seen has changed
+ * (`viewChanged`: the keyboard opened over it).
+ */
+function placeNumberBox({ viewChanged = false } = {}) {
+  if (!numberBox?.open || (numberBox.typing && !viewChanged)) return
   const view = viewportEl.getBoundingClientRect()
   const fixed = []
   for (const id of ['hud', 'touch-stick', 'touch-fp', 'halo-cluster', 'reconnect-bar']) {
     const r = document.getElementById(id)?.getBoundingClientRect()
     if (r && r.width > 0 && r.height > 0) fixed.push({ x: r.left - view.left, y: r.top - view.top, w: r.width, h: r.height })
   }
-  numberBox.place({ fixed, object: selectionRect(view.width, view.height) })
+  numberBox.place({ view: visibleView(), fixed, object: selectionRect(view.width, view.height) })
+}
+
+/** S-3 — once a frame: when the camera comes to rest after moving, the box may be over the object. */
+function tickNumberBox() {
+  if (!numberBox?.open) return
+  const now = stage.camera.matrixWorld.elements, eye = numberBoxEye
+  if (!eye.at || now.some((v, i) => Math.abs(v - eye.at[i]) > 1e-4)) {
+    numberBoxEye = { at: [...now], still: 0, moved: true }
+  } else if (eye.moved && ++eye.still >= 15 && !gizmo?.dragging) {
+    eye.moved = false
+    placeNumberBox()
+  }
 }
 
 /** The selection and its handles on the view, in px; null when they are out of it. */
@@ -3538,7 +3596,7 @@ function selectionRect(w, h) {
 client.on('edit:accepted', ({ seq, applied, landed }) => {
   const mine = editTracker.accepted(seq)
   if (mine) {
-    clearEditError()
+    if (seq !== editNoteSeq) clearEditError()
     // F14 / B7 — the editor's own move of a pad, or of a group holding one
     if (subtreeSome(mine.node, isTeleporter)) rebuildPads()
   }
@@ -5168,6 +5226,7 @@ function tick(now) {
   tickEditMode()
   // halos-2 §13.2 — over the frame just rendered: the object halo's spotlight
   objectHalo?.afterRender()
+  tickNumberBox()
   // Teleporter trigger update (T4): feed avatar position every frame
   if (avatarReady && avatar.localNode) {
     trigger.update(avatar.localNode.translation ?? [0, 0, 0])
@@ -6190,11 +6249,17 @@ function haloObjectState(node, mode) {
   }
 }
 
-/** object-sections OS-D6 — has the panel's Move to list anything in it? (rebuilt only when its key changes) */
+/**
+ * object-sections OS-D6 — would the panel's Move to list have anything in it?
+ * Asked every few frames, so it is worked out again only when the list's key
+ * changes, and without making the list (N-1).
+ */
+let haloAddTo = { key: null, can: false }
 function haloCanAddTo() {
-  if (!haloUsable(epMoveTo)) return false
-  syncMoveOptions()
-  return moveOptions.length > 0
+  if (!haloUsable(epMoveTo) || movableProblem(selected)) return false
+  const key = moveListKey()
+  if (haloAddTo.key !== key) haloAddTo = { key, can: hasMoveTarget(selected, client.som, groupRules()) }
+  return haloAddTo.can
 }
 
 /**
@@ -6205,10 +6270,9 @@ function haloCanAddTo() {
 function haloChoices(id, node) {
   if (id !== 'add-to' || node !== selected || !haloUsable(epMoveTo)) return { note: 'Not possible just now. Try again in a moment.', choices: [] }
   buildMoveOptions()
-  const choices = moveOptions.map((o, i) => ({
-    value: o.node,
-    label: o.node ? shownText(epMoveTo.options[i + 1].textContent) : 'No group (top level)',
-  }))
+  const choices = moveOptions.map((o) => (o.node
+    ? { value: o.node, label: shownText(o.node.name), path: o.node.parent ? shownText(breadcrumbText(o.node.parent)) : '' }
+    : { value: null, label: 'No group (top level)', out: true }))
   const skipped = epMoveNote.style.display === 'none' ? '' : epMoveNote.textContent
   return { note: choices.length ? skipped : skipped || 'No group here can take it.', choices }
 }
@@ -6305,10 +6369,13 @@ function haloRun(id, node, point, choice) {
     case 'ungroup': return press(epUngroup)
     case 'add-to': {
       // OS-D6 — the panel's own Move to: its checks, its question, its one Undo step
-      if (node !== selected || !haloUsable(epMoveTo)) return
+      if (node !== selected || !haloUsable(epMoveTo)) { showEditError('Not possible just now. Try again in a moment.'); return }
       buildMoveOptions()
       const i = moveOptions.findIndex((o) => o.node === choice)
-      if (i < 0) return
+      if (i < 0) {   // it went, or was hidden, while the list was open (S-2)
+        showEditError(choice && client.som?.getNodeByName(choice.name) !== choice ? 'That group is gone. Pick another.' : 'It can’t go there any more. Pick another.')
+        return
+      }
       epMoveTo.value = String(i)
       epMoveTo.dispatchEvent(new Event('change'))
       return
@@ -6411,8 +6478,14 @@ if (HALOS_ON) {
     onSpace: (space) => { if (gizmo.space !== space) epSpaceBtn.click() },
     onClose: () => { numberBoxWanted = false; syncNumberBox() },
   })
-  window.addEventListener('resize', placeNumberBox)
-  window.visualViewport?.addEventListener('resize', placeNumberBox)
+  haloMessage = createHaloMessage({
+    parent: document.body, pageScale,
+    view: () => { const r = viewportEl.getBoundingClientRect(), v = visibleView(); return { ...v, x: v.x + r.left, y: v.y + r.top } },
+  })
+  // S-3 — a phone's keyboard, a turn, a page zoom or its pan
+  const viewChanged = () => placeNumberBox({ viewChanged: true })
+  window.addEventListener('resize', viewChanged)
+  for (const type of ['resize', 'scroll']) window.visualViewport?.addEventListener(type, viewChanged)
   window.__halos = halos   // for the harness checks, like window.atriumClient
   // halos-2 §6.1 (the operator) — the planet's padlock was stale until Public
   // and Delete opened: opening the world halo fetches the saved worlds too

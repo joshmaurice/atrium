@@ -312,6 +312,19 @@ export function moveTargets(node, som, rules = {}) {
 }
 
 /**
+ * object-sections N-1 — would `moveTargets` offer anything? Stops at the first
+ * place that can take `node`: the top level (cheap) before the groups.
+ */
+export function hasMoveTarget(node, som, rules = {}) {
+  if (node.parent && !moveProblem(node, null, som, rules) && moveValue(node, null).ok) return true
+  for (const candidate of som.nodes) {
+    if (candidate === node || !(candidate.children.length > 0 || isBareNode(candidate))) continue
+    if (!moveProblem(node, candidate, som, rules) && moveValue(node, candidate).ok) return true
+  }
+  return false
+}
+
+/**
  * GR-L5 (a) — would the Undo of this Ungroup be refused by GR4? The Undo
  * re-adds the group and moves every part back in: the tree it rebuilds is
  * the group's tree as it is now. At the top level the group starts alone (one

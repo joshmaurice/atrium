@@ -19,7 +19,7 @@
  * dragging right or up grows, left or down shrinks, `DOUBLE_PX` doubles or halves.
  */
 
-import { MIN_SCALE } from './edit-gesture.js'
+import { scaleFloor } from './edit-gesture.js'
 
 /** Screen px of drag that double (or halve) the size. */
 export const DOUBLE_PX = 120
@@ -33,19 +33,20 @@ export function dragFactor(dx, dy) {
   return 2 ** ((dx - dy) / DOUBLE_PX)
 }
 
-/** All three positive: the only scales whose proportions an edit can keep. */
-const positive = (scale) => scale.every((v) => Number.isFinite(v) && v > 0)
+/** No zero axis: the only scales whose proportions an edit can keep. */
+const hasRatio = (scale) => scale.every((v) => Number.isFinite(v) && v !== 0)
 
 /**
- * The smallest factor that leaves every axis at MIN_SCALE or more. Below it the
- * edit path clamps each axis on its own (`sanitizeTransform`), which would lose
- * the proportions.
+ * The smallest factor that keeps every axis off its floor (`scaleFloor`). Below it
+ * the edit path stops each axis on its own (`sanitizeTransform`), which would lose
+ * the proportions. Never over 1: an edit doesn't enlarge to reach a floor (S-1).
  */
-const leastFactor = (scale) => MIN_SCALE / Math.min(...scale)
+const leastFactor = (scale) => Math.max(...scale.map((v) => scaleFloor(v) / Math.abs(v)))
 
 /**
  * `start` scaled by `factor`, proportions kept. With a `step`, the LARGEST axis
- * lands on a multiple of it (at least one step) and the others follow.
+ * lands on a multiple of it (at least one step) and the others follow; an object
+ * smaller than a step isn't snapped until it has grown to one (S-1).
  *
  * @param {number[]} start
  * @param {number} factor
@@ -53,20 +54,23 @@ const leastFactor = (scale) => MIN_SCALE / Math.min(...scale)
  * @returns {number[]}
  */
 export function wholeScale(start, factor, step = null) {
-  if (!positive(start)) return start.map((v) => v * factor)
-  const i = start.indexOf(Math.max(...start))
-  let target = start[i] * factor
+  if (!hasRatio(start)) return start.map((v) => v * factor)
+  const sizes = start.map(Math.abs)
+  const i = sizes.indexOf(Math.max(...sizes))
+  let target = sizes[i] * factor
   // toFixed: 3 × 0.1 is 0.30000000000000004
-  if (step) target = Number((Math.max(1, Math.round(target / step)) * step).toFixed(6))
-  const f = target / start[i]
+  if (step && Math.max(sizes[i], target) >= step) target = Number((Math.max(1, Math.round(target / step)) * step).toFixed(6))
+  const f = target / sizes[i]
   const least = leastFactor(start)
   if (f < least) return start.map((v) => v * least)
-  return start.map((v, k) => (k === i ? target : v * f))
+  return start.map((v, k) => (k === i ? Math.sign(v) * target : v * f))
 }
 
 /**
  * One scale number typed with Keep proportions on: all three by the same ratio.
- * A scale with a zero or negative axis has no ratio to keep: that axis alone.
+ * That axis alone when there is no ratio to keep (a zero axis), or when the number
+ * turns a mirrored axis back. Too large a number gives a value that isn't finite:
+ * the caller refuses it.
  *
  * @param {number[]} current  the node's full-precision scale
  * @param {number} axis       0, 1 or 2
@@ -74,7 +78,7 @@ export function wholeScale(start, factor, step = null) {
  * @returns {number[]}
  */
 export function proportionalScale(current, axis, typed) {
-  if (!positive(current)) return current.map((v, k) => (k === axis ? typed : v))
+  if (!hasRatio(current) || (current[axis] < 0 && typed > 0)) return current.map((v, k) => (k === axis ? typed : v))
   const f = typed / current[axis]
   const least = leastFactor(current)
   if (!(f >= least)) return current.map((v) => v * least)
@@ -92,8 +96,9 @@ export function proportionalScale(current, axis, typed) {
  * @param {HTMLElement} deps.surface   hears the pointer before the control does (capture)
  * @param {() => number} deps.pageScale
  * @param {() => number|null} deps.step  the snapping step, or null when it is off
+ * @param {() => boolean} deps.begun     the app has begun the edit (the press is past the click slop)
  */
-export function createWholeScaleHandle({ THREE, control, surface, pageScale, step }) {
+export function createWholeScaleHandle({ THREE, control, surface, pageScale, step, begun }) {
   // three has no public way to its handles; without them (another version) the
   // cube keeps its size and everything else here still works
   const find = (group) => group?.scale?.children?.find((o) => o.name === 'XYZ') ?? null
@@ -134,7 +139,10 @@ export function createWholeScaleHandle({ THREE, control, surface, pageScale, ste
       ? control.object.scale.toArray() : null
   })
   control.addEventListener('objectChange', () => {
-    if (!start || !from) return
+    if (!start || !from || control.mode !== 'scale' || control.axis !== 'XYZ') return
+    // Until the press is past the slop it may still be a click: nothing changes,
+    // and the drag is measured from where it begins, so it doesn't jump (N-5).
+    if (!begun()) { from = at; control.object.scale.fromArray(start); return }
     const k = pageScale()
     control.object.scale.fromArray(wholeScale(start, dragFactor((at.x - from.x) * k, (at.y - from.y) * k), step()))
   })

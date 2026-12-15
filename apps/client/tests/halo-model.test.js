@@ -336,6 +336,25 @@ describe('the small ring stays on the view (the fresh check\'s M-1)', () => {
       }
     }
   })
+  test('N-9: the group’s name never covers an item, nor leaves the view; it goes when there is no room', () => {
+    const name = { w: 90, h: 26 }
+    let shown = 0, all = 0
+    for (const v of [{ w: 390, h: 844 }, { w: 844, h: 390 }, VIEW]) for (const n of [2, 3, 5, 8]) {
+      for (let x = 37; x <= v.w - 37; x += 30) for (let y = 37; y <= v.h - 37; y += 30) {
+        const at = { x, y }
+        const { points, label } = groupRingLayout({ n, at, from: { x: v.w / 2, y: v.h / 2 }, view: v, name })
+        all += 1
+        if (!label) continue
+        shown += 1
+        assert.ok(label.x >= 45 && label.x <= v.w - 45 && label.y >= 13 && label.y <= v.h - 13, `off the view at ${x}, ${y}`)
+        for (const p of [at, ...points]) {
+          const dx = Math.max(0, Math.abs(p.x - label.x) - 45), dy = Math.max(0, Math.abs(p.y - label.y) - 13)
+          assert.ok(Math.hypot(dx, dy) >= 25.9, `${n} items: over one at ${x}, ${y} of ${v.w} × ${v.h}`)
+        }
+      }
+    }
+    assert.ok(shown / all > 0.8, `shown ${shown} of ${all}`)
+  })
   test('five in the open still go all the way round (the operator’s choice)', () => {
     assert.equal(groupRingLayout({ n: 5, at: { x: 640, y: 300 }, from: { x: 640, y: 450 }, view: VIEW }).around, true)
   })

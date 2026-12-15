@@ -35,7 +35,7 @@ function overlap(a, b) {
  * Where the box goes: an edge of the view, clear of the page's own controls
  * (`fixed`: the stick, the corner icons, the world's name) first and of the
  * object second. The top spots come first: a phone's keyboard covers the bottom.
- * `current` is kept while it is clear of both, so the box doesn't hop about.
+ * `current` is kept unless another spot is clearer, so the box doesn't hop about.
  *
  * @param {object} o
  * @param {{ w: number, h: number }} o.view
@@ -62,16 +62,23 @@ export function numberBoxSpot({ view, box, fixed = [], object = null, current = 
     const r = { x, y, w: box.w, h: box.h }
     return { fixed: fixed.reduce((sum, f) => sum + overlap(r, f), 0), object: object ? overlap(r, object) : 0 }
   }
-  if (current && current.x <= right && current.y <= bottom) {
-    const c = cost(current.x, current.y)
-    if (c.fixed === 0 && c.object === 0) return { x: current.x, y: current.y }
-  }
   let best = null
+  if (current && current.x <= right && current.y <= bottom) best = { x: current.x, y: current.y, c: cost(current.x, current.y) }
   for (const [x, y] of spots) {
     const c = cost(x, y)
     if (!best || c.fixed < best.c.fixed || (c.fixed === best.c.fixed && c.object < best.c.object)) best = { x, y, c }
   }
   return { x: best.x, y: best.y }
+}
+
+/**
+ * A typed number as `Number` reads it: a lone comma is a decimal one (a phone's
+ * number pad may offer nothing else), except before exactly three digits, where
+ * "1,000" could be a thousand: that one is left, and refused as no number.
+ */
+export function plainNumber(text) {
+  const t = text.trim()
+  return /^[-+]?\d*,(\d{1,2}|\d{4,})$/.test(t) ? t.replace(',', '.') : t
 }
 
 /** `el('button', { type: 'button' }, 'text')` */
@@ -132,7 +139,10 @@ export function createNumberBox(deps) {
   const note = el('div', { class: 'nb-note' })
   const error = el('div', { class: 'nb-error', role: 'status' })
   box.append(head, row, options, note, error)
-  deps.parent.append(box)
+  // N-12 — the box opens without taking the focus (that would raise a phone's
+  // keyboard), so a screen reader is told: outside the box, which starts hidden
+  const say = el('div', { class: 'nb-say', role: 'status' })
+  deps.parent.append(box, say)
 
   let mode = null
   let spot = null
@@ -143,8 +153,6 @@ export function createNumberBox(deps) {
   for (const input of inputs) {
     input.addEventListener('keydown', deps.onKey)
     input.addEventListener('change', () => {
-      // a phone's number pad may offer only a comma for the decimals
-      if (mode === 'scale') input.value = input.value.trim().replace(/^(\d*),(\d+)$/, '$1.$2')
       deps.onCommit(NUMBER_BOX_MODES[mode].field)
     })
     // the object may have moved while the field was being typed in
@@ -155,6 +163,8 @@ export function createNumberBox(deps) {
     el: box,
     inputs,
     get open() { return !box.hidden },
+    /** A number is being typed (a switch with the focus doesn't count). */
+    get typing() { return inputs.includes(document.activeElement) },
     get keepProportions() { return keep.input.checked },
 
     /**
@@ -164,6 +174,7 @@ export function createNumberBox(deps) {
      * @param {boolean} s.snap
      * @param {'world'|'local'} s.space
      * @param {boolean} s.disabled
+     * @param {boolean} s.inGroup   the object is in a group: its numbers are measured from it
      */
     update(s) {
       const m = NUMBER_BOX_MODES[s.mode]
@@ -174,7 +185,7 @@ export function createNumberBox(deps) {
         title.textContent = m.title
         unit.textContent = m.unit
         snap.text.textContent = m.snap
-        note.textContent = m.note
+        snap.label.title = 'The handles move in these steps. A typed number is kept as typed.'
         keep.label.hidden = mode !== 'scale'
         axes.hidden = !m.axes
         inputs.forEach((input, i) => {
@@ -189,6 +200,7 @@ export function createNumberBox(deps) {
         setIfChanged(input, 'value', s.texts[i])
         setIfChanged(input.dataset, 'shown', s.texts[i])
       })
+      setIfChanged(note, 'textContent', m.note || (s.inGroup ? 'Measured from its group.' : ''))
       setIfChanged(snap.input, 'checked', s.snap)
       for (const [space, button] of Object.entries(spaces)) {
         const on = String(space === s.space)
@@ -198,22 +210,34 @@ export function createNumberBox(deps) {
 
     setError(text) { setIfChanged(error, 'textContent', text || '') },
 
-    show() { box.hidden = false },
+    show() {
+      if (box.hidden) setTimeout(() => { if (!box.hidden) say.textContent = `${title.textContent}: type its numbers in the box on the view.` }, 50)
+      box.hidden = false
+    },
     hide() {
       if (box.contains(document.activeElement)) document.activeElement.blur()
       box.hidden = true
+      error.textContent = ''
+      say.textContent = ''
       spot = null
     },
 
-    /** Put the box where `numberBoxSpot` says. `fixed` and `object` are in view px. */
-    place({ fixed, object }) {
+    /**
+     * Put the box where `numberBoxSpot` says. All in the parent's px: `view` is the
+     * part of it that can be SEEN (S-3: less than all of it with a phone's keyboard
+     * open, or on a page zoomed in), `fixed` and `object` what to keep clear of.
+     */
+    place({ view, fixed, object }) {
       if (box.hidden) return
       const k = 1 / deps.pageScale()                      // screen px whatever the page zoom
       box.style.transform = k === 1 ? '' : `scale(${k})`
-      const view = { w: deps.parent.clientWidth, h: deps.parent.clientHeight }
-      spot = numberBoxSpot({ view, box: { w: box.offsetWidth * k, h: box.offsetHeight * k }, fixed, object, current: spot })
-      box.style.left = `${spot.x}px`
-      box.style.top = `${spot.y}px`
+      const inView = (r) => ({ ...r, x: r.x - view.x, y: r.y - view.y })
+      spot = numberBoxSpot({
+        view, box: { w: box.offsetWidth * k, h: box.offsetHeight * k },
+        fixed: fixed.map(inView), object: object && inView(object), current: spot,
+      })
+      box.style.left = `${view.x + spot.x}px`
+      box.style.top = `${view.y + spot.y}px`
     },
   }
 }

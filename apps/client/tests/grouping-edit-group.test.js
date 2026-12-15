@@ -12,7 +12,7 @@ import { Document } from '../../../packages/som/node_modules/@gltf-transform/cor
 import { SOMDocument, worldMatrix } from '@atrium/som'
 import {
   moveValue, inverseAffine, groupPlan, ungroupPlan, groupName, isBareNode, bareNodes, bareNodesKey,
-  moveTargets, moveProblem, regroupCounts, breadcrumbText,
+  moveTargets, hasMoveTarget, moveProblem, regroupCounts, breadcrumbText,
 } from '../src/edit-group.js'
 
 const q = (axis, deg) => { const s = Math.sin(deg * Math.PI / 360), c = Math.cos(deg * Math.PI / 360); return [axis[0] * s, axis[1] * s, axis[2] * s, c] }
@@ -206,6 +206,11 @@ test('moveTargets: groups and bare nodes, sorted; Top level for a part; exclusio
   const s2 = new SOMDocument(doc)
   const cube = s2.getNodeByName('cube')
   const r = moveTargets(cube, s2, { isExcluded: (n) => n.name === 'avatar-9' })
+  // object-sections N-1: the yes or no agrees with the list, for every node
+  for (const n of s2.nodes) {
+    const l = moveTargets(n, s2)
+    assert.equal(hasMoveTarget(n, s2), l.targets.length > 0 || !!l.topLevel, n.name)
+  }
   const labels = r.targets.map((t) => t.label)
   assert.ok(labels.includes('empty-1'), 'a bare node is a target')
   assert.ok(labels.includes('outer') && labels.includes('outer › G'), 'groups, nested ones with their breadcrumb')

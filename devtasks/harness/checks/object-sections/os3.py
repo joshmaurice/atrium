@@ -14,7 +14,7 @@ PARENT = "(n) => atriumClient.som.getNodeByName(n)?.parent?.name ?? null"
 WORLD = "(n) => { const o = stage.scene.getObjectByName(n); o.updateWorldMatrix(true, false); return o.matrixWorld.toArray() }"
 UNDO = "document.getElementById('ep-undo').title"
 LIST = """(() => { const c = document.querySelector('.ohalo-choices'); if (!c) return null; const r = c.getBoundingClientRect(), l = c.querySelector('.ohalo-choices-list')
-  return { x: r.left, y: r.top, r: r.right, b: r.bottom, labels: [...c.querySelectorAll('.ohalo-choice')].map(e => e.textContent), kids: [...c.querySelectorAll('.ohalo-choice')].reduce((n, e) => n + e.children.length, 0),
+  return { x: r.left, y: r.top, r: r.right, b: r.bottom, labels: [...c.querySelectorAll('.ohalo-choice-name')].map(e => e.textContent), kids: [...c.querySelectorAll('.ohalo-choice-name')].reduce((n, e) => n + e.children.length, 0), out: [...c.querySelectorAll('.ohalo-choice-out')].map(e => e.textContent),
     heights: [...c.querySelectorAll('.ohalo-choice')].map(e => e.getBoundingClientRect().height), scrolls: !!l && l.scrollHeight > l.clientHeight + 1, note: c.querySelector('.ohalo-card-note')?.textContent ?? '' } })()"""
 TOP = 'No group (top level)'
 
@@ -67,7 +67,7 @@ with sync_playwright() as p:
 
     # 3. and out again
     l = open_list(pg)
-    check('in a group, the list has the way out, and not the group it is in', bool(l) and l['labels'] == [TOP], l)
+    check('in a group, the list has the way out, and not the group it is in', bool(l) and l['labels'] == [TOP] and l['out'] == [TOP], l)
     check('Grouping has Go out now', 'go-out' in pg.evaluate("[...document.querySelectorAll('.ohalo-sub .ohalo-sub-item')].map(e => e.dataset.id)"))
     pick(pg, TOP)
     pg.wait_for_function("(n) => { const x = atriumClient.som.getNodeByName(n); return x && !x.parent }", arg=crate, timeout=8000); time.sleep(0.5)
@@ -84,7 +84,10 @@ with sync_playwright() as p:
     check('a hidden group is not offered; an empty one is', bool(l) and l['labels'] == ['gone-soon'], l)
     pg.evaluate("atriumClient.removeNode('gone-soon')"); time.sleep(0.6)
     pick(pg, 'gone-soon'); time.sleep(0.6)
-    check('a group that went meanwhile: nothing happens, nothing breaks', pg.evaluate(PARENT, crate) is None and not errors, errors)
+    check('a group that went meanwhile: nothing moves, nothing breaks', pg.evaluate(PARENT, crate) is None and not errors, errors)
+    msg = pg.evaluate("(() => { const e = document.getElementById('halo-message'), r = e.getBoundingClientRect(); return { text: e.textContent, x: r.left, r: r.right, y: r.top, b: r.bottom, top: document.elementsFromPoint(r.left + 5, r.top + 5).length } })()")
+    check('S-2: and it says so, on the view', 'gone' in msg['text'] and msg['x'] >= 0 and msg['r'] <= VIEW['viewport']['width'] and msg['y'] >= 0, msg)
+    shot(pg, 'refused')
     pg.evaluate("atriumClient.som.getNodeByName('lamp-01').visible = true"); time.sleep(0.5)
 
     # 5. many groups, long names, and a name that looks like markup

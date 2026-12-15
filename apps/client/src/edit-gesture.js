@@ -83,20 +83,42 @@ export const TRANSFORM_FIELDS = ['translation', 'rotation', 'scale']
 export const MIN_SCALE = 0.01
 export const REMOVED_MESSAGE = 'This object was removed.'
 
+/** The server's own limit (send-policy.js, K6): no scale component nearer zero than this. */
+export const SCALE_LIMIT = 1e-6
+
 /**
- * Make a transform value safe to send: scale stays positive, quaternions are
+ * object-sections S-1 (Duet) — how small an edit may make an axis that is `from`
+ * now: 0.01, or, when it is that small already (a model in millimetres is often
+ * at 0.001), a hundredth of what it is. An edit never ENLARGES an axis to reach
+ * the floor, and never makes an object vanish in one step.
+ */
+export function scaleFloor(from) {
+  const size = Math.abs(from)
+  return size > 0 && size <= MIN_SCALE ? Math.max(SCALE_LIMIT, size / 100) : MIN_SCALE
+}
+
+/** One scale axis: unchanged is left alone; a mirrored axis may stay mirrored. */
+function sanitizeScale(v, from) {
+  if (v === from) return v
+  const floor = scaleFloor(from)
+  return from < 0 && v < 0 ? Math.min(-floor, v) : Math.max(floor, v)
+}
+
+/**
+ * Make a transform value safe to send: scale stays off zero, quaternions are
  * unit length. Translation passes through.
  * @param {string} field
  * @param {number[]} value
+ * @param {number[]|null} [from]  the node's value before the edit (a scale's floor depends on it)
  * @returns {number[]}
  */
-export function sanitizeTransform(field, value) {
+export function sanitizeTransform(field, value, from = null) {
   // V4 (round 5) — a value that is not a vector passes through unchanged. The
   // Visible checkbox commits a BOOLEAN through this same path, and round 4's
   // last line (`return [...value]`) threw "value is not iterable" on it, so the
   // checkbox un-hid nothing. Scale, rotation and translation are untouched.
   if (!Array.isArray(value)) return value
-  if (field === 'scale') return value.map(v => Math.max(MIN_SCALE, v))
+  if (field === 'scale') return value.map((v, i) => sanitizeScale(v, from?.[i] ?? 1))
   if (field === 'rotation') {
     const len = Math.hypot(...value)
     if (!Number.isFinite(len) || len === 0) return [0, 0, 0, 1]
@@ -422,7 +444,7 @@ export function createEditTracker({
         if (done) return
         for (const field of TRANSFORM_FIELDS) {
           if (!(field in values)) continue
-          const v = sanitizeTransform(field, values[field])
+          const v = sanitizeTransform(field, values[field], start.get(field))
           if (same(v, lastLocal.get(field))) continue
           writeLocal(node, field, v)
           lastLocal.set(field, v)
@@ -464,8 +486,10 @@ export function createEditTracker({
    * @returns {number|null} the seq, or null if nothing was sent
    */
   function commit(node, field, value, { record = true } = {}) {
-    const v = sanitizeTransform(field, value)
     const start = read(node, field)
+    // an undo or a redo puts back a scale the world already held, as it was
+    // (Duet's S-1: clamped, an object at 0.001 came back at 0.01)
+    const v = !record && field === 'scale' ? [...value] : sanitizeTransform(field, value, start)
     if (same(v, start)) return null
     const rec = recordFor(node, field, start)
     writeLocal(node, field, v)

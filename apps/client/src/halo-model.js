@@ -325,7 +325,7 @@ export function itemHalo(item, { isObjectLabel = false, canRename = false } = {}
  * @param {number} [p.maxArc] the widest fan, in radians, before going all around
  * @returns {{ r:number, around:boolean, turned:number, points:{x:number,y:number}[], label:{x:number,y:number} }}
  */
-export function groupRingLayout({ n, at, from, view = null, edge = 10, size = 54, gap = 8, mark = 12, maxArc = (200 * Math.PI) / 180 }) {
+export function groupRingLayout({ n, at, from, view = null, edge = 10, size = 54, gap = 8, mark = 12, maxArc = (200 * Math.PI) / 180, name = { w: 90, h: 26 } }) {
   // far enough out to clear the item and its mark (a slight overlap is fine)
   let r = size / 2 + mark + size / 2 - 4
   const dx = at.x - from.x, dy = at.y - from.y
@@ -334,12 +334,27 @@ export function groupRingLayout({ n, at, from, view = null, edge = 10, size = 54
   const half = size / 2 + edge
   const inside = (p) => !view || (p.x >= half && p.y >= half && p.x <= view.w - half && p.y <= view.h - half)
   const clamp = (p) => (view ? { x: Math.min(Math.max(p.x, half), Math.max(half, view.w - half)), y: Math.min(Math.max(p.y, half), Math.max(half, view.h - half)) } : p)
-  const labelAt = (dir, around) => {
+  // The group's name: beside its item, or under an all-around ring. Duet's N-9:
+  // never over an item, nor past the view's edge. With no clear place there is none
+  // (null): the lit item says the same word.
+  const labelAt = (dir, around, points = []) => {
     const lr = size / 2 + mark + 12
-    const p = around ? { x: at.x, y: at.y + r + size / 2 + 14 } : { x: at.x + lr * Math.cos(dir + Math.PI), y: at.y + lr * Math.sin(dir + Math.PI) }
-    if (!view) return p
-    const m = 12 + edge
-    return { x: Math.min(Math.max(p.x, m), Math.max(m, view.w - m)), y: Math.min(Math.max(p.y, m), Math.max(m, view.h - m)) }
+    const past = (around ? r : 0) + size / 2 + (around ? 14 : lr - size / 2)
+    const aside = (around ? r + size / 2 : size / 2 + mark) + 4 + name.w / 2
+    const beside = { x: at.x + lr * Math.cos(dir + Math.PI), y: at.y + lr * Math.sin(dir + Math.PI) }
+    const tries = [...(around ? [] : [beside]), { x: at.x, y: at.y + past }, { x: at.x, y: at.y - past },
+      { x: at.x - aside, y: at.y }, { x: at.x + aside, y: at.y }]
+    const held = (v, half, length) => (view ? Math.min(Math.max(v, edge / 2 + half), Math.max(edge / 2 + half, length - edge / 2 - half)) : v)
+    const clear = (p) => [at, ...points].every((c) => {
+      const nx = Math.max(p.x - name.w / 2, Math.min(c.x, p.x + name.w / 2))
+      const ny = Math.max(p.y - name.h / 2, Math.min(c.y, p.y + name.h / 2))
+      return Math.hypot(c.x - nx, c.y - ny) >= size / 2 - 1
+    })
+    for (const t of tries) {
+      const p = { x: held(t.x, name.w / 2, view?.w), y: held(t.y, name.h / 2, view?.h) }
+      if (clear(p)) return p
+    }
+    return null
   }
   if (count === 0) return { r, around: false, turned: 0, points: [], label: labelAt(out, false) }
   // the angle one item needs at this radius, and so the fan's width
@@ -364,12 +379,14 @@ export function groupRingLayout({ n, at, from, view = null, edge = 10, size = 54
         if (wide) return wide
       }
     }
-    return { r, around, turned: 0, points: points.map(clamp), label: labelAt(out, true) }
+    const held = points.map(clamp)
+    return { r, around, turned: 0, points: held, label: labelAt(out, true, held) }
   }
   const fitted = turnedFan(r, fan)
   if (fitted) return fitted
   // no way fits (a tiny view): away from the object, pulled inside the edges
-  return { r, around, turned: 0, points: fanAt(out, r, fan).map(clamp), label: labelAt(out, false) }
+  const pulled = fanAt(out, r, fan).map(clamp)
+  return { r, around, turned: 0, points: pulled, label: labelAt(out, false, pulled) }
 
   function fanAt(dir, radius, arc) {
     const pts = []
@@ -386,7 +403,7 @@ export function groupRingLayout({ n, at, from, view = null, edge = 10, size = 54
       for (const sign of k === 0 ? [1] : [1, -1]) {
         const turned = sign * k * STEP
         const pts = fanAt(out + turned, radius, arc)
-        if (pts.every(inside)) return { r: radius, around: false, turned, points: pts, label: labelAt(out + turned, false) }
+        if (pts.every(inside)) return { r: radius, around: false, turned, points: pts, label: labelAt(out + turned, false, pts) }
       }
     }
     return null

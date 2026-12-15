@@ -7,9 +7,9 @@
 import { test, describe } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { numberBoxSpot, NUMBER_BOX_MODES } from '../src/number-box.js'
+import { numberBoxSpot, NUMBER_BOX_MODES, plainNumber } from '../src/number-box.js'
 import { wholeScale, proportionalScale, dragFactor, DOUBLE_PX, createWholeScaleHandle } from '../src/whole-scale.js'
-import { MIN_SCALE, TRANSFORM_FIELDS } from '../src/edit-gesture.js'
+import { MIN_SCALE, TRANSFORM_FIELDS, sanitizeTransform, scaleFloor, createEditTracker } from '../src/edit-gesture.js'
 import { quatToEulerDeg, eulerDegToQuat } from '../src/rotation-degrees.js'
 
 const code = readFileSync(new URL('../src/app.js', import.meta.url), 'utf-8')
@@ -51,6 +51,14 @@ describe('OS-L7: where the box goes', () => {
     assert.deepEqual(numberBoxSpot({ view, box, current: { x: 10, y: 10 } }), { x: 10, y: 10 })
     assert.notDeepEqual(numberBoxSpot({ view, box, current: { x: 10, y: 10 }, object: { x: 0, y: 0, w: 300, h: 300 } }), { x: 10, y: 10 })
   })
+  test('a phone’s keyboard opens over it: it moves into what is left to see', () => {
+    const s = numberBoxSpot({ view: { w: 390, h: 380 }, box, current: { x: 10, y: 500 }, object: { x: 100, y: 200, w: 100, h: 100 } })
+    assert.ok(s.y + box.h <= 380)
+  })
+  test('where nothing is clearer it stays put: no hop when the object fills the view', () => {
+    const at = { x: 60, y: 200 }
+    assert.deepEqual(numberBoxSpot({ view: { w: 390, h: 844 }, box, current: at, object: { x: 0, y: 0, w: 390, h: 844 } }), at)
+  })
   test('an object that fills the view: still clear of the page’s controls, on the view', () => {
     const fixed = [{ x: 12, y: 10, w: 250, h: 70 }]
     const s = { ...numberBoxSpot({ view: { w: 390, h: 844 }, box, fixed, object: { x: 0, y: 0, w: 390, h: 844 } }), ...box }
@@ -77,7 +85,17 @@ describe('OS-L7: Keep proportions', () => {
   })
   test('a zero or negative axis has no ratio: only the typed axis changes', () => {
     assert.deepEqual(proportionalScale([1, 0, 1], 1, 2), [1, 2, 1])
-    assert.deepEqual(proportionalScale([-1, 1, 1], 1, 2), [-1, 2, 1])
+  })
+  test('a mirrored object keeps its mirror and its proportions; typed the other way round, that axis alone', () => {
+    assert.ok(near(proportionalScale([-1, 1, 2], 1, 2), [-2, 2, 4]))
+    assert.deepEqual(proportionalScale([-1, 1, 1], 0, 1), [1, 1, 1])
+  })
+  test('S-1: a small model takes the number typed, smaller or larger', () => {
+    assert.ok(near(proportionalScale([0.001, 0.001, 0.001], 0, 0.002), [0.002, 0.002, 0.002]))
+    assert.ok(near(proportionalScale([0.001, 0.001, 0.001], 0, 0.0005), [0.0005, 0.0005, 0.0005]))
+  })
+  test('N-2: too large a number isn’t finite, for the caller to refuse', () => {
+    assert.ok(!proportionalScale([1, 2, 4], 0, 1e308).every(Number.isFinite))
   })
 })
 
@@ -88,6 +106,13 @@ describe('OS-L8: the all-three handle', () => {
   })
   test('snapped small: at least one step, proportions kept', () => {
     assert.ok(near(wholeScale([1, 1, 2], 0.0001, 0.1), [0.05, 0.05, 0.1]))
+  })
+  test('S-1: the first touch of a small or uneven object is a small change, snapped or not', () => {
+    for (const start of [[0.001, 0.001, 0.001], [0.0001, 0.0001, 0.0001], [2, 0.005, 1], [-0.002, 0.002, 0.002]]) {
+      for (const f of [1.06, 0.94]) assert.ok(near(wholeScale(start, f), start.map((v) => v * f)), `${start} by ${f}`)
+    }
+    assert.ok(near(wholeScale([0.001, 0.001, 0.001], 1.06, 0.1), [0.00106, 0.00106, 0.00106]), 'under a step: not snapped up to one')
+    assert.equal(wholeScale([0.05, 0.05, 0.05], 2.3, 0.1)[0], 0.1, 'grown to a step: snapped')
   })
   test('unsnapped, however far down it is dragged: proportions kept, nothing under the minimum', () => {
     const s = wholeScale([1, 2, 4], 1e-9)
@@ -101,11 +126,11 @@ describe('OS-L8: the all-three handle', () => {
   })
 
   /** A stand-in control: three's events, and what it writes at an objectChange. */
-  function rig({ mode = 'scale', axis = 'XYZ', step = null, scale = [1, 2, 3] } = {}) {
+  function rig({ mode = 'scale', axis = 'XYZ', step = null, scale = [1, 2, 3], begun = () => true } = {}) {
     const bus = () => { const l = {}; return { on: l, addEventListener: (t, f) => (l[t] ??= []).push(f), fire: (t, e) => (l[t] ?? []).forEach((f) => f(e)) } }
     const surface = bus(), control = Object.assign(bus(), { mode, axis, dragging: false })
     control.object = { scale: { v: scale, toArray() { return [...this.v] }, fromArray(a) { this.v = [...a] } } }
-    createWholeScaleHandle({ THREE: null, control, surface, pageScale: () => 1, step: () => step })
+    createWholeScaleHandle({ THREE: null, control, surface, pageScale: () => 1, step: () => step, begun })
     surface.fire('pointerdown', { pointerId: 1, clientX: 100, clientY: 100 })
     control.dragging = true
     control.fire('dragging-changed', { value: true })
@@ -129,6 +154,21 @@ describe('OS-L8: the all-three handle', () => {
     r.change(220, [7, 7, 7])
     assert.deepEqual(r.control.object.scale.v, [7, 7, 7])
   })
+  test('N-5, run: within the slop nothing changes, and the drag is measured from where it begins', () => {
+    let begun = false
+    const r = rig({ begun: () => begun })
+    r.change(112, [9, 9, 9])
+    assert.deepEqual(r.control.object.scale.v, [1, 2, 3], 'the slop: unchanged')
+    begun = true
+    r.change(112 + DOUBLE_PX, [9, 9, 9])
+    assert.ok(near(r.control.object.scale.v, [2, 4, 6]), 'from 112, not from the press at 100')
+  })
+  test('N-3, run: a mode changed in the middle of a drag is three’s own again', () => {
+    const r = rig()
+    r.control.mode = 'translate'
+    r.change(220, [7, 7, 7])
+    assert.deepEqual(r.control.object.scale.v, [7, 7, 7])
+  })
   test('run: another finger doesn’t steer it', () => {
     const r = rig()
     r.surface.fire('pointerdown', { pointerId: 2, clientX: 10, clientY: 10 })
@@ -140,15 +180,17 @@ describe('OS-L8: the all-three handle', () => {
 
 describe('OS6: a number from the box goes through the panel’s commit', () => {
   function page({ selected, blocked = false } = {}) {
-    const sent = []
+    const sent = [], said = []
     const env = {
+      plainNumber, sanitizeTransform, fmtField: (field, v) => String(v),
+      showEditError: (text) => said.push(text), clearEditError: () => { said.length = 0 },
       selected, sent, epVectorInputs: [], proportionalScale, quatToEulerDeg, eulerDegToQuat,
-      editDispatchBlocked: () => blocked,
-      editTracker: { commit: (node, field, value) => sent.push([node.name, field, value]) },
+      editDispatchBlocked: () => blocked, editNoteSeq: null,
+      editTracker: { commit: (node, field, value) => sent.push([node.name, field, value]) /* the new length: a seq */ },
       refreshEditVectors: () => {}, refreshSpawnNote: () => {},
     }
     const commit = new Function('env', `with (env) { ${functionText('commitVectorField')}\n return commitVectorField }`)(env)
-    return { env, sent, commit }
+    return { env, sent, said, commit }
   }
   const boxOf = (shown, typed, keepProportions) => ({ keepProportions, inputs: shown.map((s, i) => ({ value: typed[i], dataset: { shown: s } })) })
 
@@ -170,10 +212,67 @@ describe('OS6: a number from the box goes through the panel’s commit', () => {
       p.commit('scale', b)
       assert.equal(p.sent.length, 0)
       assert.equal(b.inputs[1].value, '1')
+      assert.equal(p.said.length, 1, 'and it says why (N-7, N-13)')
     }
+  })
+  test('S-1: too small a number goes as far as it can, and says so; too large a one is refused (N-2)', () => {
+    const p = page({ selected: { name: 'crate', scale: [1, 1, 1] } })
+    p.commit('scale', boxOf(['1', '1', '1'], ['0', '1', '1'], true))
+    assert.ok(near(p.sent[0][2], [MIN_SCALE, MIN_SCALE, MIN_SCALE]))
+    assert.match(p.said[0], /smallest .* 0\.01/)
+    assert.equal(p.env.editNoteSeq, 1, 'that edit’s own answer leaves the message there')
+    p.commit('scale', boxOf(['1', '1', '1'], ['2', '1', '1'], true))
+    assert.deepEqual(p.said, [], 'a good number clears it')
+    const q = page({ selected: { name: 'crate', scale: [1, 2, 4] } })
+    q.commit('scale', boxOf(['1', '2', '4'], ['1e308', '2', '4'], true))
+    assert.equal(q.sent.length, 0)
+    assert.match(q.said[0], /too large/)
+  })
+  test('N-13: a comma is a decimal one wherever it can’t be a thousand', () => {
+    for (const [text, want] of [['1,5', 1.5], ['-0,25', -0.25], [' ,5 ', 0.5], ['1,2345', 1.2345], ['3.5', 3.5]]) assert.equal(Number(plainNumber(text)), want, text)
+    for (const text of ['1,000', '1,2,3', '1,5.2']) assert.ok(Number.isNaN(Number(plainNumber(text))), text)
   })
   test('a half-typed number is settled BEFORE the selection changes', () => {
     const body = functionText('selectForEdit')
     assert.ok(body.indexOf('leaveNumberBox()') > 0 && body.indexOf('leaveNumberBox()') < body.indexOf('selected = node'))
+  })
+})
+
+describe('S-1: the edit path’s own floor (edit-gesture.js)', () => {
+  function tracked(scale) {
+    const node = { scale }
+    let seq = 0
+    const t = createEditTracker({
+      read: (n, f) => n[f], writeLocal: (n, f, v) => { n[f] = v }, writeSend: (n, f, v) => { n[f] = v; return ++seq },
+    })
+    return { node, t }
+  }
+  test('0.01 for an ordinary axis; a hundredth of what it is for one that small already', () => {
+    assert.equal(scaleFloor(1), MIN_SCALE)
+    assert.equal(scaleFloor(0.02), MIN_SCALE)
+    assert.ok(near([scaleFloor(0.001)], [0.00001]))
+    assert.equal(scaleFloor(1e-6), 1e-6, 'the server’s limit')
+  })
+  test('an edit to one axis leaves the others as they are, small or mirrored', () => {
+    for (const start of [[0.001, 0.001, 0.001], [-1, 1, 1]]) {
+      const { node, t } = tracked(start)
+      const want = [start[0], start[1] * 2, start[2]]
+      t.commit(node, 'scale', want)
+      assert.deepEqual(node.scale, want)
+    }
+  })
+  test('a drag on a small object isn’t enlarged to 0.01', () => {
+    const { node, t } = tracked([0.001, 0.001, 0.001])
+    const g = t.begin(node)
+    g.update({ scale: [0.0011, 0.0011, 0.0011] })
+    g.end()
+    assert.deepEqual(node.scale, [0.0011, 0.0011, 0.0011])
+  })
+  test('an Undo puts back exactly what was there', () => {
+    for (const was of [[0.001, 0.001, 0.001], [-1, 1, 1]]) {
+      const { node, t } = tracked([3, 3, 3])
+      t.commit(node, 'scale', was, { record: false })
+      assert.deepEqual(node.scale, was)
+    }
   })
 })
