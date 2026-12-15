@@ -1,7 +1,7 @@
 # Pre-brief: object sections (round "object-sections", OS)
 
 **Draft 0.7, 2026-12-15: steps 1 and 2 and Add to are RELEASED: on DEV, MAIN and PROD at
-`a52c6ab`. Step 3's first half, Animation (§15), is built and not yet on DEV.** Draft 0.6: steps 1 (Grouping, §9) and 2 (the number box, §10) and Add to (OS-D6, §11) are built, and Claude Duet's findings fixed (§12, §13). Draft 0.3: the operator accepts OS-L1 (C), OS-L2 and the rest. Draft 0.2 (the operator's notes on 0.1: Details, the number box, snapping, scaling all three). For branch `claude/object-sections`, from
+`a52c6ab`. Step 3's first half, Animation (§15), is built; the operator's first DEV finding is fixed (§16).** Draft 0.6: steps 1 (Grouping, §9) and 2 (the number box, §10) and Add to (OS-D6, §11) are built, and Claude Duet's findings fixed (§12, §13). Draft 0.3: the operator accepts OS-L1 (C), OS-L2 and the rest. Draft 0.2 (the operator's notes on 0.1: Details, the number box, snapping, scaling all three). For branch `claude/object-sections`, from
 `claude/halo-groups` at `1591fbf` (`main` at `09ad42b` plus one notes-only commit).
 Read with `PREBRIEF-halo-groups.md` and `NOTES-2026-12-13-halo-groups-and-agenda.md`.
 
@@ -268,8 +268,8 @@ S-1 fix (`REVIEW-object-sections-duet.md`, second part): fixed, with three findi
 - **Released:** steps 1 (Grouping) and 2 (the number box) and Add to, on PROD at `a52c6ab`
   (2026-12-15, by the operator; the host's release status says COMPLETE, with DEV, MAIN and PROD
   all there and healthy).
-- **Built, not released:** Animation (§15). Next for it: the operator on DEV, a fresh check if
-  wanted, then MAIN and PROD.
+- **Built, not released:** Animation (§15, §16). Next for it: the operator on DEV again with the
+  fix, a fresh check if wanted, then MAIN and PROD.
 - **Not started:** Behaviour (the rest of step 3), then steps 4 and 5 (§8).
 
 ## 15. Step 3, first half, built: Animation (OS-L4, 2026-12-15)
@@ -305,3 +305,15 @@ S-1 fix (`REVIEW-object-sections-duet.md`, second part): fixed, with three findi
   a visitor, the keyboard); `os1.py` to `os4.py` and `hg.py` at three sizes; `h2.py` and `s13.py`
   (desktop, phone); `fixes.py`; scripting-4a `c1.py`, `r2.py` (the panel; they print what they
   saw, with no page errors in `r2.py`).
+
+## 16. The operator on DEV: another clip after Stop (2026-12-15)
+**Found by the operator:** choose a clip, Play, Stop, Play again: a different clip plays.
+- **Why:** Stop saves nothing, and with nothing saved the controls went back to the model's first
+  clip. They are the panel's own controls, so Details did the same, since scripting-4b-2.
+- **Fixed** in `model-animation-panel.js` (`syncChoice`): with nothing saved, the clip last shown for
+  the object stays, while the model still has it. A saved value still wins, so another owner's
+  choice shows as before. Selecting another object still forgets it, as §15 says.
+- **A test had the bug written into it** ("V2 + F-L12 item 1" expected the first clip when nothing
+  was saved). It now tests what it was for: a saved value wins over a pick.
+- **Checked:** client tests 2,145 passed, 1 skipped; `os5.py` at three sizes, with these steps added
+  (they fail on `e8bd88d`); scripting-4a `c1.py`, `r2.py`.

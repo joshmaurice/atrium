@@ -360,10 +360,13 @@ test('V2 + F-L12 item 1: a pick lasts only until its own write is answered', () 
   h.controls.refresh()
   // scripting-4a item 1 (F-L12, taken by 4b-2) — after ITS OWN write is
   // answered the SAVED value is the truth, so the pick is over and the select
-  // falls back to what the value offers (here: the node is still stopped, so
-  // the first offered clip). That is what makes the select follow another
-  // session's playing value.
-  assert.equal(h.lastPanel.clip, 'Survey', 'the pick is over once its write is answered')
+  // follows another session's playing value. (With nothing saved the clip stays
+  // as shown: object-sections OS-L4, the operator on DEV, 2026-12-15. This test
+  // used to expect the first clip there, which was that bug.)
+  assert.equal(h.lastPanel.clip, 'Run', 'nothing saved: still the one shown')
+  h.set('Fox', { ...PLAYING, clip: 'Walk' })
+  h.controls.refresh()
+  assert.equal(h.lastPanel.clip, 'Walk', 'the pick is over once its write is answered')
 })
 
 test('V2: an explicit pick that disappears from the list is replaced by the shown clip', () => {
@@ -492,4 +495,35 @@ test('OS-L4: Loop and a clip chosen while stopped are what offered() shows, and 
   assert.deepEqual([o.clip, o.loop], ['Run', true])
   h.controls.play()
   assert.deepEqual(h.writes.at(-1).value, playValue({ clip: 'Run', loop: true }))
+})
+
+// The operator on DEV, 2026-12-15: choose a clip, Play, Stop, Play — another one played.
+test('OS-L4: after Stop, Play plays the same clip again, not the model\'s first', () => {
+  const statuses = new Map([['Fox', status('stopped')]])
+  const h = makeControls({ statuses })
+  h.node('Fox', null)
+  h.controls.refresh()
+  h.controls.change('Run')
+  h.controls.setLoop(true)
+  // each answer as the client gives it: the value lands, then the write is accepted
+  const answer = (seq, value, state) => {
+    h.set('Fox', value); statuses.set('Fox', status(state)); h.controls.refresh(); h.controls.onAccepted(seq)
+  }
+  answer(h.controls.play(), { ...PLAYING, clip: 'Run', loop: true }, 'playing')
+  answer(h.controls.stop(), null, 'stopped')
+  assert.equal(h.lastPanel.clip, 'Run', 'the row still shows it')
+  assert.equal(h.controls.offered().clip, 'Run', 'and so does the ring')
+  h.controls.play()
+  assert.deepEqual(h.writes.at(-1).value, playValue({ clip: 'Run', loop: true }))
+})
+
+test('OS-L4: stopped by another owner: the clip that was playing stays the one shown, while it is offered', () => {
+  const statuses = new Map([['Fox', status('playing')]])
+  const h = makeControls({ statuses })
+  h.node('Fox', PLAYING)
+  h.controls.refresh()
+  h.set('Fox', null); statuses.set('Fox', status('stopped')); h.controls.refresh()
+  assert.equal(h.lastPanel.clip, 'Walk')
+  statuses.set('Fox', status('stopped', ['Survey', 'Run'])); h.controls.refresh()
+  assert.equal(h.lastPanel.clip, 'Survey', 'gone from the list: the first one offered')
 })

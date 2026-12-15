@@ -143,8 +143,8 @@ export function createAnimationControls({ deps = {} } = {}) {
    *
    * A pick is kept while it is still offered. Without one — or once the picked
    * clip is gone from the list — the clip is RE-DERIVED on every render by
-   * `panelState`'s own rule (the stored clip when it is offered, else the first
-   * offered one). That is what gives Play the clip the row shows when the clip
+   * `panelState`'s own rule (the stored clip when it is offered; with nothing
+   * stored, the one last shown; else the first offered one). That is what gives Play the clip the row shows when the clip
    * list arrives after the instance does, and it is why a model selected while
    * it was still loading can play without a reselect.
    */
@@ -157,7 +157,11 @@ export function createAnimationControls({ deps = {} } = {}) {
     }
     if (!choice.explicit || !status.clips.includes(choice.clip)) {
       choice.explicit = false
-      choice.clip = panelState({ status, value, clip: null, loop: choice.loop }).clip
+      // With nothing saved (a Stop writes null), the clip last shown for this
+      // node stays, so Play plays it again and not the model's first (the
+      // operator on DEV, 2026-12-15). A saved value still wins over it.
+      const shown = value ? null : choice.clip
+      choice.clip = panelState({ status, value, clip: shown, loop: choice.loop }).clip
     }
     // While PLAYING, the stored value is the truth for the Loop box (L7: the
     // owner's choice is remembered only until the write answers).

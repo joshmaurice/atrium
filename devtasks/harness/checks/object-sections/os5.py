@@ -118,6 +118,23 @@ with sync_playwright() as p:
     press_item(sub_item(pg, 'stop'))
     wait_ids(pg, ['play', 'loop', 'choose-clip'], 'Stop: back to Play')
     check('the value is gone', pg.evaluate(VALUE, fox) is None)
+    # the operator on DEV, 2026-12-15: Play after a Stop played another clip
+    def play_is(clip, label):
+        check(f'{label}: Play says the same clip', sub_of(pg, 'play')['title'] == f'Play {clip}', sub_of(pg, 'play'))
+        press_item(sub_item(pg, 'play')); wait_ids(pg, ['stop', 'loop', 'choose-clip'], f'{label}: it plays')
+        check(f'{label}: the same clip', (pg.evaluate(VALUE, fox) or {}).get('clip') == clip and pg.evaluate(ROW)['clip'] == clip, pg.evaluate(VALUE, fox))
+        press_item(sub_item(pg, 'stop')); wait_ids(pg, ['play', 'loop', 'choose-clip'], f'{label}: stopped')
+    press_item(sub_item(pg, 'loop')); time.sleep(0.3)
+    play_is(clips[2], 'Stop, then Play')
+    play_is(clips[2], 'and again')
+    press_item(sub_item(pg, 'choose-clip')); time.sleep(0.3)
+    press_item(pg.locator('.ohalo-choice', has_text=clips[1]).first); time.sleep(0.4)
+    play_is(clips[1], 'another choice')
+    open_model(pg, cdp, t); open_anim(pg)
+    play_is(clips[1], 'the ring closed and opened')
+    pg.evaluate("document.getElementById('ep-anim-play').click()"); time.sleep(0.6)
+    check('the panel\'s own Play too', (pg.evaluate(VALUE, fox) or {}).get('clip') == clips[1], pg.evaluate(VALUE, fox))
+    pg.evaluate("document.getElementById('ep-anim-stop').click()"); wait_ids(pg, ['play', 'loop', 'choose-clip'], 'and its Stop')
 
     # 6. a slow answer: dimmed, and a second tap sends nothing
     pg.evaluate("window.__hold = { mode: 'delay', ms: 1200 }; window.__held = 0")
