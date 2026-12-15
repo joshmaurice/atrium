@@ -215,5 +215,7 @@ itself), the rest of the brief, and starting with Grouping.
   too now), `h2.py`; grouping `c1.py`, `c2.py`, `c5.py`.
 
 ## 12. Not done yet
-- Claude Duet's fresh check and the operator's try on DEV, for steps 1 and 2 and Add to.
+- Claude Duet's fresh check of steps 1 and 2 and Add to, in one pass:
+  `OUTSIDE-REVIEW-PROMPT-object-sections.md`, pinned to `499d1c9`.
+- The operator's try on DEV.
 - Steps 3 to 5 (§8). Next is Animation, then Behaviour.
