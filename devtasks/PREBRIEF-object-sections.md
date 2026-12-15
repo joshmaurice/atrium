@@ -146,3 +146,19 @@ and Animation do. No server or protocol change is expected.
 Each step can stop and release on its own if credits run short. No separate
 sketch page is needed: the layout is halo-groups'. Then Claude's browser checks,
 Claude Duet's fresh check, and DEV, MAIN and PROD by the operator.
+
+## 9. Step 1 built: Grouping (2026-12-15, ~00:40 PT)
+**Accepted by the operator (00:13 PT):** OS-L1 (C), OS-L2 (a lone item on the ring
+itself), the rest of the brief, and starting with Grouping.
+- `halo-model.js`: `groupingItems` (OS1, OS-L2); `go-in` and `go-out` replace `inside`;
+  `canGoOut` in the state.
+- `object-halo.js`: `DRAWINGS`, a fixed set of icon drawings (OS3). Grouping has one
+  too: four small squares in a frame (Claude's choice, for the operator to judge).
+- `app.js`: Go out is Escape's own rule (OS2).
+- **In Inspect** a visitor gets Go in or Go out on the ring, or Grouping when both
+  apply.
+- **Checked:** client tests 2,074 passed, 1 skipped; the new
+  `checks/object-sections/os1.py` (desktop, phone, landscape, and a visitor);
+  `hg.py` at three sizes; `h2.py` and `s13.py` (desktop, phone); `fixes.py`.
+- **Not done yet:** Claude Duet's fresh check, the operator's try on DEV, and steps
+  2 to 5 (§8). Next is the number box.
