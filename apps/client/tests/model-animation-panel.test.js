@@ -457,3 +457,39 @@ test('V8: every write clears the previous rejection’s line as it starts', () =
     assert.equal(h.errorLine, '', `${label}: and the line was cleared as it started`)
   }
 })
+
+// ===========================================================================
+// object-sections OS-L4 — what the ring reads
+// ===========================================================================
+
+test('OS-L4: offered() is what the row would offer, and says a write is out without taking it away', () => {
+  const statuses = new Map([['Fox', status('stopped')]])
+  const h = makeControls({ statuses })
+  assert.equal(h.controls.offered(), null, 'nothing selected')
+  h.node('Fox', null)
+  h.controls.refresh()
+  const { waiting, ...rest } = h.controls.offered()
+  const { waiting: rowWaiting, ...row } = h.lastPanel
+  assert.deepEqual(rest, row, 'the same as the row')
+  assert.equal(waiting, false)
+
+  const seq = h.controls.play()
+  assert.equal(h.lastPanel.playEnabled, false, 'the row disables Play')
+  assert.equal(h.controls.offered().playEnabled, true, 'the ring still has it')
+  assert.equal(h.controls.offered().waiting, true, 'and knows to dim it')
+  h.controls.onAccepted(seq)
+  assert.equal(h.controls.offered().waiting, false)
+})
+
+test('OS-L4: Loop and a clip chosen while stopped are what offered() shows, and what Play sends', () => {
+  const h = makeControls({ statuses: new Map([['Fox', status('stopped')]]) })
+  h.node('Fox', null)
+  h.controls.refresh()
+  h.controls.setLoop(true)
+  h.controls.change('Run')
+  assert.equal(h.writes.length, 0, 'nothing is sent while it is stopped')
+  const o = h.controls.offered()
+  assert.deepEqual([o.clip, o.loop], ['Run', true])
+  h.controls.play()
+  assert.deepEqual(h.writes.at(-1).value, playValue({ clip: 'Run', loop: true }))
+})

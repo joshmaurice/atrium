@@ -63,12 +63,12 @@ node -e '
   const j = JSON.parse(fs.readFileSync(src, "utf8")); j.extras.atrium.background.texture = "skyboxtest1.png"
   fs.writeFileSync(out, JSON.stringify(j))' "$ROOT/wt/tests/fixtures/atrium.gltf" "$ROOT/harness/atrium-rel.gltf"
 
-# 7. Khronos's animated sample models for the scripting-4a checks (served at /khronos/), by a sparse clone.
-if [ ! -f "$ROOT/khronos/Fox.glb" ] || [ ! -f "$ROOT/khronos/CesiumMan.glb" ]; then
+# 7. Khronos's animated sample models for the scripting-4a and object-sections checks (served at /khronos/), by a sparse clone.
+if [ ! -f "$ROOT/khronos/Fox.glb" ] || [ ! -f "$ROOT/khronos/CesiumMan.glb" ] || [ ! -f "$ROOT/khronos/BoxAnimated.glb" ]; then
   mkdir -p "$ROOT/khronos"
   [ -d "$ROOT/gsa/.git" ] || git clone -q --depth 1 --filter=blob:none --sparse https://github.com/KhronosGroup/glTF-Sample-Assets.git "$ROOT/gsa"
-  git -C "$ROOT/gsa" sparse-checkout set Models/Fox/glTF-Binary Models/CesiumMan/glTF-Binary
-  cp "$ROOT/gsa/Models/Fox/glTF-Binary/Fox.glb" "$ROOT/gsa/Models/CesiumMan/glTF-Binary/CesiumMan.glb" "$ROOT/khronos/"
+  git -C "$ROOT/gsa" sparse-checkout set Models/Fox/glTF-Binary Models/CesiumMan/glTF-Binary Models/BoxAnimated/glTF-Binary
+  cp "$ROOT/gsa/Models/Fox/glTF-Binary/Fox.glb" "$ROOT/gsa/Models/CesiumMan/glTF-Binary/CesiumMan.glb" "$ROOT/gsa/Models/BoxAnimated/glTF-Binary/BoxAnimated.glb" "$ROOT/khronos/"
 fi
 #    FoxLong.glb: the fox with its first clip renamed to 301 characters (sel3.py's panel-fit check).
 [ -f "$ROOT/khronos/FoxLong.glb" ] || python3 -I -c '

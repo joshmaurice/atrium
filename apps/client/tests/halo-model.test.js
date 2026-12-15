@@ -140,7 +140,9 @@ describe('the arc (R4, the sketch §11)', () => {
 })
 
 // ── halos-2 (PREBRIEF-halos-2.md §4, R17, R20, R25, R27) ───────────────────
-import { objectItems, itemLabel, itemHalo, ringLayout, groupItem, isGroupItem, flatItems, groupRingLayout } from '../src/halo-model.js'
+import { objectItems, itemLabel, itemHalo, ringLayout, groupItem, isGroupItem, flatItems, groupRingLayout, itemsKey } from '../src/halo-model.js'
+
+import { panelState } from '../src/model-animation-panel.js'
 
 describe('the object halo (§4)', () => {
   const owner = { mode: 'edit', name: 'crate', canDuplicate: true, canCopy: true, canDelete: true, canGroup: true, visible: true }
@@ -194,6 +196,48 @@ describe('the object halo (§4)', () => {
     const s = { mode: 'inspect', canCopy: true, isGroup: true, canGoOut: true, canGroup: true, canUngroup: true }
     assert.deepEqual(ids(objectItems(s)), ['about', 'copy', 'grouping'])
     assert.deepEqual(ids(objectItems(s)[2].items), ['go-in', 'go-out'])
+  })
+  // the controls' `offered()` for each state, as model-animation-panel.js gives it
+  const anim = (state, more = {}) => {
+    const { clips = ['Survey', 'Walk', 'Run'], value = null, loop = false, waiting = false } = more
+    return { ...panelState({ status: { state, clips }, value, loop }), waiting }
+  }
+  const animation = (a) => objectItems({ ...owner, animation: a }).find((i) => i.id === 'animation')
+  test('OS-L4: a model with clips has Animation, after Hide; nothing else does', () => {
+    assert.deepEqual(ids(objectItems({ ...owner, animation: anim('stopped') })), ['arrange', 'duplicate', 'copy', 'group', 'hide', 'animation', 'details', 'delete'])
+    for (const none of [null, undefined, anim('loading', { clips: [] }), anim('no-clips', { clips: [] })]) {
+      assert.deepEqual(ids(objectItems({ ...owner, animation: none })), ids(objectItems(owner)))
+    }
+    assert.ok(!flatItems(objectItems({ mode: 'inspect', canCopy: true, animation: anim('stopped') })).some((i) => i.id === 'play'), 'never a visitor\'s')
+  })
+  test('OS-L4: Play and Stop take each other\'s place; a played clip has both, as the panel does', () => {
+    assert.deepEqual(ids(animation(anim('stopped')).items), ['play', 'loop', 'choose-clip'])
+    assert.deepEqual(ids(animation(anim('playing')).items), ['stop', 'loop', 'choose-clip'])
+    assert.deepEqual(ids(animation(anim('ended')).items), ['play', 'stop', 'loop', 'choose-clip'])
+    assert.deepEqual(ids(animation(anim('clip-missing')).items), ['play', 'stop', 'loop', 'choose-clip'])
+  })
+  test('OS-L4: one clip: nothing to choose; none, but saved as playing: Stop alone, on the ring', () => {
+    assert.deepEqual(ids(animation(anim('stopped', { clips: ['Only'] })).items), ['play', 'loop'])
+    const s = objectItems({ ...owner, animation: anim('no-clips', { clips: [], value: { clip: 'Gone', playing: true } }) })
+    assert.ok(ids(s).includes('stop') && !ids(s).includes('animation'))
+  })
+  test('OS-L4: Loop says whether it is on; while an answer is out all are there, none usable', () => {
+    const loop = (a) => animation(a).items.find((i) => i.id === 'loop').pressed
+    assert.equal(loop(anim('stopped')), false)
+    assert.equal(loop(anim('stopped', { loop: true })), true)
+    const out = animation(anim('stopped', { waiting: true }))
+    assert.deepEqual(ids(out.items), ['play', 'loop', 'choose-clip'])
+    assert.ok(out.items.every((i) => i.enabled === false) && out.enabled, 'the group itself still opens')
+  })
+  test('OS-L4: a very long clip id is cut short in a title', () => {
+    const play = animation(anim('stopped', { clips: ['x'.repeat(300), 'b'] })).items[0]
+    assert.ok(play.title.length < 60)
+  })
+  test('itemsKey changes with what is drawn, inside groups too, and only then', () => {
+    const key = (a) => itemsKey(objectItems({ ...owner, animation: a }))
+    assert.equal(key(anim('stopped')), key(anim('stopped')))
+    const all = [anim('stopped'), anim('playing'), anim('ended'), anim('stopped', { loop: true }), anim('stopped', { waiting: true }), null]
+    assert.equal(new Set(all.map(key)).size, all.length)
   })
   test('no mode: no items', () => {
     assert.deepEqual(objectItems({}), [])

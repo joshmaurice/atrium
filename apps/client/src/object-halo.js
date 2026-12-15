@@ -12,7 +12,7 @@
  * (R27). Every verb is the app's: `deps.run(id, node, point)` presses the
  * existing panel's button or does what a tap or a double-click does (R6).
  */
-import { objectItems, itemLabel, itemHalo, ringLayout, isGroupItem, groupRingLayout, flatItems } from './halo-model.js'
+import { objectItems, itemLabel, itemHalo, ringLayout, isGroupItem, groupRingLayout, itemsKey } from './halo-model.js'
 import { createHaloPress, LONG_PRESS_MS, LONG_PRESS_HINT_MS } from './halo-press.js'
 
 const ITEM_PX = 54
@@ -54,6 +54,12 @@ const DRAWINGS = Object.freeze({
     rects: [FRAME, ...[[5, 5], [13.5, 5], [5, 13.5], [13.5, 13.5]].map(([x, y]) => ({ x, y, width: 5.5, height: 5.5, rx: 1 }))],
     path: '',
   },
+  // OS-L4 — Animation: a strip of film; Play, Stop, Loop; Choose clip: a list, one of it played
+  animation: { rects: [{ x: 1, y: 4, width: 22, height: 16, rx: 2 }], path: 'M6 4V20M18 4V20M1 9.3H6M1 14.7H6M18 9.3H23M18 14.7H23' },
+  play: { rects: [], path: 'M7 4.5L19 12L7 19.5Z' },
+  stop: { rects: [{ x: 5.5, y: 5.5, width: 13, height: 13, rx: 1.5 }], path: '' },
+  loop: { rects: [], path: 'M4 11A8 8 0 0 1 18.2 7L20 9M20 4V9H15M20 13A8 8 0 0 1 5.8 17L4 15M4 20V15H9' },
+  'choose-clip': { rects: [], path: 'M3 5H21M3 12H10M3 19H10M14 10.5L21 15L14 19.5Z' },
 })
 /** An item's icon: its drawing where it names one we have, else its character. */
 function glyph(it) {
@@ -97,7 +103,7 @@ const REDRAWS = new Set(['duplicate', 'copy', 'group', 'ungroup', 'hide', 'show'
  * @param {(node: object, mode: string) => object} deps.stateFor          ObjectHaloState minus showGoNear
  * @param {(node: object) => {inReach: boolean, small: boolean}|null} deps.reachFor  R24
  * @param {(id: string, node: object, point: {x:number,y:number}|null, choice?: any) => void} deps.run
- * @param {(id: string, node: object) => {note: string, choices: {label: string, path?: string, out?: boolean, value: any}[]}} deps.choicesFor  what an item with `choose` offers (OS-D6)
+ * @param {(id: string, node: object) => {note: string, choices: {label: string, path?: string, out?: boolean, current?: boolean, value: any}[]}} deps.choicesFor  what an item with `choose` offers (OS-D6)
  * @param {() => object|null} deps.currentSelection
  * @param {() => void} deps.closeCornerHalo
  * @param {() => boolean} deps.cornerHaloOpen
@@ -133,6 +139,7 @@ export function createObjectHalo(deps) {
   let raf = 0
   let outlineHidden = false   // §13.1: only while the object's box covers the whole view
   let shape = false           // §13.2: the object's own shape is the spotlight (else the circle)
+  let heldBox = null          // object-sections OS-L4: the object's on-screen box, while a live group is open
   let ringCentre = null       // halo-groups HG2: the ring's centre in the view (a group fans away from it)
   /** R27 — the item halos over the ring (or over a corner arc), innermost last. */
   const stack = []
@@ -342,26 +349,40 @@ export function createObjectHalo(deps) {
 
   // ── the items (§4) ───────────────────────────────────────────────────────
   function build() {
-    const s = { ...deps.stateFor(node, mode) }
-    const reach = deps.reachFor(node)
-    s.showGoNear = !!reach && (!reach.inReach || reach.small)
+    const s = deps.stateFor(node, mode)
     label.textContent = s.name || node.name || ''
     label.title = s.name || node.name || ''
     label.dataset.label = label.textContent
     label.dataset.kind = 'label'
-    items = objectItems(s).map((it) => {
+    items = itemsNow().map((it) => {
       const b = itemButton(it)
-      b.addEventListener('click', (e) => {
-        e.stopPropagation()
-        if (!press.canClick(performance.now())) return
-        // HG1 — a pure group has no action: a tap opens its halo
-        if (isGroupItem(it)) { openGroup(b, it); return }
-        if (it.choose) { openChoices(b, it); return }
-        useItem(it)
-      })
+      b.addEventListener('click', onItemClick)
       ring.append(b)
       return { ...it, el: b }
     })
+  }
+
+  /** A tap on an item of the ring, or of a group's ring: what the button holds NOW. */
+  function onItemClick(e) {
+    e.stopPropagation()
+    if (!press.canClick(performance.now())) return
+    const b = e.currentTarget
+    const it = haloItemOf.get(b)
+    if (!it || it.enabled === false) return   // OS-L4: its last answer is still out
+    // HG1 — a pure group has no action: a tap opens its halo
+    if (isGroupItem(it)) openGroup(b, it)
+    else if (it.choose) openChoices(b, it)
+    else useItem(it)
+  }
+
+  /** What an item's button says about its state: its title, on or off, and whether it can be used now. */
+  function showState(b, it) {
+    b.title = it.title
+    b.setAttribute('aria-label', isGroupItem(it) ? `${it.label}, ${it.items.length} items` : itemLabel(it))
+    if ('pressed' in it) b.setAttribute('aria-pressed', String(!!it.pressed))
+    if (it.enabled === false) b.setAttribute('aria-disabled', 'true')
+    else b.removeAttribute('aria-disabled')
+    haloItemOf.set(b, it)
   }
 
   /** One halo item's button: its icon and label; "…" (R20) or a group's mark (HG4). */
@@ -369,8 +390,7 @@ export function createObjectHalo(deps) {
     const group = isGroupItem(it)
     const b = el('button', {
       class: 'ohalo-item' + (it.id === 'delete' ? ' ohalo-danger' : '') + (group ? ' ohalo-group' : '') + extraClass, type: 'button',
-      title: it.title, 'data-id': it.id, 'data-kind': it.kind, 'data-label': it.label,
-      'aria-label': group ? `${it.label}, ${it.items.length} items` : itemLabel(it),
+      'data-id': it.id, 'data-kind': it.kind, 'data-label': it.label,
     })
     if (group) {
       // the fresh check's N-1: a group of buttons, not a menu; expanded while open
@@ -379,7 +399,7 @@ export function createObjectHalo(deps) {
     }
     b.append(glyph(it), el('span', { class: 'ohalo-label-text' }, itemLabel(it)))
     if (it.kind === 'sheet') b.append(el('span', { class: 'ohalo-opens', 'aria-hidden': 'true' }))
-    haloItemOf.set(b, it)
+    showState(b, it)
     return b
   }
 
@@ -387,6 +407,11 @@ export function createObjectHalo(deps) {
   function useItem(it) {
     const n = node
     const p = openPoint ? { ...openPoint } : null
+    if (it.stay) {   // OS-L4 — Play, Stop, Loop: the halo stays as it is, and shows the change
+      deps.run(it.id, n, p)
+      refreshOpen()
+      return
+    }
     if (CLOSES.has(it.id)) close({ keep: it.id === 'details' || it.id === 'about' || it.id === 'rename' })
     else if (stack.length) closeCards()   // a verb from inside a group: back to the ring, redrawn below
     deps.run(it.id, n, p)
@@ -412,25 +437,75 @@ export function createObjectHalo(deps) {
     self.addEventListener('click', (e) => { e.stopPropagation(); if (press.canClick(performance.now())) popCard() })
     const name = el('div', { class: 'ohalo-label ohalo-sub-label', 'aria-hidden': 'true' }, group.label)
     sub.append(self, name)
-    const buttons = group.items.map((it) => {
-      const b = itemButton(it, ' ohalo-sub-item')
-      b.addEventListener('click', (e) => {
-        e.stopPropagation()
-        if (!press.canClick(performance.now())) return
-        if (isGroupItem(it)) { openGroup(b, it); return }
-        if (it.choose) { openChoices(b, it); return }
-        useItem(it)
-      })
-      sub.append(b)
-      return b
-    })
-    const level = { group, self, name, buttons, at: null, around: false }
+    const level = { group, self, name, buttons: groupButtons(sub, group), at: null, around: false }
     pushLevel(sub, target, level)
     target.setAttribute('aria-expanded', 'true')
     layoutGroup(level)
     requestAnimationFrame(() => sub.classList.add('ohalo-shown'))
-    ;(buttons[0] ?? self).focus({ preventScroll: true })
-    setRecord(level, { depth: stack.length, label: group.label, note: group.title || '', items: group.items.map((i) => i.id), group: true, around: level.around })
+    ;(level.buttons[0] ?? self).focus({ preventScroll: true })
+    recordGroup(level)
+  }
+  function groupButtons(sub, group) {
+    return group.items.map((it) => {
+      const b = itemButton(it, ' ohalo-sub-item')
+      b.addEventListener('click', onItemClick)
+      sub.append(b)
+      return b
+    })
+  }
+  function recordGroup(level) {
+    const { group } = level
+    setRecord(level, { depth: stack.indexOf(level) + 1, label: group.label, note: group.title || '', items: group.items.map((i) => i.id), group: true, around: level.around })
+  }
+
+  const sameIds = (a, b) => a.length === b.length && a.every((it, i) => it.id === b[i].id)
+  /** What the object offers now (§4), with Go near worked out. */
+  function itemsNow() {
+    const s = { ...deps.stateFor(node, mode) }
+    const reach = deps.reachFor(node)
+    s.showGoNear = !!reach && (!reach.inReach || reach.small)
+    return objectItems(s)
+  }
+
+  /**
+   * OS-L4 — what is open follows what changed: Play becomes Stop once the
+   * server has answered, and back when the clip ends or someone else stops it.
+   * With no group open it is the ring; a group that is `live` (Animation) is
+   * drawn again where it is. Other groups, and a card over one, wait until
+   * they're closed, as before.
+   */
+  function refreshOpen() {
+    if (!node || press.armed) return   // a finger is down: not from under it
+    const top = stack[stack.length - 1]
+    if (top && !top.group?.live) return
+    const now = itemsNow()
+    if (!top) {
+      if (itemsKey(now) === itemsKey(items)) return
+      if (!sameIds(now, items)) { openOn(node, openPoint); return }
+      // the same items, one of them changed (or what one holds): the ring stays put
+      items.forEach((it, i) => { Object.assign(it, now[i]); showState(it.el, now[i]) })
+      return
+    }
+    const group = now.find((i) => i.id === top.group.id)
+    if (!isGroupItem(group)) { popCard(); return }   // nothing left to hold: the ring is drawn again next
+    if (itemsKey(group.items) === itemsKey(top.group.items)) return
+    const same = sameIds(group.items, top.group.items)
+    top.group = group
+    // the ring's own button opens it as it is now
+    const own = items.find((i) => i.el === top.from)
+    if (own) { Object.assign(own, group); showState(own.el, group) }
+    if (same) {
+      top.buttons.forEach((b, i) => showState(b, group.items[i]))
+      return
+    }
+    // other items: new buttons, the focus where it was
+    const at = top.buttons.indexOf(document.activeElement)
+    const was = at < 0 ? null : document.activeElement.dataset.id
+    for (const b of top.buttons) b.remove()
+    top.buttons = groupButtons(top.card, group)
+    layoutGroup(top)
+    if (at >= 0) (top.buttons.find((b) => b.dataset.id === was) ?? top.buttons[Math.min(at, top.buttons.length - 1)]).focus({ preventScroll: true })
+    recordGroup(top)
   }
 
   /**
@@ -566,6 +641,11 @@ export function createObjectHalo(deps) {
     const obj = node && deps.objectFor(node)
     const s = obj && screenBox(obj)
     if (!s) { close(); return }
+    // OS-L4 — a model whose parts move has a box that moves: while Animation is
+    // open the halo stays where it was, or its items would slide from under a finger
+    if (!stack.some((lv) => lv.group?.live)) heldBox = null
+    else if (heldBox && heldBox.w === s.view.w && heldBox.h === s.view.h) s.box = heldBox.box
+    else heldBox = { box: s.box, w: s.view.w, h: s.view.h }
     const k = 1 / deps.pageScale()
     const L = ringLayout({
       n: items.length, box: s.box, view: s.view, click: openPoint,
@@ -620,15 +700,13 @@ export function createObjectHalo(deps) {
     // whose answer selects something else (Duplicate's copy, Group's group)
     // moves the ring there, and a verb the panel held off while a request was
     // pending comes back when it is answered
-    if (++frames % 10 === 0 && !stack.length) {
+    if (++frames % 10 === 0) {
       const now = deps.currentSelection()
-      if (now !== node) { if (now) openOn(now, openPoint); else close(); return }
-      const s = { ...deps.stateFor(node, mode) }
-      const reach = deps.reachFor(node)
-      s.showGoNear = !!reach && (!reach.inReach || reach.small)
+      if (!stack.length && now !== node) { if (now) openOn(now, openPoint); else close(); return }
       // the fresh check's S-3: the whole tree, groups' items included
-      const ids = flatItems(objectItems(s)).map((i) => i.id).join(',')
-      if (ids !== flatItems(items).map((i) => i.id).join(',')) { openOn(node, openPoint); return }
+      const was = raf
+      if (now === node) refreshOpen()
+      if (raf !== was) return   // the ring was opened again: it follows from there
     }
     place()
     raf = requestAnimationFrame(follow)
@@ -695,8 +773,8 @@ export function createObjectHalo(deps) {
   function openChoices(target, it) {
     const n = node
     const { note, choices } = deps.choicesFor(it.id, n)
-    const card = el('div', { class: 'ohalo-card ohalo-choices', role: 'dialog', 'aria-label': it.label })
-    card.append(el('div', { class: 'ohalo-choices-title' }, it.label))
+    const card = el('div', { class: 'ohalo-card ohalo-choices', role: 'dialog', 'aria-label': it.heading ?? it.label })
+    card.append(el('div', { class: 'ohalo-choices-title' }, it.heading ?? it.label))
     const list = el('div', { class: 'ohalo-choices-list' })
     for (const c of choices) {
       // Duet's N-11: its own name first, where it is under it; `out` (no group) is
@@ -704,13 +782,16 @@ export function createObjectHalo(deps) {
       const b = el('button', { class: 'ohalo-choice' + (c.out ? ' ohalo-choice-out' : ''), type: 'button', title: c.path ? `${c.path} › ${c.label}` : c.label })
       b.append(el('span', { class: 'ohalo-choice-name' }, c.label))
       if (c.path) b.append(el('span', { class: 'ohalo-choice-path' }, `in ${c.path}`))
+      if (c.current) b.setAttribute('aria-current', 'true')   // OS-L4: the clip it has now
       b.addEventListener('click', (e) => {
         e.stopPropagation()
         if (!press.canClick(performance.now())) return
         const p = openPoint ? { ...openPoint } : null
-        closeCards()
+        if (it.stay) popCard()   // OS-L4: back to Animation, to play it
+        else closeCards()
         deps.run(it.id, n, p, c.value)
-        if (node) redraw()
+        if (it.stay) refreshOpen()
+        else if (node) redraw()
       })
       list.append(b)
     }
@@ -718,7 +799,7 @@ export function createObjectHalo(deps) {
     if (note) card.append(el('div', { class: 'ohalo-card-note' }, note))
     const level = pushLevel(card, target)
     placeCard(card, target)
-    card.querySelector('.ohalo-choice')?.focus({ preventScroll: true })
+    ;(card.querySelector('.ohalo-choice[aria-current]') ?? card.querySelector('.ohalo-choice'))?.focus()
     setRecord(level, { depth: stack.length, label: it.label, note, items: choices.map((c) => c.label) })
   }
 

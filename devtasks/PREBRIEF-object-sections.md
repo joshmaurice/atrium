@@ -1,6 +1,7 @@
 # Pre-brief: object sections (round "object-sections", OS)
 
-**Draft 0.6, 2026-12-15: steps 1 (Grouping, §9) and 2 (the number box, §10) and Add to (OS-D6, §11) are built, and Claude Duet's findings fixed (§12, §13).** Draft 0.3: the operator accepts OS-L1 (C), OS-L2 and the rest. Draft 0.2 (the operator's notes on 0.1: Details, the number box, snapping, scaling all three). For branch `claude/object-sections`, from
+**Draft 0.7, 2026-12-15: steps 1 and 2 and Add to are RELEASED: on DEV, MAIN and PROD at
+`a52c6ab`. Step 3's first half, Animation (§15), is built and not yet on DEV.** Draft 0.6: steps 1 (Grouping, §9) and 2 (the number box, §10) and Add to (OS-D6, §11) are built, and Claude Duet's findings fixed (§12, §13). Draft 0.3: the operator accepts OS-L1 (C), OS-L2 and the rest. Draft 0.2 (the operator's notes on 0.1: Details, the number box, snapping, scaling all three). For branch `claude/object-sections`, from
 `claude/halo-groups` at `1591fbf` (`main` at `09ad42b` plus one notes-only commit).
 Read with `PREBRIEF-halo-groups.md` and `NOTES-2026-12-13-halo-groups-and-agenda.md`.
 
@@ -263,6 +264,44 @@ S-1 fix (`REVIEW-object-sections-duet.md`, second part): fixed, with three findi
   server's own rule); `os4.py` at three sizes, now with real X handle drags, Undo and Redo;
   `os1.py`, `os2.py`, `os3.py`, `hg.py`, `h2.py`; selection-parts `c5.py`, `c6.py`.
 
-## 14. Not done yet
-- DEV again with this build, then MAIN and PROD, by the operator.
-- Steps 3 to 5 (§8). Next is Animation, then Behaviour.
+## 14. Where it stands
+- **Released:** steps 1 (Grouping) and 2 (the number box) and Add to, on PROD at `a52c6ab`
+  (2026-12-15, by the operator; the host's release status says COMPLETE, with DEV, MAIN and PROD
+  all there and healthy).
+- **Built, not released:** Animation (§15). Next for it: the operator on DEV, a fresh check if
+  wanted, then MAIN and PROD.
+- **Not started:** Behaviour (the rest of step 3), then steps 4 and 5 (§8).
+
+## 15. Step 3, first half, built: Animation (OS-L4, 2026-12-15)
+- **On the ring**, in Edit, after Hide / Show: **Animation**, a group, only on a model that has
+  clips. It holds Play or Stop, **Loop** (lit when on) and **Clip…**, which opens the list
+  "Choose clip" with the current one lit. With one clip there is no Clip….
+- **OS4 holds:** every item goes through the panel's own controls (`play`, `stop`, `setLoop`,
+  `change`), and is there when the panel's control would be enabled. `offered()` in
+  `model-animation-panel.js` is what the ring reads. No server or protocol change.
+- **It stays open**, so you can pick a clip, turn Loop on and press Play in one visit, and it
+  follows what happens: Play becomes Stop when the server answers, and changes back when the clip
+  ends or another owner stops it. While an answer is out the items are dimmed. A refusal is
+  said over the view.
+- **It holds still:** a model whose parts move has an on-screen box that moves, and the ring
+  follows that box (about 25 px on a small one). While Animation is open the halo stays put.
+  With only the ring open it still follows, as it did before.
+- **For the operator to judge (Claude's choices):**
+  1. **Play and Stop are both there when a clip has played to its end:** Play starts it again, Stop
+     goes back to the rest pose. The panel does the same. OS-L4 says one item that switches;
+     it is one in every other case, except a saved clip that the model doesn't have.
+  2. **"Clip…" on the ring, not "Choose clip…":** the longer name is cut off at the ring's size.
+  3. **Choosing a clip while stopped doesn't start it,** as in the panel. While it plays, the
+     new clip starts at once.
+  4. The icons: a strip of film for Animation, the usual triangle, square and arrows, and a list.
+- **As in the panel:** Loop and the clip chosen while stopped are remembered only until another
+  object is selected, and Play and Stop are not Undo steps.
+- **A lone Stop** is on the ring itself (OS-L2) for a model with no clips that was saved as
+  playing: it is the only way out, and Details will go.
+- **Code:** `animationItems`, `itemsKey` (`halo-model.js`); `stay` and `live` items, `refreshOpen`
+  (`object-halo.js`); `haloRun`, `haloChoices` (`app.js`). Behaviour can use `stay` and `live` too.
+- **Checked:** client tests 2,143 passed, 1 skipped; the new `os5.py` at three sizes (the fox's
+  three clips, a one-clip model, one with moving parts, a slow answer, a refusal, a second owner,
+  a visitor, the keyboard); `os1.py` to `os4.py` and `hg.py` at three sizes; `h2.py` and `s13.py`
+  (desktop, phone); `fixes.py`; scripting-4a `c1.py`, `r2.py` (the panel; they print what they
+  saw, with no page errors in `r2.py`).

@@ -186,6 +186,21 @@ export function createAnimationControls({ deps = {} } = {}) {
     }))
   }
 
+  /**
+   * object-sections OS-L4 — what the selected model's controls offer, for the
+   * ring: `panelState` as if no write were out (so an item doesn't vanish and
+   * come back around every tap), and `waiting`, whether one is. Null with no
+   * model selected.
+   */
+  function offered() {
+    const node = selected()
+    if (!node || !specOf(node)) return null
+    const status = statusOf(node)
+    const value = node.extras?.atrium?.animation ?? null
+    syncChoice(node, status, value)
+    return { ...panelState({ status, value, clip: choice.clip, loop: choice.loop }), waiting: waitingFor(node) }
+  }
+
   /** Z7 — the one place a write starts. Returns the seq, or null. */
   function write(node, value) {
     if (!node || waitingFor(node)) return null
@@ -272,6 +287,7 @@ export function createAnimationControls({ deps = {} } = {}) {
   return {
     refresh,
     reset,
+    offered,
     change,
     setLoop,
     play,

@@ -185,6 +185,8 @@ export function arcLayout(n, { fromGear = false, size = 54, gap = 4 } = {}) {
  * @property {boolean} [canUngroup]
  * @property {boolean} [canAddTo]      a group (or the top level) can take it (Add to)
  * @property {boolean|null} [visible]  the Visible checkbox, or null when it has none
+ * @property {object|null} [animation] a model's clip controls, as `offered()` gives them
+ *                                     (`model-animation-panel.js`), or null
  * @property {boolean} [hasAction]     the object answers a tap (Use)
  * @property {boolean} [showGoNear]    out of reach, or looks small (R19, R24)
  */
@@ -214,6 +216,40 @@ export function groupItem(id, icon, label, title, items) {
 export function groupingItems(items) {
   if (items.length < 2) return [...items]
   return [{ ...groupItem('grouping', '❖', 'Grouping', 'Group it, take it apart, or select inside and outside its group', items), drawing: 'grouping' }]
+}
+
+/** A clip's id as a title shows it: an id can be hundreds of characters. */
+const shortClip = (id) => { const t = String(id ?? ''); return t.length > 40 ? `${t.slice(0, 39)}…` : t }
+
+/**
+ * object-sections OS-L4 — Animation: Play, Stop, Loop and Choose clip…, each
+ * when the panel's own control would be enabled (OS4). So Play and Stop take
+ * each other's place, except where the panel offers both: a clip that has
+ * played to its end (again, or back to the rest pose), and a saved clip the
+ * model doesn't have. While an answer is out they are dimmed, not gone.
+ * Only on a model with clips; the one exception is a lone Stop, for a model with
+ * none and a saved value that says it plays (F-L12), on the ring itself (OS-L2).
+ * @param {object|null} a  the controls' `offered()`
+ * @returns {object[]}     no item, the one item, or the group
+ */
+export function animationItems(a) {
+  if (!a) return []
+  const enabled = !bool(a.waiting)
+  const item = (id, icon, label, title, more = {}) => ({ id, icon, label, title, kind: 'run', enabled, drawing: id, stay: true, ...more })
+  const clip = shortClip(a.clip)
+  const items = [
+    ...(bool(a.playEnabled) ? [item('play', '▷', 'Play', `Play ${clip}${a.state === 'ended' ? ' again' : ''}`)] : []),
+    ...(bool(a.stopEnabled) ? [item('stop', '□', 'Stop', 'Stop its animation: back to how it rests')] : []),
+    ...(bool(a.loopEnabled) ? [item('loop', '↻', 'Loop', bool(a.loop) ? 'On: it plays over and over' : 'Off: it plays once', { pressed: bool(a.loop) })] : []),
+    ...(bool(a.clipEnabled) && a.clips.length > 1 ? [item('choose-clip', '≡', 'Clip', `Choose what it plays. Now: ${clip}`, { kind: 'sheet', choose: true, heading: 'Choose clip' })] : []),
+  ]
+  if (items.length < 2) return items
+  return [{ ...groupItem('animation', '▤', 'Animation', 'Play it, stop it, or choose what it plays', items), drawing: 'animation', live: true }]
+}
+
+/** What a halo draws of its items, as one string: a change means drawing them again. */
+export function itemsKey(items) {
+  return JSON.stringify(flatItems(items).map((i) => [i.id, i.title, i.enabled !== false, bool(i.pressed)]))
 }
 
 /** HG1 — is this a pure group? */
@@ -256,6 +292,7 @@ export function objectItems(s) {
     ]))
     if (s.visible === true) add('hide', '◌', 'Hide', 'Hide it from everyone')
     if (s.visible === false) add('show', '●', 'Show', 'Show it again')
+    items.push(...animationItems(s.animation))
     if (bool(s.hasAction)) add('use', '☝', 'Use', 'Do what it does when tapped')
     add('details', '☰', 'Details', 'Its name, numbers, model, animation and behaviour', 'sheet')
     if (bool(s.showGoNear)) add('near', '➜', 'Go near', 'Move yourself close to it')

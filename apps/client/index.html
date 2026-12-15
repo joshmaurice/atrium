@@ -787,6 +787,9 @@
   #ohalo-ring.ohalo-shown .ohalo-item { transform: scale(var(--ohalo-k, 1)); opacity: 1; }
   .ohalo-item:hover { background: rgba(46,16,101,0.96); }
   .ohalo-item.ohalo-danger { border-color: #ef4444; }
+  /* object-sections OS-L4: on (Loop), and an answer still out */
+  .ohalo-item[aria-pressed="true"] { background: #5b21b6; border-color: #c4b5fd; }
+  .ohalo-item[aria-disabled="true"] > * { opacity: 0.45; }
   .ohalo-glyph { font-size: 19px; line-height: 1; }
   /* object-sections OS3 — an icon that is a drawing */
   .ohalo-drawing { display: block; width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
@@ -815,6 +818,7 @@
   .ohalo-choice-name { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
   .ohalo-choice-path { display: block; margin-top: 2px; font-size: 11px; color: #94a3b8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .ohalo-choice-out { background: transparent; border-style: dashed; color: #cbd5e1; }
+  .ohalo-choice[aria-current] { border-color: #c4b5fd; background: #5b21b6; }
   .ohalo-choice:hover { border-color: #7c3aed; background: rgba(46,16,101,0.96); }
   /* halo-groups HG4 — a pure group's mark: a ring of small circles round its rim */
   .ohalo-mark { position: absolute; left: 50%; top: 50%; width: 96px; height: 96px; margin: -48px 0 0 -48px; pointer-events: none; overflow: visible; }

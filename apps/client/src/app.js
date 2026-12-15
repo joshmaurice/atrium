@@ -6250,6 +6250,7 @@ function haloObjectState(node, mode) {
     canUngroup: haloUsable(epUngroup),
     canAddTo: haloCanAddTo(),
     visible: epVisible && haloUsable(epVisible) ? epVisible.checked : null,
+    animation: node === selected ? animationControls?.offered() ?? null : null,   // OS-L4
   }
 }
 
@@ -6272,6 +6273,12 @@ function haloCanAddTo() {
  * left out. `value` is the group's node, or null for the top level.
  */
 function haloChoices(id, node) {
+  if (id === 'choose-clip') {
+    // OS-L4 — the panel's own list, and which one it shows; a clip id is text
+    const a = node === selected ? animationControls?.offered() : null
+    if (!a?.clips.length) return { note: 'Its clips aren’t there just now. Try again in a moment.', choices: [] }
+    return { note: a.state === 'clip-missing' ? a.text : '', choices: a.clips.map((c) => ({ value: c, label: c, current: c === a.clip })) }
+  }
   if (id !== 'add-to' || node !== selected || !haloUsable(epMoveTo)) return { note: 'Not possible just now. Try again in a moment.', choices: [] }
   buildMoveOptions()
   const choices = moveOptions.map((o) => (o.node
@@ -6382,6 +6389,17 @@ function haloRun(id, node, point, choice) {
       }
       epMoveTo.value = String(i)
       epMoveTo.dispatchEvent(new Event('change'))
+      return
+    }
+    case 'play': case 'stop': case 'loop': case 'choose-clip': {
+      // OS-L4, OS4 — the panel's own controls: one write at a time, its errors
+      const a = node === selected ? animationControls?.offered() : null
+      if (!a || a.waiting) { showEditError('Not possible just now. Try again in a moment.'); return }
+      if (id === 'play') animationControls.play()
+      else if (id === 'stop') animationControls.stop()
+      else if (id === 'loop') animationControls.setLoop(!a.loop)
+      else if (!a.clips.includes(choice)) showEditError('That clip is gone. Pick another.')
+      else if (choice !== a.clip) animationControls.change(choice)
       return
     }
     case 'hide': case 'show': {
