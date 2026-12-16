@@ -92,6 +92,15 @@ export function createGraphImportPanel({ elements = {}, deps = {} } = {}) {
     given: new Map(),
   }
 
+  /**
+   * Duet's S-1 (Behaviour) — the writes still out, by seq, with the object they are for.
+   * Closing the panel forgets the Save (`pending`), but what was sent is still on its
+   * way: the Behaviour form asks `busy` before it writes from the stored value.
+   */
+  const out = new Map()
+  const sent = (seq) => { if (seq !== undefined && seq !== null) out.set(seq, state.node); return seq }
+  const busy = (node) => Boolean(node) && [...out.values()].includes(node)
+
   const show = (element, visible) => { if (element) element.style.display = visible ? '' : 'none' }
   const text = (element, value) => { if (element) element.textContent = value ?? '' }
   const clear = (element) => { while (element?.firstChild) element.removeChild(element.firstChild) }
@@ -449,7 +458,7 @@ export function createGraphImportPanel({ elements = {}, deps = {} } = {}) {
     if (!state.ownId) {
       const id = deps.newObjectId?.()
       let seq
-      try { seq = deps.write?.setObjectId?.(node.name, id) } catch (error) {
+      try { seq = sent(deps.write?.setObjectId?.(node.name, id)) } catch (error) {
         state.problem = error?.message ?? String(error)
         render()
         return null
@@ -466,7 +475,7 @@ export function createGraphImportPanel({ elements = {}, deps = {} } = {}) {
     if (target) {
       const id = deps.newObjectId?.()
       let seq
-      try { seq = deps.write?.setObjectId?.(target.name, id) } catch (error) {
+      try { seq = sent(deps.write?.setObjectId?.(target.name, id)) } catch (error) {
         return cancelSave(error?.message ?? String(error))
       }
       state.given.set(target, id ?? null)
@@ -485,7 +494,7 @@ export function createGraphImportPanel({ elements = {}, deps = {} } = {}) {
     const result = convert({ forSend: true })
     if (!result) { state.saving = false; render(); return null }
     let seq
-    try { seq = deps.write?.sendField?.(state.node.name, 'extras.atrium.behavior', result.value) } catch (error) {
+    try { seq = sent(deps.write?.sendField?.(state.node.name, 'extras.atrium.behavior', result.value)) } catch (error) {
       state.problem = error?.message ?? String(error)
       state.saving = false
       render()
@@ -500,7 +509,8 @@ export function createGraphImportPanel({ elements = {}, deps = {} } = {}) {
   /** F9's answers, the same three kinds the form resolves. */
   function onAnswer(kind, message = {}) {
     const pending = state.pending
-    if (!pending || pending.seq !== message.seq) return false
+    const ours = out.delete(message.seq)
+    if (!pending || pending.seq !== message.seq) return ours
     state.pending = null
     if (kind !== 'edit:accepted') {
       // small-fixes — a refused id is not the node's: forget it, so a second
@@ -692,7 +702,7 @@ export function createGraphImportPanel({ elements = {}, deps = {} } = {}) {
   }
 
   return {
-    wire, open, close, render, save, onAnswer, chooseFile, chooseSource, chooseGraph,
+    wire, open, close, render, save, onAnswer, busy, chooseFile, chooseSource, chooseGraph,
     setTarget, setAnimationTarget, convert,
     get state() { return state },
     get openState() { return state.open },

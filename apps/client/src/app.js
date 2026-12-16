@@ -19,7 +19,7 @@ import { createEditTracker, createBehaviorHold, handleUpdate, sanitizeTransform,
 import { CLICK_SLOP_PX, pickEditSelection, isSelectClick, nodeForHitObject, findNodeObject, selectionPath, breadcrumbItems, escapeTarget, DUPLICATE_NAME_MESSAGE } from './edit-selection.js'
 import { createHandlePress } from './edit-press.js'   // selection-parts T17
 import { createTouchNav, TOUCH_LOOK_SLOP_PX, STICK_RADIUS_PX } from './touch-nav.js'       // touch-nav T2
-import { createBehaviorForm, behaviorRowAction, NONE_LABEL, CUSTOM_LABEL } from './behavior-form.js'
+import { createBehaviorForm, behaviorRowAction, NONE_LABEL, CUSTOM_LABEL, ENABLE_DECLINED } from './behavior-form.js'
 // scripting-4d-1 (G6) — the importer's panel, beside the template list.
 import { createGraphImportPanel } from './graph-import-panel.js'
 import { clipsFor, clipsForNode } from './behavior-clips.js'
@@ -4531,21 +4531,21 @@ client.on('edit:accepted', ({ seq }) => {
   // F9 — the Behaviour form's own wait.
   behaviorForm?.onAnswer('edit:accepted', { seq })
   // G6 — and the importer's panel's own wait.
-  importPanel?.onAnswer('edit:accepted', { seq })
+  if (importPanel?.onAnswer('edit:accepted', { seq })) behaviorForm?.render()
   onStructureAnswer(seq, 'accepted')
 })
 client.on('edit:rejected', ({ seq, code, message }) => {
   skyPicker?.onRejected(seq, message || code)
   animationControls?.onRejected(seq, message || code)
   behaviorForm?.onAnswer('edit:rejected', { seq, code, message: message || code })
-  importPanel?.onAnswer('edit:rejected', { seq, code, message: message || code })
+  if (importPanel?.onAnswer('edit:rejected', { seq, code, message: message || code })) behaviorForm?.render()
   onStructureAnswer(seq, 'rejected', message || code)
 })
 client.on('edit:unknown',  ({ seq }) => {
   skyPicker?.onUnknown(seq)
   animationControls?.onUnknown(seq)
   behaviorForm?.onAnswer('edit:unknown', { seq })
-  importPanel?.onAnswer('edit:unknown', { seq })
+  if (importPanel?.onAnswer('edit:unknown', { seq })) behaviorForm?.render()
   onStructureAnswer(seq, 'unknown')
 })
 
@@ -5098,6 +5098,7 @@ behaviorForm = createBehaviorForm({
       sendField: (name, field, value) => client.sendField(name, field, value),
     },
     newObjectId,
+    writeOut: (node) => importPanel?.busy(node) === true,   // Duet's S-1: the importer writes the same leaf
     // V5/X6 — the form's clip picker reads the SAME source the adapter's clip
     // check does, by NODE: a loaded model shows its clips as a `<select>`, a
     // model with no animations says so (X2), and a model saved before ids
@@ -6255,10 +6256,9 @@ function haloObjectState(node, mode) {
   }
 }
 
-/** OS-L3 — the Behaviour form's own view of it; the importer's Save is a wait too. */
+/** OS-L3 — the Behaviour form's own view of it. */
 function haloBehavior(node) {
-  const b = node && node === selected ? behaviorForm?.offered() ?? null : null
-  return b && importPanel?.state.saving ? { ...b, waiting: true } : b
+  return node && node === selected ? behaviorForm?.offered() ?? null : null
 }
 
 /** A behaviour as one string, so Remove removes only the one it asked about. */
@@ -6440,7 +6440,11 @@ function haloRun(id, node, point, choice) {
       if (id === 'behavior-remove') {
         if (b.has && behaviorKey(node) !== choice) showEditError('Its behaviour has just changed, so it wasn’t removed. Look again first.')
         else if (b.has) behaviorForm.remove()
-      } else if (b.has && b.enabled !== (id === 'behavior-on')) behaviorForm.turn(id === 'behavior-on')
+      } else if (b.has && b.enabled !== (id === 'behavior-on')) {
+        behaviorForm.turn(id === 'behavior-on')
+        // Duet's N-4 — "no" to the panel's question: its status line is out of sight
+        if (behaviorForm.state.status === ENABLE_DECLINED) haloMessage?.show('Left off.')
+      }
       return
     }
     case 'behavior-add': case 'behavior-settings': return haloShowBehavior()

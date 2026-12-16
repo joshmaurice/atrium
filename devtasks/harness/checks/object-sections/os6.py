@@ -27,6 +27,7 @@ HOLD = """() => { const P = WebSocket.prototype, send = P.send; window.__held = 
   P.send = function (d) { const h = window.__hold; let m = null; try { m = JSON.parse(d) } catch {}
     if (h && m?.type === 'send' && m.field === 'extras.atrium.behavior') { window.__held++
       if (h.mode === 'reject') { setTimeout(() => this.dispatchEvent(new MessageEvent('message', { data: JSON.stringify({ type: 'error', seq: m.seq, code: 'INVALID_VALUE', message: 'stubbed: behaviour refused' }) })), h.ms); return }
+      if (h.mode === 'gate') { (h.queue ??= []).push(() => send.call(this, d)); return }   // until the check lets go
       setTimeout(() => send.call(this, d), h.ms); return }
     return send.call(this, d) } }"""
 ON = ['behavior-off', 'behavior-settings', 'behavior-import', 'behavior-remove']
@@ -140,6 +141,21 @@ with sync_playwright() as p:
     press_item(sub_item(pg, 'behavior-on')); wait_ids(pg, ON, 'and it can be tried again')
     check('the message goes with the new try', pg.evaluate(MSG)['text'] == '')
 
+    # 5b. Duet's S-1: another object and back while a write is out
+    GO = "(n) => window.__objectHalo_.openOn(atriumClient.som.getNodeByName(n))"
+    pg.evaluate("window.__hold = { mode: 'gate' }; window.__held = 0")
+    press_item(sub_item(pg, 'behavior-off')); time.sleep(0.2)
+    pg.evaluate(GO, 'lamp-01'); time.sleep(0.3); open_beh(pg)
+    check('another object meanwhile: its own items can be used', [x['id'] for x in pg.evaluate(SUBS) if not x['off']] == NONE, pg.evaluate(SUBS))
+    pg.evaluate(GO, crate); time.sleep(0.3); open_beh(pg)
+    check('back, the answer still out: all dimmed, in the panel too', all(x['off'] == 'true' for x in pg.evaluate(SUBS)) and pg.evaluate("document.getElementById('ep-behavior-enabled').disabled"), pg.evaluate(SUBS))
+    sub_item(pg, 'behavior-off').dispatch_event('click'); time.sleep(0.2)
+    pg.evaluate("window.__hold.queue.forEach((f) => f())")
+    wait_ids(pg, OFF, 'then it is off')
+    check('one write in all', pg.evaluate('window.__held') == 1, pg.evaluate('window.__held'))
+    pg.evaluate("window.__hold = null")
+    press_item(sub_item(pg, 'behavior-on')); wait_ids(pg, ON, 'and on again')
+
     # 6. Settings…: the same section, this behaviour in it; an unsaved "None" there
     press_item(sub_item(pg, 'behavior-settings')); time.sleep(0.5)
     s = pg.evaluate(PANEL)
@@ -150,6 +166,7 @@ with sync_playwright() as p:
     check('"None" picked and not saved: the ring says what is saved', ids(pg) == ON, pg.evaluate(SUBS))
     press_item(sub_item(pg, 'behavior-off')); wait_ids(pg, OFF, 'and turns it off')
     check('it is still the same behaviour', pg.evaluate(VALUE, crate) == {**saved, 'enabled': False})
+    check('and the panel still has what was picked there (Duet\'s N-1)', pg.evaluate(PANEL)['template'] == 'None', pg.evaluate(PANEL))
 
     # 7. another owner
     br2, ctx2, pg2, errors2 = boot(p); connect(pg2, key)
@@ -196,8 +213,10 @@ with sync_playwright() as p:
     answer[0] = False
     press_item(sub_item(pg, 'behavior-on')); time.sleep(0.6)
     check('Turn on asks, as the panel does; "no" leaves it off', len(asked) == 1 and pg.evaluate(VALUE, crate)['enabled'] is False and ids(pg) == OFF, (asked, pg.evaluate(SUBS)))
+    check('and the view says so (Duet\'s N-4)', pg.evaluate(MSG)['text'] == 'Left off.', pg.evaluate(MSG))
     answer[0] = True
     press_item(sub_item(pg, 'behavior-on')); wait_ids(pg, ON, '"yes" turns it on')
+    check('and the message is gone', pg.evaluate(MSG)['text'] == '', pg.evaluate(MSG))
 
     # 9. the keyboard: the focus goes from Turn off to Turn on
     if not TOUCH:

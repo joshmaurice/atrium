@@ -146,13 +146,14 @@ function driven() {
       form.onTemplateChange(NONE_LABEL); capture()
 
       // "Save cancelled" (M4) needs a sequence the form has moved on from:
-      // save, change the selection, then let the answer arrive.
+      // save, change the selection, then let a refusal arrive (one that landed
+      // is not "cancelled": Duet's N-2, object-sections).
       form.open(nodes[0])
       form.onTemplateChange('select-visibility')
       form.save()
       current = nodes[1]
       form.open(nodes[1])
-      form.onAnswer('edit:accepted', { seq })
+      form.onAnswer('edit:rejected', { seq })
       capture()
     }
   }

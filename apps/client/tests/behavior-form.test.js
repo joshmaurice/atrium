@@ -993,3 +993,120 @@ test('OS-L3 — another object and back while the answer is out: not waiting the
   assert.equal(s.form.state.saved.enabled, false, 'what the next write is made from')
   assert.equal(s.elements.enabled.textContent, 'Disabled')
 })
+
+// ── Claude Duet's fresh check of Behaviour (S-1, N-1 to N-3) ────────────────
+
+/** Another object, and back, while an answer is out. */
+const awayAndBack = (s) => { s.setSelected(s.other); s.form.open(s.other); s.setSelected(s.node); s.form.open(s.node) }
+/** The server answers in order: each write lands, its echo first. */
+const land = (s, seq, value) => {
+  if (value === null) delete s.node.extras.atrium.behavior
+  else s.node.extras.atrium.behavior = value
+  s.form.reread(); s.form.onAnswer('edit:accepted', { seq })
+}
+
+test('S-1 — a Save out, another object and back: still waiting, and Turn off can\'t undo it', () => {
+  const s = savedOne()
+  s.form.onParamChange('action', 'show'); s.form.save()
+  const [seq, value] = [s.seq(), s.calls.sendField[0][2]]
+  awayAndBack(s)
+  assert.equal(s.form.offered().waiting, true)
+  assert.equal(s.elements.enabled.disabled, true, 'the panel\'s Enabled too (N-3)')
+  assert.equal(s.form.turn(false), null)
+  assert.equal(s.form.setEnabled(false), null)
+  assert.equal(s.calls.sendField.length, 1, 'nothing sent from the old value')
+  land(s, seq, value)
+  assert.deepEqual([s.form.offered().waiting, s.elements.enabled.disabled, s.elements.status.textContent], [false, false, ''], 'and it was not cancelled (N-2)')
+  s.form.turn(false)
+  assert.deepEqual(s.calls.sendField[1][2], { ...value, enabled: false }, 'now made from what the Save wrote')
+})
+
+test('S-1 — a Remove out, another object and back: Turn off can\'t bring it back', () => {
+  const s = savedOne()
+  s.form.remove()
+  const seq = s.seq()
+  awayAndBack(s)
+  assert.equal(s.form.offered().waiting, true)
+  assert.equal(s.form.turn(false), null)
+  land(s, seq, null)
+  assert.deepEqual(s.form.offered(), { has: false, enabled: false, label: '', waiting: false })
+  assert.equal(s.calls.sendField.length, 1)
+})
+
+test('S-1 — refused, after another object and back: still what was saved, and the reason is said', () => {
+  const s = savedOne()
+  s.form.turn(false); awayAndBack(s)
+  s.form.onAnswer('edit:rejected', { seq: s.seq(), message: 'no' })
+  assert.deepEqual([s.form.offered().enabled, s.form.offered().waiting, s.errors], [true, false, ['no']])
+  assert.equal(s.elements.status.textContent, 'no')
+})
+
+test('S-1 — a lost answer lets it go, and so does a new connection', () => {
+  for (const end of [(s) => s.form.onAnswer('edit:unknown', { seq: s.seq() }), (s) => { s.form.reset(); s.form.open(s.node) }]) {
+    const s = savedOne()
+    s.form.turn(false); awayAndBack(s)
+    assert.equal(s.form.offered().waiting, true)
+    end(s)
+    assert.equal(s.form.offered().waiting, false)
+  }
+})
+
+test('S-1 — writes out for two objects: each holds its own, until its own answer', () => {
+  const s = savedOne()
+  s.other.extras.atrium.behavior = { ...s.value }
+  s.form.turn(false); const first = s.seq()
+  s.setSelected(s.other); s.form.open(s.other)
+  assert.equal(s.form.offered().waiting, false)
+  s.form.turn(false); const second = s.seq()
+  s.setSelected(s.node); s.form.open(s.node)
+  s.form.onAnswer('edit:accepted', { seq: second })
+  assert.equal(s.form.offered().waiting, true, 'its own is still out')
+  assert.equal(s.form.onAnswer('edit:accepted', { seq: first }), true)
+  assert.equal(s.form.offered().waiting, false)
+  assert.equal(s.elements.enabled.disabled, false)
+})
+
+test('S-1 — the importer\'s write counts too', () => {
+  const s = savedOne()
+  s.deps.writeOut = (node) => node === s.node
+  assert.equal(s.form.offered().waiting, true)
+  assert.equal(s.form.turn(false), null)
+})
+
+test('a two-stage Save left after its first stage, and back: waiting until that answer, then a Save goes through', () => {
+  const node = makeNode({ name: 'crate' }), other = makeNode({ name: 'other', id: OTHER })
+  const s = { ...setup({ nodes: [node, other], selected: node }), node, other }
+  s.form.open(node); s.form.onTemplateChange('select-visibility'); s.form.save()
+  awayAndBack(s)
+  assert.equal(s.form.offered().waiting, true)
+  s.accept(1)
+  assert.deepEqual([s.form.offered().waiting, s.elements.status.textContent, s.calls.sendField.length], [false, BEHAVIOR_STATUS.cancelled, 0])
+  s.form.onTemplateChange('select-visibility'); s.form.save()
+  assert.deepEqual([s.calls.setObjectId.length, s.calls.sendField.length], [1, 1])
+})
+
+test('N-1 — a pick in the panel that isn\'t saved is still there after Turn off, "None" too', () => {
+  for (const pick of [(f) => f.onParamChange('action', 'show'), (f) => f.onTemplateChange(NONE_LABEL)]) {
+    const s = savedOne()
+    pick(s.form)
+    const held = [s.form.state.template, s.form.state.params]
+    s.form.turn(false); s.echo(); s.accept(s.seq())
+    assert.deepEqual([s.form.state.template, s.form.state.params], held)
+    assert.equal(s.form.offered().enabled, false)
+    assert.equal(s.form.state.saved.enabled, false, 'what the next write is made from')
+  }
+})
+
+test('Turn on from the ring asks about a custom graph; "no" sends nothing and says so', () => {
+  const node = makeNode({ name: 'cube', id: OWN, behavior: customLeaf() })
+  const s = setup({ nodes: [node], selected: node })
+  const asked = []
+  let answer = false
+  s.deps.confirm = (text) => { asked.push(text); return answer }
+  s.form.open(node)
+  s.form.turn(true)
+  assert.deepEqual([asked.length, s.calls.sendField.length, s.form.state.status], [1, 0, ENABLE_DECLINED])
+  answer = true
+  s.form.turn(true)
+  assert.deepEqual([asked.length, s.calls.sendField[0][2].enabled, s.form.state.status], [2, true, null])
+})

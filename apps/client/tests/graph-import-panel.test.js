@@ -421,3 +421,18 @@ test('G6/R16 — the grants line names the objects through the same nameOf the Q
   // its id.
   assert.equal(elements.grants.textContent, `It can change: Pass, ${THIRD}`)
 })
+
+test('object-sections, Duet\'s S-1 — a write still out is remembered for its object when the panel closes', () => {
+  const own = { name: 'Cube', extras: { atrium: { objectId: OWN } } }
+  const target = { name: 'Pass', extras: { atrium: { objectId: TGT } } }
+  const { panel } = setup({ nodes: [own, target], selected: own })
+  panel.open()
+  panel.chooseSource(bytesOf(sourceDocument()), 'asset.gltf')
+  panel.setTarget('node', 5, TGT)
+  const seq = panel.save()
+  panel.close()
+  assert.deepEqual([panel.busy(own), panel.busy(target), panel.busy(null)], [true, false, false])
+  assert.equal(panel.onAnswer('edit:accepted', { seq }), true, 'so the form is drawn again')
+  assert.equal(panel.busy(own), false)
+  assert.equal(panel.onAnswer('edit:accepted', { seq }), false)
+})

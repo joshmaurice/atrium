@@ -1,7 +1,7 @@
 # Pre-brief: object sections (round "object-sections", OS)
 
 **Draft 0.9, 2026-12-16: Behaviour, step 3's other half, is BUILT (§18), tried by the operator on
-DEV at `cf32e9b`, and waits for Claude Duet's fresh check.** Draft 0.8: Animation, its first half (§15 to §17), released on DEV, MAIN and PROD at `1bd5672`.
+DEV at `cf32e9b`; Claude Duet's findings and the Loop highlight are fixed (§20, §21), for DEV again.** Draft 0.8: Animation, its first half (§15 to §17), released on DEV, MAIN and PROD at `1bd5672`.
 Draft 0.7: steps 1 and 2 and Add to released at
 `a52c6ab`. Draft 0.6: steps 1 (Grouping, §9) and 2 (the number box, §10) and Add to (OS-D6, §11) are built, and Claude Duet's findings fixed (§12, §13). Draft 0.3: the operator accepts OS-L1 (C), OS-L2 and the rest. Draft 0.2 (the operator's notes on 0.1: Details, the number box, snapping, scaling all three). For branch `claude/object-sections`, from
 `claude/halo-groups` at `1591fbf` (`main` at `09ad42b` plus one notes-only commit).
@@ -396,3 +396,32 @@ He tried `cf32e9b`: Turn off, Settings and Remove work ("I see those working").
   that step: show only the Behaviour part, and let Import… open the file chooser at once.
 - **Next:** Claude Duet's fresh check (`OUTSIDE-REVIEW-PROMPT-object-sections-behaviour.md`, pinned to
   `cf32e9b`), then MAIN and PROD by the operator, then step 4, Destination….
+
+## 20. The operator on DEV: Loop didn't light until Play (2026-12-16)
+- **Why:** Loop was on at once, but the page's general hover style for buttons is grey and won over the
+  ring's purple. On a phone the hover stays on what was tapped last, so it showed until the next tap.
+- **Fixed** in `index.html`, for everything that is lit: Loop, the open group's own item, the current one in a
+  list, and Edit in the planet's halo. On a phone the hover now shows nothing on the ring.
+- **`os5.py` had only read the button's state.** It now looks at the colour; it fails on `cf32e9b`.
+
+## 21. Claude Duet's fresh check of Behaviour, and what was done (2026-12-16)
+`REVIEW-object-sections-behaviour-duet.md`: no must-fix, 1 should-fix, 7 nits. Each was checked against
+the code first.
+- **S-1 fixed:** the form remembers every write still out, with the object it is for (`out`, `busy` in
+  `behavior-form.js`), and so does the importer. While one is, that object's Behaviour items and the
+  panel's Enabled are dimmed, and neither can write, wherever the owner has been meanwhile. Other
+  objects aren't held up. An answer, a lost one or a new connection lets it go. **N-3** is the same fix.
+- **N-1 fixed:** what is picked in the panel and not saved is still there after Turn off or Turn on, "None" too.
+- **N-2 fixed:** a Save that landed is no longer called cancelled. A test had that written into it; it now
+  uses a refused one. A refusal that comes back after another object and back is said.
+- **N-4 fixed:** "Left off." over the view.
+- **N-5 left as it is:** the page gets no messages while the browser's question is open, so there is
+  nothing new to compare with when it closes. Two owners changing one behaviour at the same
+  moment still end with the last write, as everywhere else.
+- **N-6 left as it is:** about 2 px past the edge on a view 270 px high, with all eleven items. Step 5 takes
+  one off; to look at again there.
+- **N-7** was fixed with §20.
+- **Checked, all on this code:** client tests 2,182 passed, 1 skipped; `os6.py` at three sizes, with S-1, N-1
+  and N-4 added (they fail on the code before); `os5.py` (desktop, phone); `h2.py` (phone); scripting-4b-2
+  `f1b.py`, `f2.py`, `f3.py`, `r7.py`, the same as on `1bd5672`'s code. With §20 alone: `os5.py` landscape,
+  `os3.py` and `hg.py` (phone). `os1.py`, `os2.py` and `os4.py` were last run before §20.

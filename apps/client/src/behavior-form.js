@@ -455,7 +455,18 @@ export function createBehaviorForm({ elements = {}, deps = {}, gate = null, name
     return true
   }
 
-  /** A write of this form's is out, for the object it shows now. */
+  /**
+   * Duet's S-1 (Behaviour) — every write still out, by its seq, with the object it was
+   * for. `pending` follows one sequence and is let go by a change of selection; this
+   * isn't: back on the object, a Turn off made from the value before a Save or a
+   * Remove would undo it. The client answers every seq (`edit:unknown` if it must).
+   */
+  const out = new Map()
+  const sent = (seq, node) => { if (seq !== undefined && seq !== null) out.set(seq, node); return seq }
+  /** A write for the object shown now is out: this form's, or the importer's. */
+  const busy = () => Boolean(state.saving || (state.node && ([...out.values()].includes(state.node) || deps.writeOut?.(state.node))))
+
+  /** The sequence this form follows is out (not one a change of selection left behind). */
   const waiting = () => Boolean(state.saving || (state.pending && state.pending.generation === state.generation))
 
   /**
@@ -470,18 +481,15 @@ export function createBehaviorForm({ elements = {}, deps = {}, gate = null, name
       has: Boolean(saved),
       enabled: Boolean(saved) && saved.enabled !== false,
       label: !saved ? '' : custom ? CUSTOM_LABEL : TEMPLATE_LABELS[template] ?? '',
-      waiting: waiting(),
+      waiting: busy(),
     }
   }
 
   /**
-   * OS-L3 — the ring's Turn on and Turn off: Enabled, for the saved value. "None"
-   * picked in the panel and not saved has no Enabled, so that pick is dropped first.
+   * OS-L3 — the ring's Turn on and Turn off: Enabled, for the saved value, whatever is
+   * picked in the panel ("None" picked there has no Enabled).
    */
-  function turn(on) {
-    if (state.saved && !state.custom && state.template === NONE_LABEL) readStored(state.node)
-    return setEnabled(on)
-  }
+  const turn = (on) => writeEnabled(on)
 
   function bump() {
     state.generation += 1
@@ -497,6 +505,7 @@ export function createBehaviorForm({ elements = {}, deps = {}, gate = null, name
     state.template = NONE_LABEL
     state.custom = false
     state.error = null
+    out.clear()
     bump()
     render()
   }
@@ -586,7 +595,7 @@ export function createBehaviorForm({ elements = {}, deps = {}, gate = null, name
     if (!snapshot.nodeId) {
       const id = deps.newObjectId?.()
       let seq
-      try { seq = deps.write?.setObjectId?.(snapshot.nodeName, id) } catch (error) {
+      try { seq = sent(deps.write?.setObjectId?.(snapshot.nodeName, id), snapshot.node) } catch (error) {
         state.error = error?.message ?? String(error)
         bump()
         render()
@@ -605,7 +614,7 @@ export function createBehaviorForm({ elements = {}, deps = {}, gate = null, name
     if (snapshot.targetName && !snapshot.targetOwnId && snapshot.target !== snapshot.node) {
       const id = deps.newObjectId?.()
       let seq
-      try { seq = deps.write?.setObjectId?.(snapshot.targetName, id) } catch (error) {
+      try { seq = sent(deps.write?.setObjectId?.(snapshot.targetName, id), snapshot.node) } catch (error) {
         state.error = error?.message ?? String(error)
         bump()
         render()
@@ -623,7 +632,7 @@ export function createBehaviorForm({ elements = {}, deps = {}, gate = null, name
     const value = valueForSave(snapshot)
     snapshot.value = value
     let seq
-    try { seq = deps.write?.sendField?.(snapshot.nodeName, 'extras.atrium.behavior', value) } catch (error) {
+    try { seq = sent(deps.write?.sendField?.(snapshot.nodeName, 'extras.atrium.behavior', value), snapshot.node) } catch (error) {
       state.error = error?.message ?? String(error)
       bump()
       render()
@@ -713,7 +722,7 @@ export function createBehaviorForm({ elements = {}, deps = {}, gate = null, name
   function remove() {
     if (!state.open || !state.node || state.saving) return null
     let seq
-    try { seq = deps.write?.sendField?.(state.node.name, 'extras.atrium.behavior', null) } catch (error) {
+    try { seq = sent(deps.write?.sendField?.(state.node.name, 'extras.atrium.behavior', null), state.node) } catch (error) {
       state.error = error?.message ?? String(error)
       deps.showError?.(state.error)   // OS-L3: from the ring the panel is out of sight
       render()
@@ -752,8 +761,13 @@ export function createBehaviorForm({ elements = {}, deps = {}, gate = null, name
    * change Enabled).
    */
   function setEnabled(enabled) {
-    if (!state.saved) return null
     if (!state.custom && state.template === NONE_LABEL) return null
+    return writeEnabled(enabled)
+  }
+
+  function writeEnabled(enabled) {
+    if (!state.saved || busy()) return null   // S-1: made from `saved`, so nothing may be on its way
+    state.status = null
     const next = enabled !== false
     if (next && shouldPromptEnable(state.saved) && !askEnable()) {
       state.status = ENABLE_DECLINED
@@ -763,7 +777,7 @@ export function createBehaviorForm({ elements = {}, deps = {}, gate = null, name
     state.enabled = next
     const value = { ...state.saved, enabled: state.enabled }
     let seq
-    try { seq = deps.write?.sendField?.(state.node.name, 'extras.atrium.behavior', value) } catch (error) {
+    try { seq = sent(deps.write?.sendField?.(state.node.name, 'extras.atrium.behavior', value), state.node) } catch (error) {
       state.error = error?.message ?? String(error)
       state.enabled = state.saved.enabled !== false
       deps.showError?.(state.error)
@@ -782,12 +796,30 @@ export function createBehaviorForm({ elements = {}, deps = {}, gate = null, name
    */
   function onAnswer(kind, message = {}) {
     const pending = state.pending
-    if (!pending || pending.seq !== message.seq) return false
+    const node = out.get(message.seq) ?? null
+    out.delete(message.seq)
+    if (!pending || pending.seq !== message.seq) {
+      if (!node) return false
+      render()   // an earlier write of this form's: what it held off can be used again
+      return true
+    }
     state.pending = null
     // M4 — a sequence the form has already moved on from: the answer is
     // resolved as usual (an id a node got is harmless on its own), nothing
     // continues, and the status says so once.
-    if (pending.generation !== state.generation) { cancelSequence(); return true }
+    if (pending.generation !== state.generation) {
+      const last = pending.stage !== 1 && pending.stage !== 2
+      // Duet's N-2 — its last write landed, and the form has read it: nothing was cancelled
+      if (last && kind === 'edit:accepted') { render(); return true }
+      if (last && state.open && node === state.node) {   // back on it, and refused: say so
+        state.error = message.message || message.reason || 'the server refused the behaviour'
+        deps.showError?.(state.error)
+        render()
+        return true
+      }
+      cancelSequence()
+      return true
+    }
     if (kind !== 'edit:accepted') {
       state.error = message.message || message.reason || 'the server refused the behaviour'
       // a refused Enabled is still what was saved, and its button says so
@@ -801,7 +833,16 @@ export function createBehaviorForm({ elements = {}, deps = {}, gate = null, name
     // once, so nothing it holds can be stale next to the world.
     if (pending.stage === 3) { state.saved = pending.value; state.saving = false; readStored(state.node); render(); return true }
     if (pending.stage === 'remove') { state.saved = null; state.saving = false; readStored(state.node); render(); return true }
-    if (pending.stage === 'enabled') { state.saving = false; readStored(state.node); render(); return true }
+    if (pending.stage === 'enabled') {
+      state.saving = false
+      if (unsavedEdit()) {
+        // Duet's N-1 — only `enabled` changed: what is picked and not saved stays
+        state.saved = state.node.extras?.atrium?.behavior ?? null
+        state.enabled = state.saved ? state.saved.enabled !== false : true
+      } else readStored(state.node)
+      render()
+      return true
+    }
     // Stages 1 and 2 continue the sequence.
     const snapshot = state.sequence
     if (!snapshot || snapshot.generation !== pending.generation) { cancelSequence(); return true }
@@ -1161,11 +1202,10 @@ export function createBehaviorForm({ elements = {}, deps = {}, gate = null, name
 
     const isNone = state.template === NONE_LABEL
     if (elements.enabled) {
-      // V2 — "None" has no Enabled; a Custom graph does (S1). Disabled only
-      // while ITS OWN write is in flight (the enabled sequence), and the label
-      // IS the state.
-      const enabledWrite = state.pending?.stage === 'enabled'
-      setIfChanged(elements.enabled, 'disabled', Boolean(isNone || state.saving || enabledWrite))
+      // V2 — "None" has no Enabled; a Custom graph does (S1). Disabled while a
+      // write for this object is out, as on the ring (Duet's S-1, N-3), and the
+      // label IS the state.
+      setIfChanged(elements.enabled, 'disabled', Boolean(isNone || busy()))
       setIfChanged(elements.enabled, 'textContent', state.enabled ? 'Enabled' : 'Disabled')
     }
     if (elements.save) {
