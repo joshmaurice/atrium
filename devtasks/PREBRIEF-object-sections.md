@@ -1,7 +1,8 @@
 # Pre-brief: object sections (round "object-sections", OS)
 
-**Draft 0.7, 2026-12-15: steps 1 and 2 and Add to are RELEASED: on DEV, MAIN and PROD at
-`a52c6ab`. Step 3's first half, Animation (§15), is built; the operator's first DEV finding (§16) and Claude Duet's (§17) are fixed.** Draft 0.6: steps 1 (Grouping, §9) and 2 (the number box, §10) and Add to (OS-D6, §11) are built, and Claude Duet's findings fixed (§12, §13). Draft 0.3: the operator accepts OS-L1 (C), OS-L2 and the rest. Draft 0.2 (the operator's notes on 0.1: Details, the number box, snapping, scaling all three). For branch `claude/object-sections`, from
+**Draft 0.8, 2026-12-16: Animation, step 3's first half (§15 to §17), is RELEASED: on DEV, MAIN and
+PROD at `1bd5672`. Next: Behaviour, its other half.** Draft 0.7: steps 1 and 2 and Add to released at
+`a52c6ab`. Draft 0.6: steps 1 (Grouping, §9) and 2 (the number box, §10) and Add to (OS-D6, §11) are built, and Claude Duet's findings fixed (§12, §13). Draft 0.3: the operator accepts OS-L1 (C), OS-L2 and the rest. Draft 0.2 (the operator's notes on 0.1: Details, the number box, snapping, scaling all three). For branch `claude/object-sections`, from
 `claude/halo-groups` at `1591fbf` (`main` at `09ad42b` plus one notes-only commit).
 Read with `PREBRIEF-halo-groups.md` and `NOTES-2026-12-13-halo-groups-and-agenda.md`.
 
@@ -268,9 +269,15 @@ S-1 fix (`REVIEW-object-sections-duet.md`, second part): fixed, with three findi
 - **Released:** steps 1 (Grouping) and 2 (the number box) and Add to, on PROD at `a52c6ab`
   (2026-12-15, by the operator; the host's release status says COMPLETE, with DEV, MAIN and PROD
   all there and healthy).
-- **Built, not released:** Animation (§15, §16), on DEV at `9deafe8`. The operator tried it there
-  (2026-12-15): "It's good on dev." Claude Duet's fresh check of it is done, and its findings
-  fixed (§17). Next for it: the operator on DEV with those fixes, then MAIN and PROD.
+- **Released:** Animation (§15 to §17), on PROD at `1bd5672` (2026-12-16, by the operator, who
+  accepted it on DEV with Play and Stop both always shown). The host's release status says
+  COMPLETE, with DEV, MAIN and PROD all there and healthy.
+- **Deploys cut off (2026-12-15):** two DEV deploys of this round stopped before their health checks,
+  as one did in halo-groups (its §11). Likely the operator's terminal connection dropping (not
+  proven; the host had no out-of-memory kills). `atrium-deploy recover`, then the deploy run
+  detached, worked, and PROD was given the same way:
+  `setsid nohup atrium-deploy-gate "dev <sha>" > /root/atrium-dev-deploy.log 2>&1 < /dev/null &`,
+  then `tail -f` the log.
 - **Not started:** Behaviour (the rest of step 3), then steps 4 and 5 (§8).
 
 ## 15. Step 3, first half, built: Animation (OS-L4, 2026-12-15)
