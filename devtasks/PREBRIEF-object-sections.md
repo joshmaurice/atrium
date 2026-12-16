@@ -1,7 +1,7 @@
 # Pre-brief: object sections (round "object-sections", OS)
 
-**Draft 0.9, 2026-12-16: Behaviour, step 3's other half, is BUILT (§18) and waits for the operator on
-DEV.** Draft 0.8: Animation, its first half (§15 to §17), released on DEV, MAIN and PROD at `1bd5672`.
+**Draft 0.9, 2026-12-16: Behaviour, step 3's other half, is BUILT (§18), tried by the operator on
+DEV at `cf32e9b`, and waits for Claude Duet's fresh check.** Draft 0.8: Animation, its first half (§15 to §17), released on DEV, MAIN and PROD at `1bd5672`.
 Draft 0.7: steps 1 and 2 and Add to released at
 `a52c6ab`. Draft 0.6: steps 1 (Grouping, §9) and 2 (the number box, §10) and Add to (OS-D6, §11) are built, and Claude Duet's findings fixed (§12, §13). Draft 0.3: the operator accepts OS-L1 (C), OS-L2 and the rest. Draft 0.2 (the operator's notes on 0.1: Details, the number box, snapping, scaling all three). For branch `claude/object-sections`, from
 `claude/halo-groups` at `1591fbf` (`main` at `09ad42b` plus one notes-only commit).
@@ -146,7 +146,7 @@ and Animation do. No server or protocol change is expected.
 2. The number box, snapping and the Scale handle.
 3. Animation, then Behaviour.
 4. Destination….
-5. Details off the ring, with Add… in the world's halo.
+5. Details off the ring, with Add… in the world's halo, and a panel of its own for Behaviour (§19).
 
 Each step can stop and release on its own if credits run short. No separate
 sketch page is needed: the layout is halo-groups'. Then Claude's browser checks,
@@ -279,7 +279,7 @@ S-1 fix (`REVIEW-object-sections-duet.md`, second part): fixed, with three findi
   detached, worked, and PROD was given the same way:
   `setsid nohup atrium-deploy-gate "dev <sha>" > /root/atrium-dev-deploy.log 2>&1 < /dev/null &`,
   then `tail -f` the log.
-- **Built, not released:** Behaviour, the rest of step 3 (§18).
+- **On DEV, not released:** Behaviour, the rest of step 3 (§18, §19), at `cf32e9b`.
 - **Not started:** steps 4 and 5 (§8).
 
 ## 15. Step 3, first half, built: Animation (OS-L4, 2026-12-15)
@@ -386,3 +386,13 @@ against the code first; all were real.
   `1bd5672`'s code. `f1.py`, `f1b.py` and `f2.py` stop at their last part on both: the harness server answers
   500 to the lights world, so the light template wasn't checked in a browser here. A real phone and
   a real file chooser weren't tried.
+
+## 19. The operator on DEV: Behaviour (2026-12-16)
+He tried `cf32e9b`: Turn off, Settings and Remove work ("I see those working").
+- **Import… and Add… seemed only to open the Edit panel.** The importer does open, but on a phone it is
+  a small "Choose File" strip under the Behaviour picker, lost in the rest of the panel; and in
+  portrait Add… stops a little above the section, because the panel has no further to scroll.
+- **Decided: left as it is until step 5**, when Behaviour gets a panel of its own and Details goes. For
+  that step: show only the Behaviour part, and let Import… open the file chooser at once.
+- **Next:** Claude Duet's fresh check (`OUTSIDE-REVIEW-PROMPT-object-sections-behaviour.md`, pinned to
+  `cf32e9b`), then MAIN and PROD by the operator, then step 4, Destination….
