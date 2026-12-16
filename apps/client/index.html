@@ -796,10 +796,14 @@
     transform: scale(calc(0.4 * var(--ohalo-k, 1))); opacity: 0; transition: transform 140ms ease-out, opacity 140ms ease-out;
   }
   #ohalo-ring.ohalo-shown .ohalo-item { transform: scale(var(--ohalo-k, 1)); opacity: 1; }
-  .ohalo-item:hover { background: rgba(46,16,101,0.96); }
+  /* `:not(:disabled)` here and below: the page's own `button:hover:not(:disabled)` is
+     grey, and covered what is lit (the operator on DEV, 2026-12-16: Loop). On a phone
+     the hover stays on what was tapped last, so there it shows nothing. */
+  .ohalo-item:hover:not(:disabled) { background: rgba(46,16,101,0.96); }
+  @media (hover: none) { .ohalo-item:hover:not(:disabled) { background: rgba(30,27,46,0.96); } }
   .ohalo-item.ohalo-danger { border-color: #ef4444; }
   /* object-sections OS-L4: on (Loop), and an answer still out */
-  .ohalo-item[aria-pressed="true"] { background: #5b21b6; border-color: #c4b5fd; }
+  .ohalo-item[aria-pressed="true"]:not(:disabled) { background: #5b21b6; border-color: #c4b5fd; }
   .ohalo-item[aria-disabled="true"] > * { opacity: 0.45; }
   .ohalo-glyph { font-size: 19px; line-height: 1; }
   /* object-sections OS3 — an icon that is a drawing */
@@ -829,13 +833,13 @@
   .ohalo-choice-name { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
   .ohalo-choice-path { display: block; margin-top: 2px; font-size: 11px; color: #94a3b8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .ohalo-choice-out { background: transparent; border-style: dashed; color: #cbd5e1; }
-  .ohalo-choice-danger { border-color: #ef4444; }
-  .ohalo-choice[aria-current] { border-color: #c4b5fd; background: #5b21b6; }
-  .ohalo-choice:hover { border-color: #7c3aed; background: rgba(46,16,101,0.96); }
+  .ohalo-choice:hover:not(:disabled) { border-color: #7c3aed; background: rgba(46,16,101,0.96); }
+  .ohalo-choice-danger:not(:disabled), .ohalo-choice-danger:hover:not(:disabled) { border-color: #ef4444; }
+  .ohalo-choice[aria-current]:not(:disabled) { border-color: #c4b5fd; background: #5b21b6; }
   /* halo-groups HG4 — a pure group's mark: a ring of small circles round its rim */
   .ohalo-mark { position: absolute; left: 50%; top: 50%; width: 96px; height: 96px; margin: -48px 0 0 -48px; pointer-events: none; overflow: visible; }
   .ohalo-mark circle { fill: rgba(15,23,42,0.85); stroke: #a78bfa; stroke-width: 2; }
-  .ohalo-item.ohalo-lit { background: rgba(46,16,101,0.98); box-shadow: 0 0 0 2px #a78bfa; }
+  .ohalo-item.ohalo-lit:not(:disabled) { background: rgba(46,16,101,0.98); box-shadow: 0 0 0 2px #a78bfa; }
   /* the fresh check's N-2 — the mark is part of the button: a finger on it opens the group */
   .ohalo-item.ohalo-group::before { content: ''; position: absolute; inset: -10px; border-radius: 50%; }
   /* HG2 — a group's halo: a small ring of its items round its item, over the dimmed ring */
@@ -858,7 +862,7 @@
   #halo-sheet:focus { outline: none; }
   #halo-sheet:focus-visible { outline: 2px solid #a78bfa; }
   /* a mode item (Edit, Inspect) while its mode is on */
-  .halo-item.halo-pressed { background: #5b21b6; border-color: #c4b5fd; }
+  .halo-item.halo-pressed:not(:disabled) { background: #5b21b6; border-color: #c4b5fd; }
   .halo-title { color: #a78bfa; font-weight: 600; font-size: 13px; margin-bottom: 8px; }
   .halo-sub { color: #94a3b8; font-size: 11px; margin: 10px 0 4px; }
   /* halos-1 — Go to's Connect and Disconnect, under the address */

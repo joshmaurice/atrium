@@ -17,6 +17,10 @@ SUBS = """(() => [...document.querySelectorAll('.ohalo-sub .ohalo-sub-item')].ma
 LIST = """(() => { const c = document.querySelector('.ohalo-choices'); if (!c) return null; const r = c.getBoundingClientRect()
   return { x: r.left, y: r.top, r: r.right, b: r.bottom, labels: [...c.querySelectorAll('.ohalo-choice-name')].map(e => e.textContent), now: [...c.querySelectorAll('[aria-current]')].map(e => e.textContent), note: c.querySelector('.ohalo-card-note')?.textContent ?? '' } })()"""
 ROW = "(() => { const g = (i) => document.getElementById(i); return { clip: g('ep-anim-clip').value, loop: g('ep-anim-loop').checked, play: !g('ep-anim-play').disabled, stop: !g('ep-anim-stop').disabled } })()"
+# the colour an element is drawn in, with the finger or the mouse still where it tapped
+LIT_BG, GREY = 'rgb(91, 33, 182)', 'rgb(58, 58, 58)'
+BG = "(s) => getComputedStyle(document.querySelector(s)).backgroundColor"
+LOOP = '.ohalo-sub [data-id="loop"]'
 # hold the animation sends: refuse them, or let them go late
 HOLD = """() => { const P = WebSocket.prototype, send = P.send; window.__held = 0
   P.send = function (d) { const h = window.__hold; let m = null; try { m = JSON.parse(d) } catch {}
@@ -78,11 +82,18 @@ with sync_playwright() as p:
     # 2. Loop, then a clip, both while stopped: nothing is sent, the group stays
     press_item(sub_item(pg, 'loop')); time.sleep(0.3)
     check('Loop: on, the group still open, nothing sent', sub_of(pg, 'loop')['pressed'] == 'true' and pg.evaluate(VALUE, fox) is None, pg.evaluate(SUBS))
+    check('and it is lit at once, before anything else is tapped', pg.evaluate(BG, LOOP) == LIT_BG, pg.evaluate(BG, LOOP))
+    press_item(sub_item(pg, 'loop')); time.sleep(0.3)
+    off = pg.evaluate(BG, LOOP)
+    check('Loop: off again, and not lit, nor the page\'s grey', sub_of(pg, 'loop')['pressed'] == 'false' and off not in (LIT_BG, GREY), off)
+    press_item(sub_item(pg, 'loop')); time.sleep(0.3)
     press_item(sub_item(pg, 'choose-clip')); time.sleep(0.4)
     l = pg.evaluate(LIST)
     clips = pg.evaluate(STATE, fox)['clips']
     check('Choose clip: the model\'s clips, the first marked', bool(l) and l['labels'] == clips and len(clips) == 3 and l['now'] == clips[:1], l)
     check('the list is on the view', bool(l) and l['x'] >= 0 and l['y'] >= 0 and l['r'] <= VIEW['viewport']['width'] and l['b'] <= VIEW['viewport']['height'], l)
+    if not TOUCH: pg.mouse.move(*[l[k] + d for k, d in (('x', 60), ('y', 60))]); time.sleep(0.2)
+    check('the current clip is lit, the mouse on it or not', pg.evaluate(BG, '.ohalo-choice[aria-current]') == LIT_BG, pg.evaluate(BG, '.ohalo-choice[aria-current]'))
     shot(pg, 'clips')
     press_item(pg.locator('.ohalo-choice', has_text=clips[1]).first); time.sleep(0.4)
     check('a choice goes back to Animation, with nothing sent', usable(pg) == ['play', 'loop', 'choose-clip'] and pg.evaluate(VALUE, fox) is None, pg.evaluate(SUBS))
