@@ -1,7 +1,7 @@
 # Pre-brief: object sections (round "object-sections", OS)
 
 **Draft 0.7, 2026-12-15: steps 1 and 2 and Add to are RELEASED: on DEV, MAIN and PROD at
-`a52c6ab`. Step 3's first half, Animation (§15), is built; the operator's first DEV finding is fixed (§16).** Draft 0.6: steps 1 (Grouping, §9) and 2 (the number box, §10) and Add to (OS-D6, §11) are built, and Claude Duet's findings fixed (§12, §13). Draft 0.3: the operator accepts OS-L1 (C), OS-L2 and the rest. Draft 0.2 (the operator's notes on 0.1: Details, the number box, snapping, scaling all three). For branch `claude/object-sections`, from
+`a52c6ab`. Step 3's first half, Animation (§15), is built; the operator's first DEV finding (§16) and Claude Duet's (§17) are fixed.** Draft 0.6: steps 1 (Grouping, §9) and 2 (the number box, §10) and Add to (OS-D6, §11) are built, and Claude Duet's findings fixed (§12, §13). Draft 0.3: the operator accepts OS-L1 (C), OS-L2 and the rest. Draft 0.2 (the operator's notes on 0.1: Details, the number box, snapping, scaling all three). For branch `claude/object-sections`, from
 `claude/halo-groups` at `1591fbf` (`main` at `09ad42b` plus one notes-only commit).
 Read with `PREBRIEF-halo-groups.md` and `NOTES-2026-12-13-halo-groups-and-agenda.md`.
 
@@ -269,11 +269,12 @@ S-1 fix (`REVIEW-object-sections-duet.md`, second part): fixed, with three findi
   (2026-12-15, by the operator; the host's release status says COMPLETE, with DEV, MAIN and PROD
   all there and healthy).
 - **Built, not released:** Animation (§15, §16), on DEV at `9deafe8`. The operator tried it there
-  (2026-12-15): "It's good on dev." Next for it: Claude Duet's fresh check
-  (`OUTSIDE-REVIEW-PROMPT-object-sections-animation.md`, pinned to `9deafe8`), then MAIN and PROD.
+  (2026-12-15): "It's good on dev." Claude Duet's fresh check of it is done, and its findings
+  fixed (§17). Next for it: the operator on DEV with those fixes, then MAIN and PROD.
 - **Not started:** Behaviour (the rest of step 3), then steps 4 and 5 (§8).
 
 ## 15. Step 3, first half, built: Animation (OS-L4, 2026-12-15)
+*As first built. §17 changed how Play and Stop are shown: both are always there, one dimmed.*
 - **On the ring**, in Edit, after Hide / Show: **Animation**, a group, only on a model that has
   clips. It holds Play or Stop, **Loop** (lit when on) and **Clip…**, which opens the list
   "Choose clip" with the current one lit. With one clip there is no Clip….
@@ -318,3 +319,24 @@ S-1 fix (`REVIEW-object-sections-duet.md`, second part): fixed, with three findi
   was saved). It now tests what it was for: a saved value wins over a pick.
 - **Checked:** client tests 2,145 passed, 1 skipped; `os5.py` at three sizes, with these steps added
   (they fail on `e8bd88d`); scripting-4a `c1.py`, `r2.py`.
+
+## 17. Claude Duet's fresh check of Animation, and what was done (2026-12-15)
+`REVIEW-object-sections-animation-duet.md`: no must-fix, 3 should-fix, 8 nits. Each was checked
+against the code first; all were real.
+- **S-1 fixed, and it changes what the operator saw:** Play, Stop, Loop and Clip… are always there,
+  each in its own place, and what can't be used now is dimmed. Before, Play and Stop took each
+  other's place and both showed when a clip ended, which moved every item about 31 px just as it
+  did. His decision stays: after a clip has ended, both can be used. With one clip there are
+  three. OS-L4's "one item that switches" gives way to this. Also, no ring is drawn again while a
+  mouse button or Space is down on an item, as with a finger.
+- **S-2 fixed** (`syncChoice`): another owner's Play ends a clip picked here and not yet played, so the
+  ring and Details name what plays, and Loop keeps it. With a write of ours out, its answer decides.
+- **S-3 done:** `object-halo-refresh.test.js`, with a small stand-in for the page (no new package).
+- **N-1 fixed:** the selection gone or changed closes or moves the whole halo, with a group open too.
+  **N-3:** a tap on something another owner has just changed does nothing. **N-4:** only the list
+  scrolls. **N-5:** the focus stays on its item when the ring is opened again. **N-6, N-7, N-8** done.
+- **N-2 left as it is:** standing still even when the object really moves keeps the items easy to
+  hit, and it lasts only while Animation is open.
+- **Checked, all on this code:** client tests 2,159 passed, 1 skipped (eight of the new ones fail on
+  `9deafe8`); `os5.py` at three sizes, with S-1, S-2 and N-1 added; `os1.py` to `os4.py` and `hg.py` at
+  three sizes; `h2.py` and `s13.py` (desktop, phone); `fixes.py`; scripting-4a `c1.py`, `r2.py`.

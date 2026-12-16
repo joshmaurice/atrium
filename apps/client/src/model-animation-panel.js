@@ -120,7 +120,9 @@ export function createAnimationControls({ deps = {} } = {}) {
    * The owner's choice for the selected node: the select, the Loop box, and —
    * V2 — whether the owner actually PICKED the clip (`change()` or a Play).
    */
-  const choice = { node: null, clip: null, explicit: false, loop: false }
+  const choice = { node: null, clip: null, explicit: false, loop: false, seen: null }
+  /** A saved value that plays, as one string (the server stamps each Play), or null. */
+  const playingKey = (value) => (value?.playing === true ? JSON.stringify([value.clip, value.startedAt]) : null)
 
   const selected = () => deps.selected?.() ?? null
 
@@ -147,6 +149,10 @@ export function createAnimationControls({ deps = {} } = {}) {
    * stored, the one last shown; else the first offered one). That is what gives Play the clip the row shows when the clip
    * list arrives after the instance does, and it is why a model selected while
    * it was still loading can play without a reselect.
+   *
+   * Duet's S-2 (2026-12-15): a pick made while stopped is not sent, so nothing
+   * of its own ends it. Another owner's Play does: what plays is then the clip
+   * shown, and Loop keeps it. With a write of ours out, its answer decides.
    */
   function syncChoice(node, status, value) {
     if (choice.node !== node) {
@@ -154,7 +160,11 @@ export function createAnimationControls({ deps = {} } = {}) {
       choice.clip = null
       choice.explicit = false
       choice.loop = value?.loop === true
+      choice.seen = playingKey(value)
     }
+    const now = playingKey(value)
+    if (now && now !== choice.seen && !waitingFor(node)) choice.explicit = false
+    choice.seen = now
     if (!choice.explicit || !status.clips.includes(choice.clip)) {
       choice.explicit = false
       // With nothing saved (a Stop writes null), the clip last shown for this

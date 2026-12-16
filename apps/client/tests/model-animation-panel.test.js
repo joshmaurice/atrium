@@ -356,14 +356,15 @@ test('V2 + F-L12 item 1: a pick lasts only until its own write is answered', () 
 
   const seq = h.controls.play()
   assert.deepEqual(h.writes.at(-1).value, playValue({ clip: 'Run' }), 'and Play uses it')
+  // the client's own order: the value lands, then the write is accepted (N-8)
+  h.set('Fox', { ...PLAYING, clip: 'Run' })
+  h.controls.refresh()
   h.controls.onAccepted(seq)
   h.controls.refresh()
   // scripting-4a item 1 (F-L12, taken by 4b-2) — after ITS OWN write is
   // answered the SAVED value is the truth, so the pick is over and the select
-  // follows another session's playing value. (With nothing saved the clip stays
-  // as shown: object-sections OS-L4, the operator on DEV, 2026-12-15. This test
-  // used to expect the first clip there, which was that bug.)
-  assert.equal(h.lastPanel.clip, 'Run', 'nothing saved: still the one shown')
+  // follows another session's playing value.
+  assert.equal(h.lastPanel.clip, 'Run', 'the one that plays')
   h.set('Fox', { ...PLAYING, clip: 'Walk' })
   h.controls.refresh()
   assert.equal(h.lastPanel.clip, 'Walk', 'the pick is over once its write is answered')
@@ -526,4 +527,31 @@ test('OS-L4: stopped by another owner: the clip that was playing stays the one s
   assert.equal(h.lastPanel.clip, 'Walk')
   statuses.set('Fox', status('stopped', ['Survey', 'Run'])); h.controls.refresh()
   assert.equal(h.lastPanel.clip, 'Survey', 'gone from the list: the first one offered')
+})
+
+// Claude Duet's S-2, 2026-12-15
+test('OS-L4: a clip picked while stopped gives way to another owner\'s Play, and Loop keeps theirs', () => {
+  const statuses = new Map([['Fox', status('stopped')]])
+  const h = makeControls({ statuses })
+  h.node('Fox', null)
+  h.controls.refresh()
+  h.controls.change('Run')
+  assert.equal(h.controls.offered().clip, 'Run')
+  h.set('Fox', { ...PLAYING, clip: 'Walk' }); statuses.set('Fox', status('playing'))
+  assert.equal(h.controls.offered().clip, 'Walk', 'the ring says what plays')
+  h.controls.setLoop(true)
+  assert.equal(h.writes.at(-1).value.clip, 'Walk', 'and Loop doesn\'t change the clip')
+})
+
+test('OS-L4: with a write of ours out, a pick stays until it is answered', () => {
+  const statuses = new Map([['Fox', status('stopped')]])
+  const h = makeControls({ statuses })
+  h.node('Fox', null)
+  h.controls.refresh()
+  h.controls.change('Run')
+  const seq = h.controls.play()
+  h.set('Fox', { ...PLAYING, clip: 'Walk' }); h.controls.refresh()
+  assert.equal(h.lastPanel.clip, 'Run', 'ours is still out')
+  h.controls.onAccepted(seq)
+  assert.equal(h.controls.offered().clip, 'Walk', 'answered: the saved value')
 })

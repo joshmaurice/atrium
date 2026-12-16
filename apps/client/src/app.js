@@ -6395,9 +6395,11 @@ function haloRun(id, node, point, choice) {
       // OS-L4, OS4 — the panel's own controls: one write at a time, its errors
       const a = node === selected ? animationControls?.offered() : null
       if (!a || a.waiting) { showEditError('Not possible just now. Try again in a moment.'); return }
-      if (id === 'play') animationControls.play()
-      else if (id === 'stop') animationControls.stop()
-      else if (id === 'loop') animationControls.setLoop(!a.loop)
+      // Duet's N-3: `choice` is what Loop's button showed. Where another owner
+      // has just changed it, the tap does nothing and the ring shows how it is
+      if (id === 'play') { if (a.playEnabled) animationControls.play() }
+      else if (id === 'stop') { if (a.stopEnabled) animationControls.stop() }
+      else if (id === 'loop') { if (a.loop === choice) animationControls.setLoop(!a.loop) }
       else if (!a.clips.includes(choice)) showEditError('That clip is gone. Pick another.')
       else if (choice !== a.clip) animationControls.change(choice)
       return

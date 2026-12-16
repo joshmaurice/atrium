@@ -210,14 +210,16 @@ describe('the object halo (§4)', () => {
     }
     assert.ok(!flatItems(objectItems({ mode: 'inspect', canCopy: true, animation: anim('stopped') })).some((i) => i.id === 'play'), 'never a visitor\'s')
   })
-  test('OS-L4: Play and Stop take each other\'s place; a played clip has both, as the panel does', () => {
-    assert.deepEqual(ids(animation(anim('stopped')).items), ['play', 'loop', 'choose-clip'])
-    assert.deepEqual(ids(animation(anim('playing')).items), ['stop', 'loop', 'choose-clip'])
-    assert.deepEqual(ids(animation(anim('ended')).items), ['play', 'stop', 'loop', 'choose-clip'])
-    assert.deepEqual(ids(animation(anim('clip-missing')).items), ['play', 'stop', 'loop', 'choose-clip'])
+  test('OS-L4, Duet\'s S-1: always the same four; what the panel would disable is dimmed', () => {
+    const usable = { stopped: ['play', 'loop', 'choose-clip'], playing: ['stop', 'loop', 'choose-clip'], ended: ['play', 'stop', 'loop', 'choose-clip'], 'clip-missing': ['play', 'stop', 'loop', 'choose-clip'] }
+    for (const [state, want] of Object.entries(usable)) {
+      const { items } = animation(anim(state))
+      assert.deepEqual(ids(items), ['play', 'stop', 'loop', 'choose-clip'], state)
+      assert.deepEqual(ids(items.filter((i) => i.enabled)), want, state)
+    }
   })
   test('OS-L4: one clip: nothing to choose; none, but saved as playing: Stop alone, on the ring', () => {
-    assert.deepEqual(ids(animation(anim('stopped', { clips: ['Only'] })).items), ['play', 'loop'])
+    assert.deepEqual(ids(animation(anim('stopped', { clips: ['Only'] })).items), ['play', 'stop', 'loop'])
     const s = objectItems({ ...owner, animation: anim('no-clips', { clips: [], value: { clip: 'Gone', playing: true } }) })
     assert.ok(ids(s).includes('stop') && !ids(s).includes('animation'))
   })
@@ -226,7 +228,7 @@ describe('the object halo (§4)', () => {
     assert.equal(loop(anim('stopped')), false)
     assert.equal(loop(anim('stopped', { loop: true })), true)
     const out = animation(anim('stopped', { waiting: true }))
-    assert.deepEqual(ids(out.items), ['play', 'loop', 'choose-clip'])
+    assert.deepEqual(ids(out.items), ['play', 'stop', 'loop', 'choose-clip'])
     assert.ok(out.items.every((i) => i.enabled === false) && out.enabled, 'the group itself still opens')
   })
   test('OS-L4: a very long clip id is cut short in a title', () => {

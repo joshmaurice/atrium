@@ -250,6 +250,16 @@ export function createObjectHalo(deps) {
   // items until a reload: a new first finger, or the page hidden, starts over
   document.addEventListener('visibilitychange', () => { if (document.hidden) { press.reset(); pressTargets.clear(); hideHint() } })
   window.addEventListener('blur', () => { press.reset(); pressTargets.clear(); hideHint() })
+  // Duet's S-1 (Animation) — a mouse button, or Space, down on an item: its click
+  // comes with the release, so nothing is drawn again until then
+  let held = false
+  document.addEventListener('pointerdown', (e) => {
+    if (e.pointerType === 'mouse' && e.button === 0) held = !!e.target.closest?.('.ohalo-item, .ohalo-label')
+  }, true)
+  document.addEventListener('keydown', (e) => { if (e.key === ' ' && e.target.closest?.('.ohalo-item, .ohalo-label')) held = true }, true)
+  for (const type of ['pointerup', 'pointercancel']) document.addEventListener(type, (e) => { if (e.pointerType === 'mouse') held = false }, true)
+  document.addEventListener('keyup', (e) => { if (e.key === ' ') held = false }, true)
+  window.addEventListener('blur', () => { held = false })
   function armTouch(e, target, handle) {
     if (e.isPrimary) { press.reset(); pressTargets.clear() }
     press.touchDown({ id: e.pointerId, x: e.clientX, y: e.clientY, t: performance.now(), handle })
@@ -354,7 +364,7 @@ export function createObjectHalo(deps) {
     label.title = s.name || node.name || ''
     label.dataset.label = label.textContent
     label.dataset.kind = 'label'
-    items = itemsNow().map((it) => {
+    items = itemsNow(s).map((it) => {
       const b = itemButton(it)
       b.addEventListener('click', onItemClick)
       ring.append(b)
@@ -408,7 +418,7 @@ export function createObjectHalo(deps) {
     const n = node
     const p = openPoint ? { ...openPoint } : null
     if (it.stay) {   // OS-L4 — Play, Stop, Loop: the halo stays as it is, and shows the change
-      deps.run(it.id, n, p)
+      deps.run(it.id, n, p, it.pressed)
       refreshOpen()
       return
     }
@@ -460,28 +470,34 @@ export function createObjectHalo(deps) {
 
   const sameIds = (a, b) => a.length === b.length && a.every((it, i) => it.id === b[i].id)
   /** What the object offers now (§4), with Go near worked out. */
-  function itemsNow() {
-    const s = { ...deps.stateFor(node, mode) }
+  function itemsNow(state = deps.stateFor(node, mode)) {
+    const s = { ...state }
     const reach = deps.reachFor(node)
     s.showGoNear = !!reach && (!reach.inReach || reach.small)
     return objectItems(s)
   }
 
   /**
-   * OS-L4 — what is open follows what changed: Play becomes Stop once the
-   * server has answered, and back when the clip ends or someone else stops it.
+   * OS-L4 — what is open follows what changed: Stop can be used once the server
+   * has answered a Play, and Play again when the clip ends or someone else stops it.
    * With no group open it is the ring; a group that is `live` (Animation) is
    * drawn again where it is. Other groups, and a card over one, wait until
    * they're closed, as before.
    */
   function refreshOpen() {
-    if (!node || press.armed) return   // a finger is down: not from under it
+    if (!node || press.armed || held) return   // a press is under way: not from under it
     const top = stack[stack.length - 1]
     if (top && !top.group?.live) return
     const now = itemsNow()
     if (!top) {
       if (itemsKey(now) === itemsKey(items)) return
-      if (!sameIds(now, items)) { openOn(node, openPoint); return }
+      if (!sameIds(now, items)) {
+        // Duet's N-5: the focus stays on the item it was on, if that is still there
+        const was = items.find((i) => i.el === document.activeElement)?.id
+        openOn(node, openPoint)
+        if (was) items.find((i) => i.id === was)?.el.focus({ preventScroll: true })
+        return
+      }
       // the same items, one of them changed (or what one holds): the ring stays put
       items.forEach((it, i) => { Object.assign(it, now[i]); showState(it.el, now[i]) })
       return
@@ -702,10 +718,11 @@ export function createObjectHalo(deps) {
     // pending comes back when it is answered
     if (++frames % 10 === 0) {
       const now = deps.currentSelection()
-      if (!stack.length && now !== node) { if (now) openOn(now, openPoint); else close(); return }
+      // Duet's N-1: whatever is open over the ring, too (Edit lost with a group open)
+      if (now !== node) { if (now) openOn(now, openPoint); else close(); return }
       // the fresh check's S-3: the whole tree, groups' items included
       const was = raf
-      if (now === node) refreshOpen()
+      refreshOpen()
       if (raf !== was) return   // the ring was opened again: it follows from there
     }
     place()
@@ -782,7 +799,10 @@ export function createObjectHalo(deps) {
       const b = el('button', { class: 'ohalo-choice' + (c.out ? ' ohalo-choice-out' : ''), type: 'button', title: c.path ? `${c.path} › ${c.label}` : c.label })
       b.append(el('span', { class: 'ohalo-choice-name' }, c.label))
       if (c.path) b.append(el('span', { class: 'ohalo-choice-path' }, `in ${c.path}`))
-      if (c.current) b.setAttribute('aria-current', 'true')   // OS-L4: the clip it has now
+      if (c.current) {   // OS-L4: the clip it has now (N-6: said in its name too)
+        b.setAttribute('aria-current', 'true')
+        b.setAttribute('aria-label', `${c.label} (now)`)
+      }
       b.addEventListener('click', (e) => {
         e.stopPropagation()
         if (!press.canClick(performance.now())) return
@@ -799,7 +819,13 @@ export function createObjectHalo(deps) {
     if (note) card.append(el('div', { class: 'ohalo-card-note' }, note))
     const level = pushLevel(card, target)
     placeCard(card, target)
-    ;(card.querySelector('.ohalo-choice[aria-current]') ?? card.querySelector('.ohalo-choice'))?.focus()
+    // N-4: only the list scrolls to the current one; focus could pan a zoomed page
+    const first = card.querySelector('.ohalo-choice[aria-current]') ?? card.querySelector('.ohalo-choice')
+    if (first) {
+      const a = first.getBoundingClientRect(), l = list.getBoundingClientRect()
+      if (a.bottom > l.bottom || a.top < l.top) list.scrollTop += a.top - l.top - (l.height - a.height) / 2
+      first.focus({ preventScroll: true })
+    }
     setRecord(level, { depth: stack.length, label: it.label, note, items: choices.map((c) => c.label) })
   }
 

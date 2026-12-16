@@ -25,12 +25,14 @@ HOLD = """() => { const P = WebSocket.prototype, send = P.send; window.__held = 
       setTimeout(() => send.call(this, d), h.ms); return }
     return send.call(this, d) } }"""
 
+ALL = ['play', 'stop', 'loop', 'choose-clip']
 def ids(pg): return [s['id'] for s in pg.evaluate(SUBS)]
+def usable(pg): return [s['id'] for s in pg.evaluate(SUBS) if not s['off']]
 def wait_ids(pg, want, label, timeout=6000):
     try:
-        pg.wait_for_function("(w) => [...document.querySelectorAll('.ohalo-sub .ohalo-sub-item')].map(e => e.dataset.id).join() === w && !document.querySelector('.ohalo-sub-item[aria-disabled]')", arg=','.join(want), timeout=timeout)
+        pg.wait_for_function("(w) => [...document.querySelectorAll('.ohalo-sub .ohalo-sub-item:not([aria-disabled])')].map(e => e.dataset.id).join() === w", arg=','.join(want), timeout=timeout)
     except Exception: pass
-    check(label, ids(pg) == want and not any(s['off'] for s in pg.evaluate(SUBS)), pg.evaluate(SUBS))
+    check(label, usable(pg) == want, pg.evaluate(SUBS))
 def sub_of(pg, id_): return next((s for s in pg.evaluate(SUBS) if s['id'] == id_), None)
 def open_anim(pg):
     press_item(item(pg, 'Animation')); time.sleep(0.4)
@@ -65,9 +67,10 @@ with sync_playwright() as p:
     check('its icon is a drawing', bool(pg.evaluate(DRAWN, '#ohalo-ring [data-id="animation"]')))
     shot(pg, 'anim-ring')
     open_anim(pg)
-    check('stopped: Play, Loop, Choose clip', ids(pg) == ['play', 'loop', 'choose-clip'], pg.evaluate(SUBS))
+    check('four items, always', ids(pg) == ALL, pg.evaluate(SUBS))
+    check('stopped: Play, Loop, Choose clip', usable(pg) == ['play', 'loop', 'choose-clip'], pg.evaluate(SUBS))
     check('its items are on the view', inside_view(pg.evaluate(SUB)), pg.evaluate(SUB))
-    check('all three icons are drawings', all(pg.evaluate(DRAWN, f'.ohalo-sub [data-id="{i}"]') for i in ids(pg)))
+    check('all its icons are drawings', all(pg.evaluate(DRAWN, f'.ohalo-sub [data-id="{i}"]') for i in ids(pg)))
     check('no label is cut short', not any(s['cut'] for s in pg.evaluate(SUBS)), pg.evaluate(SUBS))
     check('Loop is off', sub_of(pg, 'loop')['pressed'] == 'false')
     shot(pg, 'anim-open')
@@ -82,7 +85,7 @@ with sync_playwright() as p:
     check('the list is on the view', bool(l) and l['x'] >= 0 and l['y'] >= 0 and l['r'] <= VIEW['viewport']['width'] and l['b'] <= VIEW['viewport']['height'], l)
     shot(pg, 'clips')
     press_item(pg.locator('.ohalo-choice', has_text=clips[1]).first); time.sleep(0.4)
-    check('a choice goes back to Animation, with nothing sent', ids(pg) == ['play', 'loop', 'choose-clip'] and pg.evaluate(VALUE, fox) is None, pg.evaluate(SUBS))
+    check('a choice goes back to Animation, with nothing sent', usable(pg) == ['play', 'loop', 'choose-clip'] and pg.evaluate(VALUE, fox) is None, pg.evaluate(SUBS))
     check('Play says which clip', sub_of(pg, 'play')['title'] == f'Play {clips[1]}', sub_of(pg, 'play'))
 
     # 3. Play: what was chosen, over and over; Play becomes Stop in place
@@ -108,9 +111,13 @@ with sync_playwright() as p:
     pg.wait_for_function("([n, c]) => atriumClient.som.getNodeByName(n).extras.atrium.animation?.clip === c", arg=[fox, clips[2]], timeout=6000)
     wait_ids(pg, ['stop', 'loop', 'choose-clip'], 'another one plays at once')
 
-    # 5. Loop off while playing: it plays once more and ends; then both are there
+    # 5. Loop off while playing: it plays once more and ends; then both are there,
+    # and nothing moved (Duet's S-1)
+    was_at = pg.evaluate(SUB)
     press_item(sub_item(pg, 'loop'))
     wait_ids(pg, ['play', 'stop', 'loop', 'choose-clip'], 'a clip that has ended: Play and Stop, without closing the group', 15000)
+    now_at = pg.evaluate(SUB)
+    check('no item moved when the clip ended', len(was_at) == len(now_at) == 4 and all(abs(a['x'] - b['x']) < 1 and abs(a['y'] - b['y']) < 1 for a, b in zip(was_at, now_at)), (was_at, now_at))
     check('Loop is off', sub_of(pg, 'loop')['pressed'] == 'false')
     check('Play again says so', sub_of(pg, 'play')['title'].endswith('again'), sub_of(pg, 'play'))
     check('four items, on the view and apart', inside_view(pg.evaluate(SUB)) and min(((a['x'] - b['x']) ** 2 + (a['y'] - b['y']) ** 2) ** .5 for i, a in enumerate(pg.evaluate(SUB)) for b in pg.evaluate(SUB)[i + 1:]) >= 53, pg.evaluate(SUB))
@@ -139,7 +146,7 @@ with sync_playwright() as p:
     # 6. a slow answer: dimmed, and a second tap sends nothing
     pg.evaluate("window.__hold = { mode: 'delay', ms: 1200 }; window.__held = 0")
     press_item(sub_item(pg, 'play')); time.sleep(0.25)
-    check('while the answer is out, every item is dimmed and none is gone', [s['off'] for s in pg.evaluate(SUBS)] == ['true'] * 3, pg.evaluate(SUBS))
+    check('while the answer is out, every item is dimmed and none is gone', [s['off'] for s in pg.evaluate(SUBS)] == ['true'] * 4, pg.evaluate(SUBS))
     shot(pg, 'waiting')
     sub_item(pg, 'play').dispatch_event('click'); time.sleep(0.1)
     check('a second tap sends nothing', pg.evaluate('window.__held') == 1)
@@ -157,27 +164,45 @@ with sync_playwright() as p:
     br2, ctx2, pg2, errors2 = boot(p); connect(pg2, key)
     pg2.evaluate("(n) => atriumClient.setModelAnimation(n, null)", fox)
     wait_ids(pg, ['play', 'loop', 'choose-clip'], 'stopped by another owner: the open group follows')
+    # Duet's S-2: a clip picked here, not sent, gives way to the one they play
+    press_item(sub_item(pg, 'choose-clip')); time.sleep(0.3)
+    press_item(pg.locator('.ohalo-choice', has_text=clips[2]).first); time.sleep(0.3)
+    pg2.evaluate("([n, c]) => atriumClient.setModelAnimation(n, { clip: c, playing: true, loop: false, speed: 1, startedAt: 0 })", [fox, clips[0]])
+    wait_ids(pg, ['stop', 'loop', 'choose-clip'], 'another owner plays another clip')
+    check('the ring says theirs', sub_of(pg, 'choose-clip')['title'].endswith(f'Now: {clips[0]}'), sub_of(pg, 'choose-clip'))
+    press_item(sub_item(pg, 'loop')); time.sleep(0.6)
+    v = pg.evaluate(VALUE, fox)
+    check('and Loop keeps their clip', bool(v) and v['clip'] == clips[0] and v['loop'] is True, v)
+    pg2.evaluate("(n) => atriumClient.setModelAnimation(n, null)", fox)
+    wait_ids(pg, ['play', 'loop', 'choose-clip'], 'and stop it again')
     tap_outside(pg, cdp)
     check('a tap outside steps back to the ring', pg.evaluate(ITEMH) is None and bool(halo(pg)) and halo(pg)['node'] == fox, halo(pg))
     pg2.evaluate("([n, c]) => atriumClient.setModelAnimation(n, { clip: c, playing: true, loop: true, speed: 1, startedAt: 0 })", [fox, clips[0]]); time.sleep(1.2)
     open_anim(pg)
-    check('started by another owner with the group closed: it opens with Stop', ids(pg) == ['stop', 'loop', 'choose-clip'] and sub_of(pg, 'loop')['pressed'] == 'true', pg.evaluate(SUBS))
+    check('started by another owner with the group closed: it opens with Stop', usable(pg) == ['stop', 'loop', 'choose-clip'] and sub_of(pg, 'loop')['pressed'] == 'true', pg.evaluate(SUBS))
     pg.keyboard.press('Escape'); time.sleep(0.2); pg.keyboard.press('Escape'); time.sleep(0.2)
     check('Escape twice closes it all', halo(pg) is None)
     check('no page errors (the other owner)', not errors2, errors2)
     br2.close()
 
-    # 9. the keyboard: focus stays in the group when Play becomes Stop
+    # 9. the keyboard: the focus stays where it was when an item can't be used
     if not TOUCH:
         open_model(pg, cdp, t); open_anim(pg)
         pg.evaluate("document.querySelector('.ohalo-sub [data-id=\"stop\"]').focus()"); pg.keyboard.press('Enter')
         wait_ids(pg, ['play', 'loop', 'choose-clip'], 'Enter stops it')
-        check('the focus is on Play', pg.evaluate("document.activeElement?.dataset.id") == 'play', pg.evaluate("document.activeElement?.outerHTML.slice(0, 80)"))
+        check('the focus is still on Stop', pg.evaluate("document.activeElement?.dataset.id") == 'stop', pg.evaluate("document.activeElement?.outerHTML.slice(0, 80)"))
+
+    # 9b. Edit turned off with the group open: all of it goes (Duet's N-1)
+    open_model(pg, cdp, t); open_anim(pg)
+    check('Animation is open', ids(pg) == ALL, pg.evaluate(SUBS))
+    pg.evaluate("document.getElementById('edit-toggle-btn').click()"); time.sleep(0.6)
+    check('Edit off: the whole halo closes', halo(pg) is None and ids(pg) == [], halo(pg))
+    pg.evaluate("document.getElementById('edit-toggle-btn').click()"); time.sleep(0.4)
 
     # 10. one clip: no list; the model goes while the group is open
     t = add_model(pg, 'model-man', CESIUM, 1)
     open_model(pg, cdp, t); open_anim(pg)
-    check('one clip: Play and Loop only', ids(pg) == ['play', 'loop'], pg.evaluate(SUBS))
+    check('one clip: Play and Loop only', usable(pg) == ['play', 'loop'], pg.evaluate(SUBS))
     shot(pg, 'one-clip')
     pg.evaluate("atriumClient.removeNode('model-man')"); time.sleep(0.6)
     check('the model is deleted meanwhile: the halo closes', halo(pg) is None and pg.evaluate(SUBS) == [], halo(pg))

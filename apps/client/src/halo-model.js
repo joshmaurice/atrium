@@ -222,11 +222,11 @@ export function groupingItems(items) {
 const shortClip = (id) => { const t = String(id ?? ''); return t.length > 40 ? `${t.slice(0, 39)}…` : t }
 
 /**
- * object-sections OS-L4 — Animation: Play, Stop, Loop and Choose clip…, each
- * when the panel's own control would be enabled (OS4). So Play and Stop take
- * each other's place, except where the panel offers both: a clip that has
- * played to its end (again, or back to the rest pose), and a saved clip the
- * model doesn't have. While an answer is out they are dimmed, not gone.
+ * object-sections OS-L4 — Animation: Play, Stop, Loop and Choose clip…, always
+ * in the same places (Duet's S-1: with Play and Stop coming and going, every
+ * item moved when a clip ended, and a tap landed on its neighbour). One is
+ * dimmed where the panel's own control would be disabled (OS4), all of them
+ * while an answer is out. A model with one clip has nothing to choose.
  * Only on a model with clips; the one exception is a lone Stop, for a model with
  * none and a saved value that says it plays (F-L12), on the ring itself (OS-L2).
  * @param {object|null} a  the controls' `offered()`
@@ -234,16 +234,16 @@ const shortClip = (id) => { const t = String(id ?? ''); return t.length > 40 ? `
  */
 export function animationItems(a) {
   if (!a) return []
-  const enabled = !bool(a.waiting)
-  const item = (id, icon, label, title, more = {}) => ({ id, icon, label, title, kind: 'run', enabled, drawing: id, stay: true, ...more })
+  const item = (id, on, icon, label, title, more = {}) => ({ id, icon, label, title, kind: 'run', enabled: bool(on) && !bool(a.waiting), drawing: id, stay: true, ...more })
+  const stop = item('stop', a.stopEnabled, '□', 'Stop', 'Stop its animation: back to how it rests')
+  if (!a.clips?.length) return bool(a.stopEnabled) ? [stop] : []
   const clip = shortClip(a.clip)
   const items = [
-    ...(bool(a.playEnabled) ? [item('play', '▷', 'Play', `Play ${clip}${a.state === 'ended' ? ' again' : ''}`)] : []),
-    ...(bool(a.stopEnabled) ? [item('stop', '□', 'Stop', 'Stop its animation: back to how it rests')] : []),
-    ...(bool(a.loopEnabled) ? [item('loop', '↻', 'Loop', bool(a.loop) ? 'On: it plays over and over' : 'Off: it plays once', { pressed: bool(a.loop) })] : []),
-    ...(bool(a.clipEnabled) && a.clips.length > 1 ? [item('choose-clip', '≡', 'Clip', `Choose what it plays. Now: ${clip}`, { kind: 'sheet', choose: true, heading: 'Choose clip' })] : []),
+    item('play', a.playEnabled, '▷', 'Play', a.state === 'playing' ? `Playing ${clip}` : `Play ${clip}${a.state === 'ended' ? ' again' : ''}`),
+    stop,
+    item('loop', a.loopEnabled, '↻', 'Loop', bool(a.loop) ? 'On: it plays over and over' : 'Off: it plays once', { pressed: bool(a.loop) }),
+    ...(a.clips.length > 1 ? [item('choose-clip', a.clipEnabled, '≡', 'Clip', `Choose what it plays. Now: ${clip}`, { kind: 'sheet', choose: true, heading: 'Choose clip' })] : []),
   ]
-  if (items.length < 2) return items
   return [{ ...groupItem('animation', '▤', 'Animation', 'Play it, stop it, or choose what it plays', items), drawing: 'animation', live: true }]
 }
 
