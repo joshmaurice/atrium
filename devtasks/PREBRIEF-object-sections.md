@@ -1,7 +1,8 @@
 # Pre-brief: object sections (round "object-sections", OS)
 
-**Draft 0.9, 2026-12-16: Behaviour, step 3's other half, is BUILT (§18), tried by the operator on
-DEV at `cf32e9b`; Claude Duet's findings and the Loop highlight are fixed (§20, §21), for DEV again.** Draft 0.8: Animation, its first half (§15 to §17), released on DEV, MAIN and PROD at `1bd5672`.
+**Draft 1.0, 2026-12-16: Behaviour, step 3's other half (§18 to §21), is RELEASED: on DEV, MAIN and PROD
+at `efccd8d`. Next: step 4, Destination… (OS-L5). How new objects are made is still to decide, before
+step 5 (§22).** Draft 0.8: Animation, its first half (§15 to §17), released on DEV, MAIN and PROD at `1bd5672`.
 Draft 0.7: steps 1 and 2 and Add to released at
 `a52c6ab`. Draft 0.6: steps 1 (Grouping, §9) and 2 (the number box, §10) and Add to (OS-D6, §11) are built, and Claude Duet's findings fixed (§12, §13). Draft 0.3: the operator accepts OS-L1 (C), OS-L2 and the rest. Draft 0.2 (the operator's notes on 0.1: Details, the number box, snapping, scaling all three). For branch `claude/object-sections`, from
 `claude/halo-groups` at `1591fbf` (`main` at `09ad42b` plus one notes-only commit).
@@ -279,8 +280,10 @@ S-1 fix (`REVIEW-object-sections-duet.md`, second part): fixed, with three findi
   detached, worked, and PROD was given the same way:
   `setsid nohup atrium-deploy-gate "dev <sha>" > /root/atrium-dev-deploy.log 2>&1 < /dev/null &`,
   then `tail -f` the log.
-- **On DEV, not released:** Behaviour, the rest of step 3 (§18, §19), at `cf32e9b`.
-- **Not started:** steps 4 and 5 (§8).
+- **Released:** Behaviour and the Loop highlight (§18 to §21), on PROD at `efccd8d` (2026-12-16, by the
+  operator, who saw both on DEV). The host's release status says COMPLETE, with DEV, MAIN and PROD all
+  there and healthy.
+- **Not started:** steps 4 and 5 (§8). Step 5 waits for §22.
 
 ## 15. Step 3, first half, built: Animation (OS-L4, 2026-12-15)
 *As first built. §17 changed how Play and Stop are shown: both are always there, one dimmed.*
@@ -425,3 +428,19 @@ the code first.
   and N-4 added (they fail on the code before); `os5.py` (desktop, phone); `h2.py` (phone); scripting-4b-2
   `f1b.py`, `f2.py`, `f3.py`, `r7.py`, the same as on `1bd5672`'s code. With §20 alone: `os5.py` landscape,
   `os3.py` and `hg.py` (phone). `os1.py`, `os2.py` and `os4.py` were last run before §20.
+
+## 22. To decide before step 5: making new objects (raised by the operator, 2026-12-16)
+He noticed that this had not been talked through: new shapes, teleporters, models and the library. The
+brief had one line for it (OS-L6's table): an Add… item in the world's halo that opens what is left of
+the Edit panel. That would keep the old panel alive for adding.
+- **Today,** in the panel: five shapes, Teleporter, Model and Library, each put in front of you; under them
+  the New teleporter form, the New model form and the Library's tiles. Also there: the sky, empty
+  groups, Paste, Undo and Redo.
+- **Claude's recommendation (not decided):**
+  1. **Add** is a group in the world's halo, in Edit only: **Shape…** (a list of the five), **Teleporter…**,
+     **Model…** and **Library…**. The last three each open a small card of their own, not the panel.
+  2. A new object goes in front of you, as now, and its ring opens on it, ready for Move.
+  3. Later, perhaps: a long press on the ground offers the same Add, and puts the object there.
+  4. The sky becomes an item of the world's halo too. Empty groups, Paste, Undo and Redo still need a home.
+- **For step 4:** make Destination…'s world list and address box a card of its own, so Teleporter… in Add can
+  use the same card.
