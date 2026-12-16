@@ -268,8 +268,9 @@ S-1 fix (`REVIEW-object-sections-duet.md`, second part): fixed, with three findi
 - **Released:** steps 1 (Grouping) and 2 (the number box) and Add to, on PROD at `a52c6ab`
   (2026-12-15, by the operator; the host's release status says COMPLETE, with DEV, MAIN and PROD
   all there and healthy).
-- **Built, not released:** Animation (§15, §16). Next for it: the operator on DEV again with the
-  fix, a fresh check if wanted, then MAIN and PROD.
+- **Built, not released:** Animation (§15, §16), on DEV at `9deafe8`. The operator tried it there
+  (2026-12-15): "It's good on dev." Next for it: Claude Duet's fresh check
+  (`OUTSIDE-REVIEW-PROMPT-object-sections-animation.md`, pinned to `9deafe8`), then MAIN and PROD.
 - **Not started:** Behaviour (the rest of step 3), then steps 4 and 5 (§8).
 
 ## 15. Step 3, first half, built: Animation (OS-L4, 2026-12-15)
