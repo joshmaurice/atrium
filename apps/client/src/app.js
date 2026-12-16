@@ -6,7 +6,7 @@ import { AtriumClient }          from '@atrium/client'
 import { LabelOverlay }          from './LabelOverlay.js'
 import { Stage, PointerInputBridge, initDocumentView, createSkyLoader, buildAvatarDescriptor, buildTeleporterDescriptor, buildPrimitiveDescriptor, setNodeVisible, applyVisibility, visibleHits } from '@atrium/renderer-three'
 import { register, login, logout, me } from './auth.js'
-import { computeWsUrl, guestStartUrl, buildWorldWsUrl, resolveWorldAddress, isValidDestination, shouldUseFileBase, sameOriginAsAccount } from './wsUrl.js'
+import { computeWsUrl, guestStartUrl, buildWorldWsUrl, resolveWorldAddress, worldAddressKey, isValidDestination, shouldUseFileBase, sameOriginAsAccount } from './wsUrl.js'
 import { createTeleportTrigger, TELEPORT_TRIGGER_RADIUS, nearSpawn, padNearSpawn } from './teleport-trigger.js'
 import { isTeleporter, teleporterDestination, DESTINATION_FIELD } from './teleporter-marker.js'
 import { teleporterLabel, truncateMiddle } from './teleporter-label.js'
@@ -3590,11 +3590,20 @@ function destinationHeld(node) {
   return editDispatchBlocked() || pendingRename?.node === node
 }
 
+/**
+ * Why Copy waits: what is copied is what this tab holds, and a new destination is
+ * only here once the server has answered (a move is here at once).
+ */
+function destinationOut() {
+  return undo.destinationPending() ? 'Waiting for the server…' : null
+}
+
 /** What the ring's Destination… shows, or null where there is none. */
 function haloDestination(node) {
   if (!destinationCard || node !== selected || !isTeleporter(node)) return null
-  if (client.som?.getObjectByName(node.name) !== node) return null   // E7: a send would reach another object
   return {
+    // E7: a send names the object, and would reach the other one
+    problem: client.som?.getObjectByName(node.name) === node ? null : DUPLICATE_NAME_MESSAGE,
     label: truncateMiddle(teleporterLabel(teleporterDestination(node), currentWorldUrl)),
     waiting: destinationHeld(node) || destinationCard.busy(node),
   }
@@ -3603,6 +3612,7 @@ function haloDestination(node) {
 /** Destination…: the card, with where it goes now; its Save is one write and one Undo step. */
 function openDestinationCard(node) {
   const now = haloDestination(node)
+  if (now?.problem) { showEditError(now.problem); return }
   if (!now || now.waiting) { showEditError('Not possible just now. Try again in a moment.'); return }
   clearEditError()
   numberBoxWanted = false   // one box over the view at a time
@@ -3612,7 +3622,8 @@ function openDestinationCard(node) {
     node,
     value: teleporterDestination(node),
     send: (to) => {
-      if (!modes.edit || !haloDestination(node) || destinationHeld(node)) return null
+      const can = haloDestination(node)
+      if (!modes.edit || !can || can.problem || destinationHeld(node)) return null
       const seq = client.sendField(node.name, DESTINATION_FIELD, to)
       undo.registerDestination(seq, { node, to })
       refreshEditActions()
@@ -3630,15 +3641,22 @@ function tickDestinationCard() {
   destinationCard.update({ value: teleporterDestination(node), blocked: destinationHeld(node) })
 }
 
-/** S-3 — once a frame: when the camera comes to rest after moving, the box may be over the object. */
+/** The card's place, worked out again; not under someone's typing. */
+function placeDestinationCard({ viewChanged = false } = {}) {
+  if (!destinationCard?.isOpen() || (destinationCard.typing && !viewChanged)) return
+  destinationCard.place(boxSurroundings())
+}
+
+/** S-3 — once a frame: when the camera comes to rest after moving, the box (or the card) may be over the object. */
 function tickNumberBox() {
-  if (!numberBox?.open) return
+  if (!numberBox?.open && !destinationCard?.isOpen()) return
   const now = stage.camera.matrixWorld.elements, eye = numberBoxEye
   if (!eye.at || now.some((v, i) => Math.abs(v - eye.at[i]) > 1e-4)) {
     numberBoxEye = { at: [...now], still: 0, moved: true }
   } else if (eye.moved && ++eye.still >= 15 && !gizmo?.dragging) {
     eye.moved = false
     placeNumberBox()
+    placeDestinationCard()
   }
 }
 
@@ -3800,7 +3818,8 @@ function structuralBlock() {
     pending:      !!structure.pending || undo.doing(),
     dragging:     !!activeGesture || !!gizmo?.dragging,
     renaming:     !!pendingRename && pendingRename.node === selected,
-    sending:      editTracker.pendingCount > 0,     // Y2, U14
+    // Y2, U14; and a teleporter's destination: a copy made now would have the old one
+    sending:      editTracker.pendingCount > 0 || undo.destinationPending(),
     undoing:      undo.inFlight() && !undo.doing(), // Y4, Rev 2 #3
   })
 }
@@ -3860,7 +3879,7 @@ function refreshEditActions() {
   // copy-objects K5/K6 — Copy follows the selection (Duplicate's rule, the
   // credit skipped); Paste needs Edit mode, a clipboard and nothing blocking.
   if (epCopy) {
-    const copyReason = copyHint(selected)
+    const copyReason = destinationOut() ?? copyHint(selected)
     setIfChanged(epCopy, 'disabled', !!copyReason)
     setIfChanged(epCopy, 'title', copyReason ?? 'Copy the selected object')
   }
@@ -4002,7 +4021,8 @@ epDuplicate.addEventListener('click', () => {
 // copy-objects K5 — Copy in Edit mode, for Paste here or in another world.
 epCopy?.addEventListener('click', () => {
   if (!modes.edit || !selected) return
-  const result = copyNode(selected)
+  const out = destinationOut()
+  const result = out ? { ok: false, reason: out } : copyNode(selected)
   if (!result.ok) {
     showEditError(result.reason)
   } else {
@@ -6640,6 +6660,9 @@ if (HALOS_ON) {
       listWorlds: listTeleporterWorlds,
       isValidDestination,
       resolveDestination: (dest) => resolveWorldAddress(dest, currentWorldUrl),
+      worldKey: (dest) => worldAddressKey(dest, currentWorldUrl),
+      onResize: () => placeDestinationCard({ viewChanged: true }),
+      focusBack: () => canvas.focus?.({ preventScroll: true }),   // as a crumb's click: the keys go to the view
       labelFor: (dest) => truncateMiddle(teleporterLabel(dest, currentWorldUrl)),
       showError: (text) => showEditError(text),
       pageScale,
@@ -6649,7 +6672,7 @@ if (HALOS_ON) {
   // S-3 — a phone's keyboard, a turn, a page zoom or its pan
   const viewChanged = () => {
     placeNumberBox({ viewChanged: true })
-    if (destinationCard.isOpen()) destinationCard.place(boxSurroundings())
+    placeDestinationCard({ viewChanged: true })
   }
   window.addEventListener('resize', viewChanged)
   for (const type of ['resize', 'scroll']) window.visualViewport?.addEventListener(type, viewChanged)

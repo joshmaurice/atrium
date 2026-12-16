@@ -97,6 +97,31 @@ describe('a teleporter\'s destination (OS-L5)', () => {
     assert.equal(at(p), '/worlds/you/x')
   })
 
+  test('N-8: another owner made it nothing first: no step, so Undo never sends nothing', () => {
+    const app = makeApp(), p = app.put(pad('Pad', '/'))
+    const s = app.change(p, '/worlds/me/a')
+    p.extras.atrium.teleporter.destination = ''
+    app.undo.destinationSet(p, null)      // as app.js reads it: "" is no destination
+    app.answer(s, 'accepted')
+    assert.equal(app.undo.undoCount, 0)
+    assert.equal(app.undo.run('undo'), false)
+    assert.equal(app.last, s, 'nothing was sent')
+  })
+
+  test('S-1: it says when one is out, an owner\'s or an Undo\'s, until the answer', () => {
+    const app = makeApp(), p = app.put(pad('Pad', '/'))
+    for (const status of ['accepted', 'rejected', 'unknown']) {
+      const s = app.change(p, `/worlds/me/${status}`)
+      assert.equal(app.undo.destinationPending(), true)
+      app.answer(s, status)
+      assert.equal(app.undo.destinationPending(), false, status)
+    }
+    app.undo.run('undo')
+    assert.equal(app.undo.destinationPending(), true)
+    app.answer(app.last, 'accepted')
+    assert.equal(app.undo.destinationPending(), false)
+  })
+
   test('another owner\'s the same change first: there is nothing of ours to undo', () => {
     const app = makeApp(), p = app.put(pad('Pad', '/'))
     const s = app.change(p, '/worlds/me/a')

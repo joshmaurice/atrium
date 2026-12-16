@@ -272,6 +272,8 @@ describe('the object halo (§4)', () => {
     assert.match(d().title, /me \/ room/)
     assert.ok(!isGroupItem(d()) && d().enabled)
     assert.equal(d({ destination: { label: 'me / room', waiting: true } }).enabled, false)
+    const shared = d({ destination: { label: 'me / room', waiting: false, problem: 'Another node has the same name' } })
+    assert.deepEqual([shared.enabled, shared.title], [true, 'Another node has the same name'], 'N-7: there, and a tap says why not')
     assert.equal(d({ destination: null }), undefined)
     assert.equal(d({ mode: 'inspect' }), undefined, 'never a visitor\'s')
     assert.notEqual(itemsKey([d()]), itemsKey([d({ destination: { label: 'Commons', waiting: false } })]), 'another destination is drawn')

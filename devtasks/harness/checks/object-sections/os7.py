@@ -6,7 +6,9 @@
 #   HARNESS_ROOT=/tmp/ah python3 devtasks/harness/checks/object-sections/os7.py [phone|landscape|desktop]
 # The item, on a teleporter only; the card: the world list, the address box, a bad
 # address, a slow answer, a refusal, another owner, Undo and Redo, a phone's
-# keyboard, a world on another server, a visitor.
+# keyboard, a world on another server, a visitor. Claude Duet's findings (§25): the same
+# world written other ways, Enter, the focus, copies while a Save is out, the card after
+# the view has moved; and Undo with an add, a delete, a rename and a duplicate around it.
 import json, os
 _os1 = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'os1.py')
 exec(compile(open(_os1).read().split('\nwith sync_playwright()')[0], _os1, 'exec'))
@@ -125,8 +127,16 @@ with sync_playwright() as p:
     pg.fill('#dc-address', 'wss://127.0.0.1:8443/worlds/tester/two'); time.sleep(0.1)
     c = pg.evaluate(CARD)
     check('the same world by its full address is found in the list; the reason is gone', c['world'] == TWO and c['error'] == '', c)
+    pg.fill('#dc-address', '/worlds/tester/two/'); check('N-1: with a slash at the end too', pg.evaluate(CARD)['world'] == TWO, pg.evaluate(CARD))
+    pg.fill('#dc-address', 'wss://me:secret@127.0.0.1:8443/worlds/tester/two'); pg.press('#dc-address', 'Enter'); time.sleep(0.2)
+    check('N-2: no password in an address', pg.evaluate(CARD)['error'] != '' and pg.evaluate(DEST, 'Pad') == ONE, pg.evaluate(CARD))
+    pg.fill('#dc-address', 'wss://127.0.0.1:8443/worlds/tester/two')
     pg.press('#dc-address', 'Enter')
     wait(pg, "() => atriumClient.som.getNodeByName('Pad').extras.atrium.teleporter.destination === 'wss://127.0.0.1:8443/worlds/tester/two'", 'Enter saves what was typed')
+    time.sleep(0.3)
+    check('N-4: the focus is back on the view', pg.evaluate("document.activeElement?.tagName") == 'CANVAS', pg.evaluate("document.activeElement?.outerHTML?.slice(0, 80)"))
+    open_card(pg, 'Pad'); steps = len(pg.evaluate(UNDO)['undo']); pg.press('#dc-address', 'Enter'); time.sleep(0.3)
+    check('N-5: Enter with nothing changed closes it, nothing sent', pg.evaluate(CARD) is None and len(pg.evaluate(UNDO)['undo']) == steps)
 
     # 5. a slow answer
     time.sleep(0.3); open_card(pg, 'Pad'); pg.select_option('#dc-world', '/')
@@ -138,11 +148,14 @@ with sync_playwright() as p:
     shot(pg, 'dest-saving')
     ring_on(pg, crate); check('another object: the card is gone', pg.evaluate(CARD) is None)
     ring_on(pg, 'Pad')
+    check('S-1: no Duplicate, Copy or Delete until the answer', not {'duplicate', 'copy', 'delete'} & set(halo(pg)['items']) and pg.evaluate("['ep-duplicate', 'ep-copy', 'ep-delete'].every(i => document.getElementById(i).disabled)"), halo(pg))
     check('back, the answer still out: Goes to is dimmed', item(pg, 'Goes to').get_attribute('aria-disabled') == 'true')
     item(pg, 'Goes to').dispatch_event('click'); time.sleep(0.2)
     check('and opens nothing', pg.evaluate(CARD) is None and pg.evaluate('window.__held') == 1)
     pg.evaluate(RELEASE)
     wait(pg, "() => !document.querySelector('#ohalo-ring [data-id=\"destination\"][aria-disabled]')", 'answered: it can be used again')
+    time.sleep(0.3)
+    check('S-1: and they are back', {'duplicate', 'copy', 'delete'} <= set(halo(pg)['items']), halo(pg))
     check('the late answer counts', pg.evaluate(DEST, 'Pad') == '/' and pg.evaluate(UNDO)['undo'][-1] == 'Destination of “Pad”', pg.evaluate(UNDO))
 
     # 6. refusals: in the card; over the view once it has closed; an Undo's
@@ -206,6 +219,56 @@ with sync_playwright() as p:
     check('Move: the number box, and no card', pg.evaluate(CARD) is None and pg.evaluate("!document.getElementById('number-box').hidden"))
     open_card(pg, 'Pad 2')
     check('Goes to: the card, and no number box', pg.evaluate(CARD) is not None and pg.evaluate("document.getElementById('number-box').hidden"))
+
+    # 8b. Undo with other steps around it, on the real server (Duet's questions 3 and 4)
+    sel = lambda n: (ring_on(pg, n), pg.evaluate("window.__objectHalo_.close()"), time.sleep(0.15))
+    click = lambda i: (pg.evaluate(f"document.getElementById('{i}').click()"), time.sleep(0.5))
+    save = lambda n, v: (open_card(pg, n), pg.fill('#dc-address', v), pg.press('#dc-address', 'Enter'), time.sleep(0.5))
+    back = lambda k=1: [click('ep-undo') for _ in range(k)]
+    again = lambda k=1: [click('ep-redo') for _ in range(k)]
+    d2 = lambda n='Pad 2': pg.evaluate(DEST, n)
+    pg.evaluate("window.__objectHalo_.close()")
+    save('Pad 2', ONE); save('Pad 2', TWO)
+    back(2); a = d2(); again(2)
+    check('two changes: Undo twice, Redo twice', a == '/' and d2() == TWO, (a, d2()))
+    click('ep-delete'); gone = d2(); back(); a = d2(); back(); b = d2(); back(); c = d2()
+    check('change, delete: each Undo in its turn, on the one brought back', [gone, a, b, c] == [None, TWO, ONE, '/'], [gone, a, b, c])
+    again(3); check('Redo all of it', d2() is None); back(); sel('Pad 2')
+    def rename(to): pg.evaluate("(v) => { const f = document.getElementById('ep-name'); f.value = v; f.dispatchEvent(new Event('change')) }", to); time.sleep(0.5)
+    rename('Door'); check('renamed', d2('Door') == TWO)
+    back(2); a = d2(); again(2)
+    check('change, rename: Undo both, Redo both', a == ONE and d2('Door') == TWO and d2() is None, (a, d2('Door'), d2()))
+    sel('Door'); click('ep-duplicate')
+    twin = pg.evaluate('__ep().selected?.name')
+    check('a duplicate has the new one', twin != 'Door' and d2(twin) == TWO, twin)
+    save(twin, '/'); check('changing it leaves the first alone', d2('Door') == TWO and d2(twin) == '/')
+    back(2); check('Undo its change and then itself', d2(twin) is None and d2('Door') == TWO)
+    again(2); check('Redo both', d2(twin) == '/')
+    back(2)
+    # a delete and a rename sent while a Save is out, by the page's own client: the server's order holds
+    open_card(pg, 'Door'); pg.evaluate("window.__hold = { mode: 'gate' }"); pg.fill('#dc-address', ONE); pg.press('#dc-address', 'Enter'); time.sleep(0.2)
+    sel(crate); sel('Door'); click('ep-duplicate'); click('ep-delete')
+    check('S-1: pressed all the same, they do nothing while it is out', pg.evaluate("atriumClient.som.nodes.filter(n => n.extras?.atrium?.teleporter).length") == 1 and d2('Door') == TWO)
+    pg.evaluate(RELEASE); time.sleep(0.5)
+    check('then it is saved', d2('Door') == ONE)
+    check('no message through all of it', pg.evaluate(MSG) == '', pg.evaluate(MSG))
+    rename('Pad 2')
+
+    # 8c. N-3: the view moved under the card; once it is at rest the card is clear of the teleporter
+    open_card(pg, 'Pad 2')
+    OVER = """() => { const r = document.getElementById('destination-card').getBoundingClientRect(), b = document.getElementById('viewport').getBoundingClientRect()
+      const o = __ep().selectedObj, p = o.getWorldPosition(o.position.clone()).project(stage.camera), x = b.left + (p.x + 1) / 2 * b.width, y = b.top + (1 - p.y) / 2 * b.height
+      return { over: x > r.left && x < r.right && y > r.top && y < r.bottom, x, y, card: [r.left, r.top, r.right, r.bottom], on: p.z < 1 && x > b.left && x < b.right && y > b.top && y < b.bottom } }"""
+    # move the teleporter's place on the view to the middle of the card, by turning its own position
+    pg.evaluate("""() => { const r = document.getElementById('destination-card').getBoundingClientRect(), b = document.getElementById('viewport').getBoundingClientRect(), cam = stage.camera
+      const v = cam.position.clone(); v.set(((r.left + r.right) / 2 - b.left) / b.width * 2 - 1, 1 - ((r.top + r.bottom) / 2 - b.top) / b.height * 2, 0.5).unproject(cam)
+      const e = cam.getWorldPosition(cam.position.clone()); v.sub(e).normalize().multiplyScalar(5).add(e); window.__spot = [v.x, v.y, v.z]
+      const n = __ep().selected; n.translation = window.__spot }"""); time.sleep(0.3)
+    o1 = pg.evaluate(OVER)
+    pg.evaluate("() => { const a = stage.avatar.localNode, t = a.translation; a.translation = [t[0] + 0.05, t[1], t[2]] }"); time.sleep(1.2)
+    o2 = pg.evaluate(OVER); c = pg.evaluate(CARD)
+    check('N-3: once the view is at rest the card is clear of it again', o1['over'] and not o2['over'] and on_view(c) and c['under'] == [], (o1, o2, c))
+    shot(pg, 'dest-clear')
 
     # 9. a phone's keyboard (a smaller visual viewport), and a page turned
     if TOUCH:

@@ -76,7 +76,10 @@ export function fillWorldList(select, options, { loading = false, manualOnly = f
  * @param {(select: object, options: object[], how?: object) => void} [args.deps.fillWorlds]
  * @param {(dest: string) => boolean} args.deps.isValidDestination
  * @param {(dest: string) => (string|null)} args.deps.resolveDestination
+ * @param {(dest: string) => (string|null)} args.deps.worldKey  the same for one world however it is written
  * @param {(dest: string) => string} args.deps.labelFor    a destination in words
+ * @param {() => void} [args.deps.onResize]                the card may be taller or shorter now
+ * @param {() => void} [args.deps.focusBack]               it closed with the focus in it
  * @param {() => void} [args.deps.onChange]                a write went out, or was answered
  * @param {(text: string) => void} args.deps.showError     a refusal, once the card has gone
  * @param {() => number} [args.deps.pageScale]
@@ -94,7 +97,6 @@ export function createDestinationCard({ elements: els, deps }) {
   const out = new Map()
 
   const typed = () => els.address.value.trim()
-  const resolved = (dest) => (dest ? deps.resolveDestination(dest) ?? null : null)
 
   function render() {
     setIfChanged(els.now, 'textContent', open?.value ? `Now: ${deps.labelFor(open.value)}` : '')
@@ -107,9 +109,9 @@ export function createDestinationCard({ elements: els, deps }) {
 
   /** The list shows the world the box names, if it has it. */
   function showWorld() {
-    const dest = typed(), at = resolved(dest)
+    const dest = typed(), at = dest ? deps.worldKey(dest) : null
     const options = [...els.world.options].map((o) => o.value).filter(Boolean)
-    els.world.value = options.find((v) => v === dest) ?? options.find((v) => at !== null && resolved(v) === at) ?? ''
+    els.world.value = options.find((v) => v === dest) ?? options.find((v) => at !== null && deps.worldKey(v) === at) ?? ''
   }
 
   /**
@@ -150,10 +152,13 @@ export function createDestinationCard({ elements: els, deps }) {
     open = null
     waiting = null
     opening += 1
-    if (els.card.contains(els.card.ownerDocument?.activeElement)) els.card.ownerDocument.activeElement.blur()
+    const at = els.card.ownerDocument?.activeElement
+    const had = !!at && els.card.contains(at)
+    if (had) at.blur()
     els.card.hidden = true
     error = ''
     render()
+    if (had) deps.focusBack?.()
   }
 
   /** Scroll the card (never the page) so `e` is in it: with a keyboard up it may not all fit. */
@@ -164,8 +169,10 @@ export function createDestinationCard({ elements: els, deps }) {
   }
 
   function setError(text) {
+    const changed = text !== error
     error = text
     render()
+    if (changed) deps.onResize?.()     // a line more or less: still all in sight?
     if (text) reveal(els.error)
   }
 
@@ -174,7 +181,7 @@ export function createDestinationCard({ elements: els, deps }) {
     const dest = typed()
     if (!dest) return null
     if (dest === open.value) { close(); return null }     // Enter, with nothing changed
-    if (!deps.isValidDestination(dest) || !resolved(dest)) { setError(BAD_DESTINATION); return null }
+    if (!deps.isValidDestination(dest) || !deps.resolveDestination(dest)) { setError(BAD_DESTINATION); return null }
     let seq
     try {
       seq = open.send(dest)
@@ -216,8 +223,10 @@ export function createDestinationCard({ elements: els, deps }) {
       open.value = value
       if (untouched) { els.address.value = value ?? ''; showWorld() }
     }
+    const was = els.now.textContent
     blocked = held
     render()
+    if (els.now.textContent !== was) deps.onResize?.()
   }
 
   els.card.addEventListener('submit', (e) => { e.preventDefault(); save() })
@@ -233,6 +242,8 @@ export function createDestinationCard({ elements: els, deps }) {
   // not delete the teleporter, nor Escape deselect it
   els.card.addEventListener('keydown', (e) => {
     e.stopPropagation()
+    // the box's Enter is ours: a form whose Save is dimmed (nothing changed) isn't submitted
+    if (e.key === 'Enter' && e.target === els.address && !e.isComposing) { e.preventDefault(); save(); return }
     if (e.key !== 'Escape') return
     e.preventDefault()
     if (waiting === null) close()
@@ -244,6 +255,8 @@ export function createDestinationCard({ elements: els, deps }) {
     isOpen: () => !!open,
     get node() { return open?.node ?? null },
     get waiting() { return waiting !== null },
+    /** Is an address being typed? The card keeps still under it. */
+    get typing() { return !!open && els.card.ownerDocument?.activeElement === els.address },
     /** Is a write for this teleporter still out? */
     busy: (node) => [...out.values()].includes(node),
     /** The connection ended: no answer will come for what was out. */

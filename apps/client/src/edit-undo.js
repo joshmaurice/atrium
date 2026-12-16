@@ -460,13 +460,18 @@ export function createEditUndo({
   }
 
   function destinationAccepted(req) {
-    if (!alive(req.node) || req.from === req.to) return true
+    // no step back to nothing: "" (another session's) is no destination, and the server refuses null
+    if (!alive(req.node) || !req.from || req.from === req.to) return true
     pushEntry({ kind: 'destination', label: 'Destination of', name: req.node.name, handle: handleFor(req.node), from: req.from, to: req.to })
     return true
   }
 
-  /** A destination is on its way: an Undo now would take back the step before it. */
+  /**
+   * A destination is on its way, an owner's or an Undo's: another Undo now would take
+   * back the step before it, and a copy made now would have the old one.
+   */
   function destinationPending() {
+    if (inFlight?.kind === 'destination') return true
     for (const req of requests.values()) if (req.kind === 'destination') return true
     return false
   }
@@ -1626,6 +1631,7 @@ export function createEditUndo({
     registerRename,
     registerDestination,
     destinationSet,
+    destinationPending,
     registerAdd,
     registerDelete,
     capture,

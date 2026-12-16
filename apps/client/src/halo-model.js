@@ -189,8 +189,9 @@ export function arcLayout(n, { fromGear = false, size = 54, gap = 4 } = {}) {
  *                                     (`model-animation-panel.js`), or null
  * @property {object|null} [behavior]  its saved behaviour, as `offered()` gives it
  *                                     (`behavior-form.js`), or null where it can't have one
- * @property {{ label: string, waiting: boolean }|null} [destination]  a teleporter's: where it
- *                                     goes, in words, and whether it can't be changed just now
+ * @property {{ label: string, waiting: boolean, problem?: string|null }|null} [destination]
+ *                                     a teleporter's: where it goes, in words; whether it can't be
+ *                                     changed just now; why it can't be at all (a tap says it)
  * @property {boolean} [hasAction]     the object answers a tap (Use)
  * @property {boolean} [showGoNear]    out of reach, or looks small (R19, R24)
  */
@@ -285,12 +286,12 @@ export function behaviorItems(b) {
  * object-sections OS-L5 — Destination…, a plain item, on a teleporter only. It
  * opens the card with the world list and the address box (`destination-card.js`).
  * It is called "Goes to…" on the ring: "Destination…" is cut off at the ring's size.
- * @param {{ label: string, waiting: boolean }|null} d
+ * @param {{ label: string, waiting: boolean, problem?: string|null }|null} d
  * @returns {object[]}  no item, or the one
  */
 export function destinationItems(d) {
   if (!d) return []
-  return [{ id: 'destination', icon: '⚑', label: 'Goes to', title: `Its destination: ${d.label}. Change it`, kind: 'sheet', enabled: !bool(d.waiting), drawing: 'destination' }]
+  return [{ id: 'destination', icon: '⚑', label: 'Goes to', title: d.problem || `Its destination: ${d.label}. Change it`, kind: 'sheet', enabled: !bool(d.waiting), drawing: 'destination' }]
 }
 
 /** What a halo draws of its items, as one string: a change means drawing them again. */

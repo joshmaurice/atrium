@@ -7,7 +7,7 @@
 import { test, describe } from 'node:test'
 import assert from 'node:assert/strict'
 import { createDestinationCard, BAD_DESTINATION, NO_ANSWER } from '../src/destination-card.js'
-import { isValidDestination, resolveWorldAddress } from '../src/wsUrl.js'
+import { isValidDestination, resolveWorldAddress, worldAddressKey } from '../src/wsUrl.js'
 import { teleporterLabel } from '../src/teleporter-label.js'
 
 const HERE = 'wss://host.example/worlds/me/here'
@@ -41,12 +41,12 @@ function fakeSelect(document) {
   return e
 }
 
-function harness({ listWorlds = () => Promise.resolve(WORLDS), send } = {}) {
+function harness({ listWorlds = () => Promise.resolve(WORLDS), send, resolve = (d) => resolveWorldAddress(d, HERE) } = {}) {
   const document = { activeElement: null }
   const els = Object.fromEntries(['card', 'title', 'close', 'now', 'address', 'error', 'save', 'cancel'].map((k) => [k, fakeElement(document)]))
   els.world = fakeSelect(document)
   const sent = [], said = []
-  let changes = 0
+  let changes = 0, resized = 0, back = 0
   const card = createDestinationCard({
     elements: els,
     deps: {
@@ -57,7 +57,10 @@ function harness({ listWorlds = () => Promise.resolve(WORLDS), send } = {}) {
         select.value = ''
       },
       isValidDestination,
-      resolveDestination: (d) => resolveWorldAddress(d, HERE),
+      resolveDestination: resolve,
+      worldKey: (d) => worldAddressKey(d, HERE),
+      onResize: () => { resized += 1 },
+      focusBack: () => { back += 1; document.activeElement = 'the view' },
       labelFor: (d) => teleporterLabel(d, HERE),
       showError: (text) => said.push(text),
       onChange: () => { changes += 1 },
@@ -69,7 +72,7 @@ function harness({ listWorlds = () => Promise.resolve(WORLDS), send } = {}) {
   })
   const type = (text) => { els.address.value = text; els.address.fire('input') }
   const choose = (value) => { els.world.value = value; els.world.fire('change') }
-  return { els, card, node, sent, said, open, type, choose, document, get changes() { return changes } }
+  return { els, card, node, sent, said, open, type, choose, document, get changes() { return changes }, get resized() { return resized }, get back() { return back } }
 }
 
 describe('opening', () => {
@@ -91,6 +94,17 @@ describe('opening', () => {
     await tick()
     assert.equal(h.els.world.value, GARDEN)
     assert.equal(h.els.address.value, 'wss://host.example/worlds/me/garden', 'and what is saved is left as it is')
+  })
+  test('N-1: every way of writing one world finds it; another world is not found', async () => {
+    const h = harness()
+    h.open('/'); await tick()
+    const same = { '/': ['wss://host.example', 'wss://host.example/', 'wss://HOST.example:443'], [ROOM]: ['/worlds/me/room/', 'worlds/me/room', 'wss://HOST.example/worlds/me/room', 'wss://host.example:443/worlds/me/room/'] }
+    for (const [value, ways] of Object.entries(same)) {
+      for (const way of ways) { h.type(way); assert.equal(h.els.world.value, value, way) }
+    }
+    for (const other of ['ws://host.example/worlds/me/room', 'wss://host.example:8443/worlds/me/room', 'wss://else.example/worlds/me/room', '/worlds/me/Room', '/worlds/me/rooms', '']) {
+      h.type(other); assert.equal(h.els.world.value, '', other || 'blank')
+    }
   })
   test('a world on another server: an address only', () => {
     const h = harness({ listWorlds: () => null })
@@ -144,9 +158,22 @@ describe('choosing', () => {
     h.type('   '); assert.equal(h.els.save.disabled, true)
     h.type(GARDEN); assert.equal(h.els.save.disabled, false)
     h.type(` ${ROOM} `); assert.equal(h.els.save.disabled, true)
-    h.els.card.fire('submit')
+    // a browser doesn't submit a form whose Save is dimmed: the box's Enter is the card's own (N-5)
+    const enter = h.els.card.fire('keydown', { key: 'Enter', target: h.els.address })
+    assert.ok(enter.prevented)
     assert.equal(h.card.isOpen(), false, 'Enter with nothing changed just closes it')
     assert.deepEqual(h.sent, [])
+  })
+  test('N-5: Enter in the box saves, once; on the list or a button, or while composing, it is the browser’s', () => {
+    const h = harness()
+    h.open('/'); h.type(ROOM)
+    for (const e of [{ target: h.els.world }, { target: h.els.cancel }, { target: h.els.address, isComposing: true }]) {
+      assert.equal(h.els.card.fire('keydown', { key: 'Enter', ...e }).prevented, false)
+    }
+    assert.deepEqual(h.sent, [])
+    h.els.card.fire('keydown', { key: 'Enter', target: h.els.address })
+    h.els.card.fire('keydown', { key: 'Enter', target: h.els.address })
+    assert.deepEqual(h.sent, [ROOM])
   })
   test('what isn’t a world’s address is refused here, and the reason goes as you type', () => {
     const h = harness()
@@ -206,6 +233,13 @@ describe('saving', () => {
     assert.ok(h.card.isOpen() && h.els.error.textContent === '', 'the other one’s card is left alone')
     assert.equal(h.card.busy(h.node), false)
   })
+  test('an address that leads nowhere from here isn’t sent (no world to start from)', () => {
+    const h = harness({ resolve: () => null })
+    h.open('wss://host.example/'); h.type(ROOM)
+    assert.equal(h.card.save(), null)
+    assert.equal(h.els.error.textContent, BAD_DESTINATION)
+    assert.deepEqual(h.sent, [])
+  })
   test('what can’t go out: nothing waits, and it says so', () => {
     const none = harness({ send: () => null })
     none.open('/'); none.type(ROOM); none.card.save()
@@ -258,6 +292,26 @@ describe('while it is open', () => {
       h.open('/'); h.els[by].fire('click')
       assert.equal(h.card.isOpen(), false, by)
     }
+  })
+  test('N-3: it asks to be placed again when a line comes or goes, and only then', () => {
+    const h = harness()
+    h.open('/'); h.type('nowhere')
+    assert.equal(h.resized, 0)
+    h.card.save(); assert.equal(h.resized, 1, 'the reason')
+    h.card.save(); assert.equal(h.resized, 1, 'the same one')
+    h.type(ROOM); assert.equal(h.resized, 2, 'gone')
+    h.card.update({ value: GARDEN }); assert.equal(h.resized, 3, 'another owner’s')
+    h.card.update({ value: GARDEN, blocked: true }); assert.equal(h.resized, 3)
+    h.els.address.focus(); assert.equal(h.card.typing, true)
+    h.els.world.focus(); assert.equal(h.card.typing, false)
+  })
+  test('N-4: closing hands the focus back, but only if it had it', () => {
+    const h = harness()
+    h.open('/'); h.card.close()
+    assert.deepEqual([h.back, h.document.activeElement], [1, 'the view'])
+    h.els.card.contains = () => false
+    h.open('/'); h.document.activeElement = 'a chat box'; h.card.close()
+    assert.deepEqual([h.back, h.document.activeElement], [1, 'a chat box'])
   })
   test('it stays in what can be seen, with a keyboard up', () => {
     const h = harness()

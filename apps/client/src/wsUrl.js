@@ -223,12 +223,33 @@ export function resolveWorldAddress(str, origin) {
 }
 
 /**
+ * One string for one world, however its address is written: the host in lower case,
+ * no default port, no slash at the end (the server's router drops one), no query.
+ * For comparing only, never for saving or connecting.
+ *
+ * @param {string|null} str — as `resolveWorldAddress`
+ * @param {string|null} origin — as `resolveWorldAddress`
+ * @returns {string|null}
+ */
+export function worldAddressKey(str, origin) {
+  const full = resolveWorldAddress(str, origin)
+  if (!full) return null
+  const url = new URL(full)
+  return `${url.protocol}//${url.host}${url.pathname.replace(/\/$/, '')}`
+}
+
+/**
  * Validate a teleporter destination string before saving.
  *
  * Pure function — accepts only:
  * - '/' (the Commons)
- * - '/worlds/<user>/<slug>' (leading slash optional)
- * - A full ws:// or wss:// URL
+ * - '/worlds/<user>/<slug>' (leading slash optional; one slash may end it), as the
+ *   server's router reads it: exactly two parts, neither '.' nor '..'
+ * - A full ws:// or wss:// URL, with no user name or password in it: a destination
+ *   is in the world's file, which everyone who visits can read
+ *
+ * Nothing with control characters, or the marks that turn text around: what is
+ * saved must be what can be read.
  *
  * @param {string|null} str — user-entered destination
  * @returns {boolean} — true if the string is a valid destination format
@@ -238,14 +259,17 @@ export function isValidDestination(str) {
   const trimmed = str.trim()
   if (!trimmed) return false
 
+  // eslint-disable-next-line no-control-regex
+  if (/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2066-\u2069]/.test(trimmed)) return false
+
   // '/' is valid (the Commons)
   if (trimmed === '/') return true
 
   // ws:// or wss:// URL — validate it's parseable
   if (trimmed.startsWith('ws://') || trimmed.startsWith('wss://')) {
     try {
-      new URL(trimmed)
-      return true
+      const url = new URL(trimmed)
+      return !url.username && !url.password
     } catch {
       return false
     }
@@ -254,9 +278,9 @@ export function isValidDestination(str) {
   // '/worlds/<user>/<slug>' or 'worlds/<user>/<slug>' (leading slash optional)
   const path = trimmed.startsWith('/') ? trimmed.slice(1) : trimmed
   if (path.startsWith('worlds/') && path.length > 8) {
-    const parts = path.split('/')
+    const parts = path.replace(/[?#].*$/, '').replace(/\/$/, '').split('/')
     // parts[0] = 'worlds', parts[1] = username, parts[2] = slug
-    return parts.length >= 3 && parts[1].length > 0 && parts[2].length > 0
+    return parts.length === 3 && parts.slice(1).every((p) => p.length > 0 && !/^(\.|%2e){1,2}$/i.test(p))
   }
 
   return false

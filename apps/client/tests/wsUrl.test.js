@@ -8,7 +8,7 @@
 
 import { test, describe } from 'node:test'
 import assert from 'node:assert/strict'
-import { computeWsUrl, buildWorldWsUrl, resolveWorldAddress, isValidDestination, shouldUseFileBase, reduceWsUrlToOrigin, httpOriginToWsOrigin, sameOriginAsAccount } from '../src/wsUrl.js'
+import { computeWsUrl, buildWorldWsUrl, resolveWorldAddress, worldAddressKey, isValidDestination, shouldUseFileBase, reduceWsUrlToOrigin, httpOriginToWsOrigin, sameOriginAsAccount } from '../src/wsUrl.js'
 
 describe('computeWsUrl', () => {
 
@@ -458,5 +458,44 @@ describe('guestStartUrl', () => {
   test('a file page, or no location: nothing', () => {
     assert.equal(guestStartUrl({ protocol: 'file:', host: '', pathname: '/x/index.html' }), null)
     assert.equal(guestStartUrl(null), null)
+  })
+})
+
+// object-sections, Duet's N-2 and N-1 (Destination)
+describe('isValidDestination: what the server would not take, or a reader could not see', () => {
+  test('a path is /worlds/<user>/<slug>, as the router reads it', () => {
+    for (const ok of ['/worlds/me/room', '/worlds/me/room/', 'worlds/me/room', '/worlds/me/my room', '/worlds/me/my%20room', '/worlds/me/..room', '/worlds/me/room?x=1']) {
+      assert.equal(isValidDestination(ok), true, ok)
+    }
+    for (const bad of ['/worlds/me/room/more', '/worlds/me/room/../../../etc', '/worlds/../worlds/me/room', '/worlds/../room', '/worlds/me/..', '/worlds/me/%2E%2e', '/worlds/./room', '/worlds/me/', '/worlds/me/?x']) {
+      assert.equal(isValidDestination(bad), false, bad)
+    }
+  })
+  test('no user name or password in it: everyone who visits can read the world', () => {
+    for (const bad of ['wss://user:pw@host.example/worlds/me/room', 'wss://user@host.example/', 'ws://:pw@host.example/']) {
+      assert.equal(isValidDestination(bad), false, bad)
+    }
+    assert.equal(isValidDestination('wss://host.example/worlds/me/a@b'), true)
+  })
+  test('nothing unseen, and nothing that turns the text around', () => {
+    for (const c of ['\u202e', '\u2066', '\u200f', '\u200b', '\u0007', '\n']) {
+      assert.equal(isValidDestination(`/worlds/me/ro${c}om`), false, JSON.stringify(c))
+      assert.equal(isValidDestination(`wss://host.example/worlds/me/ro${c}om`), false, JSON.stringify(c))
+    }
+    assert.equal(isValidDestination('/worlds/me/משרד'), true, 'a name in a right-to-left script is fine')
+  })
+})
+
+describe('worldAddressKey', () => {
+  const key = (s) => worldAddressKey(s, 'wss://host.example/worlds/me/here')
+  test('one world, one key', () => {
+    assert.equal(new Set(['/', 'wss://host.example', 'wss://HOST.example:443/'].map(key)).size, 1)
+    assert.equal(new Set(['/worlds/me/my room', '/worlds/me/my%20room/', 'wss://Host.example/worlds/me/my%20room?x'].map(key)).size, 1)
+    assert.notEqual(key('/worlds/me/a'), key('/worlds/me/A'))
+    assert.notEqual(key('/'), key('wss://host.example:8443/'))
+  })
+  test('what isn\'t an address has none', () => {
+    for (const bad of ['', null, 'https://host.example/', 'wss://']) assert.equal(key(bad), null)
+    assert.equal(worldAddressKey('/worlds/me/a', null), null)
   })
 })
