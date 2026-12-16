@@ -105,7 +105,7 @@ async function makeHalo(state = {}) {
     selectForHalo: () => { w.opened++; return 'edit' }, stateFor: () => w.state, reachFor: () => null,
     run: (...a) => { w.runs.push(a); w.onRun?.(...a) }, choicesFor: () => ({ note: '', choices: w.choices }),
     closeCornerHalo() {}, cornerHaloOpen: () => false, onHandle: () => false, resetTouch() {}, pick: () => null,
-    setOutlineHidden() {}, canRename: () => false, onOpenChange() {},
+    setOutlineHidden() {}, canRename: () => false, onOpenChange: (...a) => { w.panel?.push(a) },
   })
   w.ringItem = (i) => view.querySelector(`.ohalo-item[data-id="${i}"]`)
   w.sub = () => doc.body.all('.ohalo-sub-item')
@@ -204,6 +204,44 @@ test('another group open: it waits until it is closed, as before', () => {
   assert.ok(w.halo.depth === 1 && w.sub().every((b, i) => b === before[i]) && w.ringItem('hide'))
   w.halo.closeCards(); step(12)
   assert.ok(w.ringItem('show'))
+})
+
+// ── Behaviour open (OS-L3) ─────────────────────────────────────────────────
+const beh = (more = {}) => ({ has: true, enabled: true, label: 'x', waiting: false, ...more })
+test('Behaviour: Turn off becomes Turn on in the same place, the focus with it', () => {
+  w.state.behavior = beh(); step(24)
+  w.ringItem('behavior').click(); step(2)
+  const places = w.sub().map((b) => `${b.style.left} ${b.style.top}`)
+  w.onRun = () => { w.state.behavior = beh({ waiting: true }) }
+  w.subItem('behavior-off').focus(); w.subItem('behavior-off').click()
+  assert.deepEqual([w.runs[0][0], w.usable()], ['behavior-off', []])
+  w.state.behavior = beh({ enabled: false }); step(12)
+  assert.deepEqual(w.usable(), ['behavior-on', 'behavior-settings', 'behavior-import', 'behavior-remove'])
+  assert.deepEqual(w.sub().map((b) => `${b.style.left} ${b.style.top}`), places)
+  assert.equal(document.activeElement, w.subItem('behavior-on'))
+})
+
+test('Remove asks first: a tap removes nothing; the answer does, and the group then offers Add', () => {
+  w.state.behavior = beh(); step(24)
+  w.ringItem('behavior').click(); step(2)
+  w.choices = [{ value: 'key', label: 'Remove it', danger: true }]
+  w.subItem('behavior-remove').click()
+  assert.equal(w.runs.length, 0)
+  w.onRun = () => { w.state.behavior = beh({ has: false, enabled: false }) }
+  document.body.all('.ohalo-choice')[0].click()
+  assert.deepEqual([w.runs[0][0], w.runs[0][3]], ['behavior-remove', 'key'])
+  assert.deepEqual(w.sub().map((b) => b.dataset.id), ['behavior-add', 'behavior-import'])
+})
+
+test('Settings…, Add… and Import… close the halo and show the panel', () => {
+  for (const [id, b] of [['behavior-settings', beh()], ['behavior-import', beh()], ['behavior-add', beh({ has: false })]]) {
+    w.state.behavior = b; w.halo.openOn(w.node); step(2); w.panel = []; w.runs = []
+    w.ringItem('behavior').click(); step(2)
+    w.subItem(id).click()
+    assert.ok(!w.halo.isOpen(), id)
+    assert.equal(w.runs[0][0], id)
+    assert.deepEqual(w.panel, [[false, { showPanel: true }]], id)
+  }
 })
 
 // ── a press under way ──────────────────────────────────────────────────────

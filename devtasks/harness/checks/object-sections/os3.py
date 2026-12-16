@@ -79,6 +79,7 @@ with sync_playwright() as p:
     # 4. a hidden group, and one that goes while the list is open
     add(pg, {'name': 'gone-soon', 'translation': [0, 0, 0]})
     pg.evaluate("atriumClient.som.getNodeByName('lamp-01').visible = false"); time.sleep(0.5)
+    pg.evaluate("window.__objectHalo_.close()"); time.sleep(0.2)   # an item of the open ring can lie over the crate
     open_on(pg, cdp, t)
     l = open_list(pg)
     check('a hidden group is not offered; an empty one is', bool(l) and l['labels'] == ['gone-soon'], l)

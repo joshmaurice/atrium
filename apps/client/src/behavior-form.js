@@ -408,7 +408,9 @@ export function createBehaviorForm({ elements = {}, deps = {}, gate = null, name
    */
   function reread() {
     if (!state.open || !state.node) return
-    if (state.saving || state.pending) { render(); return }
+    // object-sections OS-L3 — a write left behind by a change of selection isn't
+    // this form's any more: back on its object, its echo is read like any other.
+    if (state.saving || waiting()) { render(); return }
     const node = state.node
     const incoming = node.extras?.atrium?.behavior ?? null
     const mine = unsavedEdit()
@@ -451,6 +453,34 @@ export function createBehaviorForm({ elements = {}, deps = {}, gate = null, name
     // so an arriving list can still be told from a redraw (X2).
     render()
     return true
+  }
+
+  /** A write of this form's is out, for the object it shows now. */
+  const waiting = () => Boolean(state.saving || (state.pending && state.pending.generation === state.generation))
+
+  /**
+   * object-sections OS-L3 — what the ring's Behaviour offers, or null with no
+   * object: about the SAVED value, never a pick that hasn't been saved.
+   */
+  function offered() {
+    if (!state.open || !state.node) return null
+    const saved = state.node.extras?.atrium?.behavior ?? null
+    const { custom, template } = state.baseline   // what was last read (asked every few frames)
+    return {
+      has: Boolean(saved),
+      enabled: Boolean(saved) && saved.enabled !== false,
+      label: !saved ? '' : custom ? CUSTOM_LABEL : TEMPLATE_LABELS[template] ?? '',
+      waiting: waiting(),
+    }
+  }
+
+  /**
+   * OS-L3 — the ring's Turn on and Turn off: Enabled, for the saved value. "None"
+   * picked in the panel and not saved has no Enabled, so that pick is dropped first.
+   */
+  function turn(on) {
+    if (state.saved && !state.custom && state.template === NONE_LABEL) readStored(state.node)
+    return setEnabled(on)
   }
 
   function bump() {
@@ -685,6 +715,7 @@ export function createBehaviorForm({ elements = {}, deps = {}, gate = null, name
     let seq
     try { seq = deps.write?.sendField?.(state.node.name, 'extras.atrium.behavior', null) } catch (error) {
       state.error = error?.message ?? String(error)
+      deps.showError?.(state.error)   // OS-L3: from the ring the panel is out of sight
       render()
       return null
     }
@@ -734,6 +765,8 @@ export function createBehaviorForm({ elements = {}, deps = {}, gate = null, name
     let seq
     try { seq = deps.write?.sendField?.(state.node.name, 'extras.atrium.behavior', value) } catch (error) {
       state.error = error?.message ?? String(error)
+      state.enabled = state.saved.enabled !== false
+      deps.showError?.(state.error)
       render()
       return null
     }
@@ -757,6 +790,8 @@ export function createBehaviorForm({ elements = {}, deps = {}, gate = null, name
     if (pending.generation !== state.generation) { cancelSequence(); return true }
     if (kind !== 'edit:accepted') {
       state.error = message.message || message.reason || 'the server refused the behaviour'
+      // a refused Enabled is still what was saved, and its button says so
+      if (pending.stage === 'enabled') state.enabled = state.saved ? state.saved.enabled !== false : true
       deps.showError?.(state.error)
       bump()
       render()
@@ -1198,7 +1233,7 @@ export function createBehaviorForm({ elements = {}, deps = {}, gate = null, name
   }
 
   return {
-    wire, open, close, render, reset, save, remove, setEnabled, onAnswer, reread,
+    wire, open, close, render, reset, save, remove, setEnabled, onAnswer, reread, offered, turn,
     onTemplateChange, onParamChange, onClipStatusChange,
     get state() { return state },
     get openState() { return state.open },

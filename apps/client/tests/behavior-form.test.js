@@ -920,3 +920,76 @@ test('4d G6/Q3 — with no asker available the form declines rather than enablin
   form.setEnabled(true)
   assert.equal(form.state.enabled, false, 'no window.confirm in this run: declined')
 })
+
+// ── object-sections OS-L3: what the ring's Behaviour reads and runs ─────────
+
+/** A node with a saved template, on or off, and the client's echo of each write. */
+function savedOne({ enabled = true } = {}) {
+  const value = { ...templateGraph('select-visibility', { target: OWN, action: 'toggle' }, { ownId: OWN }), enabled }
+  const node = makeNode({ name: 'cube', id: OWN, behavior: value })
+  const other = makeNode({ name: 'other', id: OTHER })
+  const s = setup({ nodes: [node, other], selected: node })
+  const errors = []
+  s.deps.showError = (text) => errors.push(text)
+  s.form.open(node)
+  const echo = () => { node.extras.atrium.behavior = s.calls.sendField.at(-1)[2]; s.form.reread() }
+  return { ...s, node, other, value, errors, echo }
+}
+
+test('OS-L3 — offered() is the saved value: on, off, none, and nothing with no object', () => {
+  const s = savedOne()
+  assert.deepEqual(s.form.offered(), { has: true, enabled: true, label: 'On select: show or hide', waiting: false })
+  s.form.onTemplateChange('select-light')
+  assert.equal(s.form.offered().label, 'On select: show or hide', 'a pick that is not saved is not offered')
+  s.setSelected(s.other); s.form.open(s.other)
+  assert.deepEqual(s.form.offered(), { has: false, enabled: false, label: '', waiting: false })
+  s.form.close()
+  assert.equal(s.form.offered(), null)
+})
+
+test('OS-L3 — Turn off changes when the server answers, and waits until then', () => {
+  const s = savedOne()
+  s.form.turn(false)
+  assert.deepEqual([s.form.offered().enabled, s.form.offered().waiting], [true, true])
+  assert.deepEqual(s.calls.sendField, [['cube', 'extras.atrium.behavior', { ...s.value, enabled: false }]])
+  s.echo(); s.accept(s.seq())
+  assert.deepEqual([s.form.offered().enabled, s.form.offered().waiting], [false, false])
+})
+
+test('OS-L3 — a refused Turn off: still on, in the panel too, and the reason is said', () => {
+  const s = savedOne()
+  s.form.turn(false)
+  s.form.onAnswer('edit:rejected', { seq: s.seq(), message: 'no' })
+  assert.deepEqual([s.form.offered().enabled, s.form.offered().waiting], [true, false])
+  assert.equal(s.elements.enabled.textContent, 'Enabled')
+  assert.deepEqual(s.errors, ['no'])
+})
+
+test('OS-L3 — a write that can\'t be sent says why, for Turn off and Remove', () => {
+  const s = savedOne()
+  s.deps.write.sendField = () => { throw new Error('World not loaded') }
+  s.form.turn(false); s.form.remove()
+  assert.deepEqual(s.errors, ['World not loaded', 'World not loaded'])
+  assert.equal(s.elements.enabled.textContent, 'Enabled')
+  assert.equal(s.form.offered().waiting, false)
+})
+
+test('OS-L3 — "None" picked and not saved: Turn off still turns off what is saved', () => {
+  const s = savedOne()
+  s.form.onTemplateChange(NONE_LABEL)
+  assert.equal(s.form.setEnabled(false), null, 'the panel has no Enabled there, as before')
+  s.form.turn(false)
+  assert.equal(s.calls.sendField[0][2].enabled, false)
+})
+
+test('OS-L3 — another object and back while the answer is out: not waiting there, and then up to date', () => {
+  const s = savedOne()
+  s.form.turn(false)
+  s.setSelected(s.other); s.form.open(s.other)
+  assert.equal(s.form.offered().waiting, false, 'the other object waits for nothing')
+  s.setSelected(s.node); s.form.open(s.node)
+  s.echo(); s.accept(s.seq())
+  assert.deepEqual([s.form.offered().enabled, s.form.offered().waiting], [false, false])
+  assert.equal(s.form.state.saved.enabled, false, 'what the next write is made from')
+  assert.equal(s.elements.enabled.textContent, 'Disabled')
+})

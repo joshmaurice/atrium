@@ -1,7 +1,8 @@
 # Pre-brief: object sections (round "object-sections", OS)
 
-**Draft 0.8, 2026-12-16: Animation, step 3's first half (§15 to §17), is RELEASED: on DEV, MAIN and
-PROD at `1bd5672`. Next: Behaviour, its other half.** Draft 0.7: steps 1 and 2 and Add to released at
+**Draft 0.9, 2026-12-16: Behaviour, step 3's other half, is BUILT (§18) and waits for the operator on
+DEV.** Draft 0.8: Animation, its first half (§15 to §17), released on DEV, MAIN and PROD at `1bd5672`.
+Draft 0.7: steps 1 and 2 and Add to released at
 `a52c6ab`. Draft 0.6: steps 1 (Grouping, §9) and 2 (the number box, §10) and Add to (OS-D6, §11) are built, and Claude Duet's findings fixed (§12, §13). Draft 0.3: the operator accepts OS-L1 (C), OS-L2 and the rest. Draft 0.2 (the operator's notes on 0.1: Details, the number box, snapping, scaling all three). For branch `claude/object-sections`, from
 `claude/halo-groups` at `1591fbf` (`main` at `09ad42b` plus one notes-only commit).
 Read with `PREBRIEF-halo-groups.md` and `NOTES-2026-12-13-halo-groups-and-agenda.md`.
@@ -278,7 +279,8 @@ S-1 fix (`REVIEW-object-sections-duet.md`, second part): fixed, with three findi
   detached, worked, and PROD was given the same way:
   `setsid nohup atrium-deploy-gate "dev <sha>" > /root/atrium-dev-deploy.log 2>&1 < /dev/null &`,
   then `tail -f` the log.
-- **Not started:** Behaviour (the rest of step 3), then steps 4 and 5 (§8).
+- **Built, not released:** Behaviour, the rest of step 3 (§18).
+- **Not started:** steps 4 and 5 (§8).
 
 ## 15. Step 3, first half, built: Animation (OS-L4, 2026-12-15)
 *As first built. §17 changed how Play and Stop are shown: both are always there, one dimmed.*
@@ -347,3 +349,40 @@ against the code first; all were real.
 - **Checked, all on this code:** client tests 2,159 passed, 1 skipped (eight of the new ones fail on
   `9deafe8`); `os5.py` at three sizes, with S-1, S-2 and N-1 added; `os1.py` to `os4.py` and `hg.py` at
   three sizes; `h2.py` and `s13.py` (desktop, phone); `fixes.py`; scripting-4a `c1.py`, `r2.py`.
+
+## 18. Step 3, second half, built: Behaviour (OS-L3, 2026-12-16)
+- **On the ring**, in Edit, after Hide / Show and Animation: **Behaviour**, a group, on every object.
+  With one saved: **Turn off** or **Turn on**, **Settings…**, **Import…**, **Remove…**. With none:
+  **Add…** and **Import…**. It stays open and follows what changes, like Animation (`live`, `stay`),
+  and everything in it is dimmed while an answer is out.
+- **OS4 holds:** Turn off, Turn on and Remove go through the panel's own code, and a custom graph's
+  Turn on asks the panel's own question. The ring is about what is SAVED, never a pick in the panel
+  that hasn't been. No server or protocol change.
+- **Settings…, Add… and Import…** open the Edit panel scrolled to its Behaviour section; Import… opens
+  the importer there too, and leaves it alone if it is open already, so a mapping isn't lost.
+- **For the operator to judge (Claude's choices):**
+  1. **"Turn off" and "Turn on", not "On / Off":** the item says what a tap does, as Hide / Show do.
+  2. **Remove asks first** (a list with one answer, "Remove it"), which the panel doesn't: Undo can't bring
+     a behaviour back, and on a ring a tap can land on a neighbour. If another owner changes the
+     behaviour while it asks, it isn't removed, and a message says so.
+  3. **"Import…", not "Import a graph…":** the longer name is cut off at the ring's size.
+  4. **Settings opens the whole Edit panel**, as Details does. A panel of its own belongs with step 5.
+  5. The icons: a lightning bolt, the power sign, sliders, a plus, an arrow into a tray, a bin.
+- **The ring is one longer until step 5:** 8 on a plain object, 7 once Details goes (§5).
+- **Fixed on the way, all older than this round:**
+  - The panel's Behaviour picker ran past the panel's edge and took "Import a graph…" out of sight with it.
+    The section now fits, and the button has a line of its own.
+  - A refused Enabled left its button showing what was asked for and not what is saved.
+  - Enabled pressed, then another object and back before the answer: the form kept the old value, and
+    its next write would have been made from it.
+- **Code:** `behaviorItems` (`halo-model.js`); `offered`, `turn` (`behavior-form.js`); `haloBehavior`,
+  `haloShowBehavior`, `haloRun`, `haloChoices` (`app.js`); `PANELS`, six drawings (`object-halo.js`).
+- **Two older checks changed:** `hg.py` expects Behaviour's group mark too; `os3.py` closes the ring before a
+  long press on the crate, since with one more item the press landed on the ring.
+- **Checked:** client tests 2,172 passed, 1 skipped; the new `os6.py` at three sizes (a template added, off
+  and on, a slow answer, a refusal, a second owner, Remove, an imported graph and its question, a
+  visitor, the keyboard); `os1.py` to `os5.py` and `hg.py` at three sizes; `h2.py` and `s13.py` (desktop,
+  phone); `fixes.py`; scripting-4b-2 `f1.py`, `f1b.py`, `f2.py`, `f3.py`, `r7.py`, compared with the same on
+  `1bd5672`'s code. `f1.py`, `f1b.py` and `f2.py` stop at their last part on both: the harness server answers
+  500 to the lights world, so the light template wasn't checked in a browser here. A real phone and
+  a real file chooser weren't tried.

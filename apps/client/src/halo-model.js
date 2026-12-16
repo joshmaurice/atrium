@@ -187,6 +187,8 @@ export function arcLayout(n, { fromGear = false, size = 54, gap = 4 } = {}) {
  * @property {boolean|null} [visible]  the Visible checkbox, or null when it has none
  * @property {object|null} [animation] a model's clip controls, as `offered()` gives them
  *                                     (`model-animation-panel.js`), or null
+ * @property {object|null} [behavior]  its saved behaviour, as `offered()` gives it
+ *                                     (`behavior-form.js`), or null where it can't have one
  * @property {boolean} [hasAction]     the object answers a tap (Use)
  * @property {boolean} [showGoNear]    out of reach, or looks small (R19, R24)
  */
@@ -247,6 +249,36 @@ export function animationItems(a) {
   return [{ ...groupItem('animation', '▤', 'Animation', 'Play it, stop it, or choose what it plays', items), drawing: 'animation', live: true }]
 }
 
+/**
+ * object-sections OS-L3 — Behaviour. With one saved: Turn off or Turn on (one item
+ * that switches, named for what a tap does, like Hide / Show), Settings…, Import…
+ * and Remove…; with none: Add… and Import…. Settings, Add and Import open the
+ * panel; Remove asks first, because Undo doesn't bring a behaviour back. All are
+ * dimmed while an answer is out.
+ * @param {object|null} b  the form's `offered()`
+ * @returns {object[]}     no item, or the group
+ */
+export function behaviorItems(b) {
+  if (!b) return []
+  const item = (id, drawing, icon, label, title, more = {}) => ({ id, icon, label, title, kind: 'run', enabled: !bool(b.waiting), drawing, stay: true, ...more })
+  const panel = { kind: 'sheet', stay: false }
+  const on = bool(b.enabled)
+  const items = bool(b.has)
+    ? [
+        on ? item('behavior-off', 'power', '⏻', 'Turn off', 'It is on. Turn it off, and keep it for later')
+          : item('behavior-on', 'power', '⏻', 'Turn on', 'It is off. Turn it on'),
+        item('behavior-settings', 'settings', '☰', 'Settings', 'Change what it does, or read its log', panel),
+        item('behavior-import', 'import', '⇩', 'Import', 'Import a graph from a file, in place of what it does now', panel),
+        item('behavior-remove', 'remove', '✕', 'Remove', 'Remove its behaviour. It asks first', { kind: 'sheet', choose: true, heading: 'Remove its behaviour?' }),
+      ]
+    : [
+        item('behavior-add', 'add', '+', 'Add', 'Choose something for it to do', panel),
+        item('behavior-import', 'import', '⇩', 'Import', 'Import a graph from a file', panel),
+      ]
+  const now = bool(b.has) ? `${b.label || 'It has a behaviour'} (${on ? 'on' : 'off'})` : 'Make it do something, by itself or when tapped'
+  return [{ ...groupItem('behavior', '⚡', 'Behaviour', now, items), drawing: 'behavior', live: true }]
+}
+
 /** What a halo draws of its items, as one string: a change means drawing them again. */
 export function itemsKey(items) {
   return JSON.stringify(flatItems(items).map((i) => [i.id, i.title, i.enabled !== false, bool(i.pressed)]))
@@ -293,6 +325,7 @@ export function objectItems(s) {
     if (s.visible === true) add('hide', '◌', 'Hide', 'Hide it from everyone')
     if (s.visible === false) add('show', '●', 'Show', 'Show it again')
     items.push(...animationItems(s.animation))
+    items.push(...behaviorItems(s.behavior))
     if (bool(s.hasAction)) add('use', '☝', 'Use', 'Do what it does when tapped')
     add('details', '☰', 'Details', 'Its name, numbers, model, animation and behaviour', 'sheet')
     if (bool(s.showGoNear)) add('near', '➜', 'Go near', 'Move yourself close to it')

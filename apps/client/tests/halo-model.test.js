@@ -241,6 +241,29 @@ describe('the object halo (§4)', () => {
     const all = [anim('stopped'), anim('playing'), anim('ended'), anim('stopped', { loop: true }), anim('stopped', { waiting: true }), null]
     assert.equal(new Set(all.map(key)).size, all.length)
   })
+  // the form's `offered()`, as behavior-form.js gives it
+  const beh = (more = {}) => ({ has: true, enabled: true, label: 'On select: show or hide', waiting: false, ...more })
+  const none = { has: false, enabled: false, label: '', waiting: false }
+  const behavior = (b) => objectItems({ ...owner, behavior: b }).find((i) => i.id === 'behavior')
+  test('OS-L3: Behaviour is after Animation, in Edit only, and only where the form is open', () => {
+    const s = { ...owner, animation: anim('stopped'), behavior: beh(), hasAction: true }
+    assert.deepEqual(ids(objectItems(s)), ['arrange', 'duplicate', 'copy', 'group', 'hide', 'animation', 'behavior', 'use', 'details', 'delete'])
+    assert.equal(behavior(null), undefined)
+    assert.ok(!flatItems(objectItems({ ...s, mode: 'inspect' })).some((i) => i.id.startsWith('behavior')), 'never a visitor\'s')
+  })
+  test('OS-L3: with one: off or on, Settings…, Import…, Remove…; with none: Add…, Import…', () => {
+    assert.deepEqual(behavior(beh()).items.map(itemLabel), ['Turn off', 'Settings…', 'Import…', 'Remove…'])
+    assert.deepEqual(behavior(beh({ enabled: false })).items.map(itemLabel), ['Turn on', 'Settings…', 'Import…', 'Remove…'])
+    assert.deepEqual(behavior(none).items.map(itemLabel), ['Add…', 'Import…'])
+    assert.deepEqual(ids(behavior(beh()).items), ['behavior-off', 'behavior-settings', 'behavior-import', 'behavior-remove'])
+    assert.ok(behavior(beh()).items.at(-1).choose, 'Remove asks first')
+  })
+  test('OS-L3: while an answer is out all are dimmed, and the group still opens; a change is drawn', () => {
+    const out = behavior(beh({ waiting: true }))
+    assert.ok(out.enabled && out.items.length === 4 && out.items.every((i) => i.enabled === false))
+    const all = [beh(), beh({ enabled: false }), beh({ waiting: true }), beh({ label: 'Custom graph' }), none, null]
+    assert.equal(new Set(all.map((b) => itemsKey(objectItems({ ...owner, behavior: b })))).size, all.length)
+  })
   test('no mode: no items', () => {
     assert.deepEqual(objectItems({}), [])
   })

@@ -661,6 +661,17 @@
     background: #222; border: 1px solid #444; color: #e2e8f0;
     padding: 4px 8px; border-radius: 4px;
   }
+  /* object-sections OS-L3 — the same for the Behaviour section, which the ring now
+     opens: the picker ran past the panel's edge and took "Import a graph…" with it.
+     The button has a line of its own, under the picker. */
+  #edit-panel #ep-behavior-row { flex-wrap: wrap; }
+  #edit-panel #ep-behavior-row select { flex: 1 1 calc(100% - 62px); max-width: calc(100% - 62px); }
+  #edit-panel #ep-behavior-row select, #edit-panel #ep-behavior-params select, #edit-panel #ep-import-panel select {
+    min-width: 0; background: #222; border: 1px solid #444; color: #e2e8f0; padding: 4px 8px; border-radius: 4px;
+  }
+  #edit-panel #ep-behavior-params select, #edit-panel #ep-import-panel select { flex: 1 1 auto; max-width: 100%; }
+  #edit-panel #ep-import-open { margin-left: 62px; padding: 3px 8px; font-size: 11px; }
+  #edit-panel #ep-import-file { min-width: 0; flex: 1 1 auto; font-size: 11px; }
   #edit-panel .ep-actions { margin-top: 6px; margin-bottom: 0; }
   #edit-panel .ep-buttons button:disabled { opacity: 0.45; cursor: default; }
   #edit-panel .ep-buttons button.ep-danger:not(:disabled) { border-color: #7f1d1d; color: #fca5a5; }
@@ -818,6 +829,7 @@
   .ohalo-choice-name { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
   .ohalo-choice-path { display: block; margin-top: 2px; font-size: 11px; color: #94a3b8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .ohalo-choice-out { background: transparent; border-style: dashed; color: #cbd5e1; }
+  .ohalo-choice-danger { border-color: #ef4444; }
   .ohalo-choice[aria-current] { border-color: #c4b5fd; background: #5b21b6; }
   .ohalo-choice:hover { border-color: #7c3aed; background: rgba(46,16,101,0.96); }
   /* halo-groups HG4 — a pure group's mark: a ring of small circles round its rim */

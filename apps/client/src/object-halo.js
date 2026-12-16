@@ -60,6 +60,13 @@ const DRAWINGS = Object.freeze({
   stop: { rects: [{ x: 5.5, y: 5.5, width: 13, height: 13, rx: 1.5 }], path: '' },
   loop: { rects: [], path: 'M4 11A8 8 0 0 1 18.2 7L20 9M20 4V9H15M20 13A8 8 0 0 1 5.8 17L4 15M4 20V15H9' },
   'choose-clip': { rects: [], path: 'M3 5H21M3 12H10M3 19H10M14 10.5L21 15L14 19.5Z' },
+  // OS-L3 — Behaviour: a lightning bolt; on and off, its settings, add, import, remove
+  behavior: { rects: [], path: 'M13.5 1.5L4.5 13.5H11L9.5 22.5L19.5 9.5H12.5Z' },
+  power: { rects: [], path: 'M12 2.5V11M7 5.5A8.2 8.2 0 1 0 17 5.5' },
+  settings: { rects: [{ x: 13, y: 2.5, width: 4, height: 5, rx: 1 }, { x: 6, y: 9.5, width: 4, height: 5, rx: 1 }, { x: 14.5, y: 16.5, width: 4, height: 5, rx: 1 }], path: 'M2 5H13M17 5H22M2 12H6M10 12H22M2 19H14.5M18.5 19H22' },
+  add: { rects: [], path: 'M12 4V20M4 12H20' },
+  import: { rects: [], path: 'M12 2.5V15M12 15L7 10M12 15L17 10M3 15V21H21V15' },
+  remove: { rects: [], path: 'M3.5 6H20.5M9 6V3H15V6M5.5 6L6.7 21H17.3L18.5 6M10 10V17M14 10V17' },
 })
 /** An item's icon: its drawing where it names one we have, else its character. */
 function glyph(it) {
@@ -88,7 +95,9 @@ function glyph(it) {
 /** Each halo button's item (HG1: a group button opens its ring, however it's asked). */
 const haloItemOf = new WeakMap()
 
-const CLOSES = new Set(['move', 'rotate', 'scale', 'details', 'about', 'near', 'use', 'delete', 'rename'])
+/** Items that open the panel: the halo closes, and the panel is in sight again. */
+const PANELS = new Set(['details', 'about', 'behavior-add', 'behavior-settings', 'behavior-import'])
+const CLOSES = new Set([...PANELS, 'move', 'rotate', 'scale', 'near', 'use', 'delete', 'rename'])
 const REDRAWS = new Set(['duplicate', 'copy', 'group', 'ungroup', 'hide', 'show', 'go-in', 'go-out'])
 
 /**
@@ -103,7 +112,7 @@ const REDRAWS = new Set(['duplicate', 'copy', 'group', 'ungroup', 'hide', 'show'
  * @param {(node: object, mode: string) => object} deps.stateFor          ObjectHaloState minus showGoNear
  * @param {(node: object) => {inReach: boolean, small: boolean}|null} deps.reachFor  R24
  * @param {(id: string, node: object, point: {x:number,y:number}|null, choice?: any) => void} deps.run
- * @param {(id: string, node: object) => {note: string, choices: {label: string, path?: string, out?: boolean, current?: boolean, value: any}[]}} deps.choicesFor  what an item with `choose` offers (OS-D6)
+ * @param {(id: string, node: object) => {note: string, choices: {label: string, path?: string, out?: boolean, current?: boolean, danger?: boolean, value: any}[]}} deps.choicesFor  what an item with `choose` offers (OS-D6)
  * @param {() => object|null} deps.currentSelection
  * @param {() => void} deps.closeCornerHalo
  * @param {() => boolean} deps.cornerHaloOpen
@@ -422,11 +431,11 @@ export function createObjectHalo(deps) {
       refreshOpen()
       return
     }
-    if (CLOSES.has(it.id)) close({ keep: it.id === 'details' || it.id === 'about' || it.id === 'rename' })
+    if (CLOSES.has(it.id)) close({ keep: PANELS.has(it.id) || it.id === 'rename' })
     else if (stack.length) closeCards()   // a verb from inside a group: back to the ring, redrawn below
     deps.run(it.id, n, p)
     if (REDRAWS.has(it.id) && node) redraw()
-    if (it.id === 'details' || it.id === 'about') deps.onOpenChange(false, { showPanel: true })
+    if (PANELS.has(it.id)) deps.onOpenChange(false, { showPanel: true })
   }
 
   /**
@@ -796,7 +805,7 @@ export function createObjectHalo(deps) {
     for (const c of choices) {
       // Duet's N-11: its own name first, where it is under it; `out` (no group) is
       // drawn unlike any group, whatever a group is called
-      const b = el('button', { class: 'ohalo-choice' + (c.out ? ' ohalo-choice-out' : ''), type: 'button', title: c.path ? `${c.path} › ${c.label}` : c.label })
+      const b = el('button', { class: 'ohalo-choice' + (c.out ? ' ohalo-choice-out' : '') + (c.danger ? ' ohalo-choice-danger' : ''), type: 'button', title: c.path ? `${c.path} › ${c.label}` : c.label })
       b.append(el('span', { class: 'ohalo-choice-name' }, c.label))
       if (c.path) b.append(el('span', { class: 'ohalo-choice-path' }, `in ${c.path}`))
       if (c.current) {   // OS-L4: the clip it has now (N-6: said in its name too)
@@ -807,7 +816,7 @@ export function createObjectHalo(deps) {
         e.stopPropagation()
         if (!press.canClick(performance.now())) return
         const p = openPoint ? { ...openPoint } : null
-        if (it.stay) popCard()   // OS-L4: back to Animation, to play it
+        if (it.stay) popCard()   // OS-L4: back to Animation, to play it (OS-L3: to Behaviour)
         else closeCards()
         deps.run(it.id, n, p, c.value)
         if (it.stay) refreshOpen()

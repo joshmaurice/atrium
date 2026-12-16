@@ -6251,7 +6251,31 @@ function haloObjectState(node, mode) {
     canAddTo: haloCanAddTo(),
     visible: epVisible && haloUsable(epVisible) ? epVisible.checked : null,
     animation: node === selected ? animationControls?.offered() ?? null : null,   // OS-L4
+    behavior: haloBehavior(node),   // OS-L3
   }
+}
+
+/** OS-L3 — the Behaviour form's own view of it; the importer's Save is a wait too. */
+function haloBehavior(node) {
+  const b = node && node === selected ? behaviorForm?.offered() ?? null : null
+  return b && importPanel?.state.saving ? { ...b, waiting: true } : b
+}
+
+/** A behaviour as one string, so Remove removes only the one it asked about. */
+const behaviorKey = (node) => JSON.stringify(node?.extras?.atrium?.behavior ?? null)
+
+/**
+ * OS-L3 — the panel, scrolled to its Behaviour section (Add, Settings), with the
+ * importer open in it (Import). The importer is left as it is if it is open:
+ * opening it again would clear what has been mapped.
+ */
+function haloShowBehavior({ importing = false } = {}) {
+  if (importing && !importPanel?.openState) epImportOpen?.click()
+  requestAnimationFrame(() => {   // once the panel is in sight again
+    if (!editPanel || !epBehaviorRow) return
+    editPanel.scrollTop += epBehaviorRow.getBoundingClientRect().top - editPanel.getBoundingClientRect().top - 10
+    ;(importing ? epImportFile : epBehaviorTemplate)?.focus({ preventScroll: true })
+  })
 }
 
 /**
@@ -6278,6 +6302,10 @@ function haloChoices(id, node) {
     const a = node === selected ? animationControls?.offered() : null
     if (!a?.clips.length) return { note: 'Its clips aren’t there just now. Try again in a moment.', choices: [] }
     return { note: a.state === 'clip-missing' ? a.text : '', choices: a.clips.map((c) => ({ value: c, label: c, current: c === a.clip })) }
+  }
+  if (id === 'behavior-remove') {
+    if (!haloBehavior(node)?.has) return { note: 'It has no behaviour any more.', choices: [] }
+    return { note: 'Undo can’t bring it back. Turn off keeps it for later.', choices: [{ value: behaviorKey(node), label: 'Remove it', danger: true }] }
   }
   if (id !== 'add-to' || node !== selected || !haloUsable(epMoveTo)) return { note: 'Not possible just now. Try again in a moment.', choices: [] }
   buildMoveOptions()
@@ -6404,6 +6432,19 @@ function haloRun(id, node, point, choice) {
       else if (choice !== a.clip) animationControls.change(choice)
       return
     }
+    case 'behavior-on': case 'behavior-off': case 'behavior-remove': {
+      // OS-L3, OS4 — the panel's own Enabled (with its question) and Remove
+      const b = haloBehavior(node)
+      if (!b || b.waiting) { showEditError('Not possible just now. Try again in a moment.'); return }
+      clearEditError()
+      if (id === 'behavior-remove') {
+        if (b.has && behaviorKey(node) !== choice) showEditError('Its behaviour has just changed, so it wasn’t removed. Look again first.')
+        else if (b.has) behaviorForm.remove()
+      } else if (b.has && b.enabled !== (id === 'behavior-on')) behaviorForm.turn(id === 'behavior-on')
+      return
+    }
+    case 'behavior-add': case 'behavior-settings': return haloShowBehavior()
+    case 'behavior-import': return haloShowBehavior({ importing: true })
     case 'hide': case 'show': {
       if (epVisible && haloUsable(epVisible) && epVisible.checked !== (id === 'show')) epVisible.click()
       return
