@@ -264,6 +264,18 @@ describe('the object halo (§4)', () => {
     const all = [beh(), beh({ enabled: false }), beh({ waiting: true }), beh({ label: 'Custom graph' }), none, null]
     assert.equal(new Set(all.map((b) => itemsKey(objectItems({ ...owner, behavior: b })))).size, all.length)
   })
+  test('OS-L5: Destination is a plain item, on a teleporter only, in Edit only, dimmed while it can’t be changed', () => {
+    const s = { ...owner, behavior: none, destination: { label: 'me / room', waiting: false } }
+    assert.deepEqual(ids(objectItems(s)), ['arrange', 'duplicate', 'copy', 'group', 'hide', 'behavior', 'destination', 'details', 'delete'])
+    const d = (more) => objectItems({ ...s, ...more }).find((i) => i.id === 'destination')
+    assert.equal(itemLabel(d()), 'Goes to…')
+    assert.match(d().title, /me \/ room/)
+    assert.ok(!isGroupItem(d()) && d().enabled)
+    assert.equal(d({ destination: { label: 'me / room', waiting: true } }).enabled, false)
+    assert.equal(d({ destination: null }), undefined)
+    assert.equal(d({ mode: 'inspect' }), undefined, 'never a visitor\'s')
+    assert.notEqual(itemsKey([d()]), itemsKey([d({ destination: { label: 'Commons', waiting: false } })]), 'another destination is drawn')
+  })
   test('no mode: no items', () => {
     assert.deepEqual(objectItems({}), [])
   })

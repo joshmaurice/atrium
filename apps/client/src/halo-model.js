@@ -189,6 +189,8 @@ export function arcLayout(n, { fromGear = false, size = 54, gap = 4 } = {}) {
  *                                     (`model-animation-panel.js`), or null
  * @property {object|null} [behavior]  its saved behaviour, as `offered()` gives it
  *                                     (`behavior-form.js`), or null where it can't have one
+ * @property {{ label: string, waiting: boolean }|null} [destination]  a teleporter's: where it
+ *                                     goes, in words, and whether it can't be changed just now
  * @property {boolean} [hasAction]     the object answers a tap (Use)
  * @property {boolean} [showGoNear]    out of reach, or looks small (R19, R24)
  */
@@ -279,6 +281,18 @@ export function behaviorItems(b) {
   return [{ ...groupItem('behavior', '⚡', 'Behaviour', now, items), drawing: 'behavior', live: true }]
 }
 
+/**
+ * object-sections OS-L5 — Destination…, a plain item, on a teleporter only. It
+ * opens the card with the world list and the address box (`destination-card.js`).
+ * It is called "Goes to…" on the ring: "Destination…" is cut off at the ring's size.
+ * @param {{ label: string, waiting: boolean }|null} d
+ * @returns {object[]}  no item, or the one
+ */
+export function destinationItems(d) {
+  if (!d) return []
+  return [{ id: 'destination', icon: '⚑', label: 'Goes to', title: `Its destination: ${d.label}. Change it`, kind: 'sheet', enabled: !bool(d.waiting), drawing: 'destination' }]
+}
+
 /** What a halo draws of its items, as one string: a change means drawing them again. */
 export function itemsKey(items) {
   return JSON.stringify(flatItems(items).map((i) => [i.id, i.title, i.enabled !== false, bool(i.pressed)]))
@@ -326,6 +340,7 @@ export function objectItems(s) {
     if (s.visible === false) add('show', '●', 'Show', 'Show it again')
     items.push(...animationItems(s.animation))
     items.push(...behaviorItems(s.behavior))
+    items.push(...destinationItems(s.destination))
     if (bool(s.hasAction)) add('use', '☝', 'Use', 'Do what it does when tapped')
     add('details', '☰', 'Details', 'Its name, numbers, model, animation and behaviour', 'sheet')
     if (bool(s.showGoNear)) add('near', '➜', 'Go near', 'Move yourself close to it')

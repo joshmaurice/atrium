@@ -8,8 +8,8 @@ import { Stage, PointerInputBridge, initDocumentView, createSkyLoader, buildAvat
 import { register, login, logout, me } from './auth.js'
 import { computeWsUrl, guestStartUrl, buildWorldWsUrl, resolveWorldAddress, isValidDestination, shouldUseFileBase, sameOriginAsAccount } from './wsUrl.js'
 import { createTeleportTrigger, TELEPORT_TRIGGER_RADIUS, nearSpawn, padNearSpawn } from './teleport-trigger.js'
-import { isTeleporter, teleporterDestination } from './teleporter-marker.js'
-import { teleporterLabel } from './teleporter-label.js'
+import { isTeleporter, teleporterDestination, DESTINATION_FIELD } from './teleporter-marker.js'
+import { teleporterLabel, truncateMiddle } from './teleporter-label.js'
 import { syncPadLabels } from './pad-labels.js'
 import { teleportFailureMessage, evictionMessage, codeToReason, formatDestination } from './teleport-failure.js'
 import { TransformControls } from 'three/addons/controls/TransformControls.js'
@@ -76,6 +76,7 @@ import { createReconnector, tabMemory, keepAvatarColour, TICK_MS } from './recon
 import { PAD_LABEL_RANGE } from './label-distance.js'                // halo-groups HG7 (N-6)
 import { createNumberBox, NUMBER_BOX_MODES, plainNumber } from './number-box.js'   // object-sections OS-D5, OS-L7
 import { createHaloMessage } from './halo-message.js'   // object-sections S-2
+import { createDestinationCard, destinationCardElements } from './destination-card.js'   // object-sections OS-L5
 import { createWholeScaleHandle, proportionalScale } from './whole-scale.js'   // object-sections OS-L8
 
 /** reconnect — this tab's sessionStorage, or null where the page has none. */
@@ -1413,7 +1414,10 @@ client.on('som:set', ({ nodeName, path, origin }) => {
       if (origin === 'own') editTracker.ownEchoSet(node, path, [...node[path]])
       else editTracker.remoteSet(node, path, [...node[path]])
     }
-    if (isTeleporter(node) || (TRANSFORM_FIELDS.includes(path) && subtreeSome(node, isTeleporter))) {
+    // object-sections OS-L5 — another session's change of a pad's destination is what
+    // an Undo of ours, still on its way, must put back
+    if (path === DESTINATION_FIELD && origin !== 'own') undo.destinationSet(node, teleporterDestination(node))
+    if (isTeleporter(node) || path === DESTINATION_FIELD || (TRANSFORM_FIELDS.includes(path) && subtreeSome(node, isTeleporter))) {
       rebuildPads()
     }
     if (node === selected) refreshEditPanel()
@@ -2050,6 +2054,11 @@ document.addEventListener('keydown', (e) => {
     }
     // Ignore Escape while a save is pending (Z3 — the form's own wait).
     if (teleporterForm?.waitSeq != null) return
+    // object-sections OS-L5 — the destination card, over the view
+    if (destinationCard?.isOpen()) {
+      if (!destinationCard.waiting) destinationCard.close()
+      return
+    }
     // Z2 — the Library grid, before the forms: it is the panel's last-opened
     // section and the only one with no text field to swallow the key.
     if (libraryGrid?.isOpen()) {
@@ -2277,6 +2286,7 @@ let numberBoxFor    = null   // { node, mode } it was last placed for
 let numberBoxEye    = { at: null, still: 0, moved: false }   // S-3: has the camera come to rest?
 let editNoteSeq     = null   // the edit whose message says it was limited (S-1)
 let haloMessage     = null   // S-2: a refusal, where it can be seen
+let destinationCard = null   // object-sections OS-L5: where a teleporter goes (made at the end, with the halos)
 let activeGesture = null   // the handle drag under way (B4)
 let pressDown     = null   // { x, y, onHandle } at the last viewport mousedown
 let pendingRename = null   // { seq, node } while a rename is unanswered
@@ -2384,6 +2394,15 @@ const undo = createEditUndo({
     }
     pendingRename = { seq, node, direction }
     return seq
+  },
+  // object-sections OS-L5 — a teleporter's destination, put back or done again
+  sendDestination: (node, value, direction) => {
+    try {
+      return client.sendField(node.name, DESTINATION_FIELD, value)
+    } catch (err) {
+      showEditError(`Couldn’t ${direction}: ${err.message}`)
+      return null
+    }
   },
   // Y4 — a remove or a re-add through the structure tracker, marked as ours
   structural: (request, direction) => {
@@ -2718,6 +2737,7 @@ function endEditSession() {
   hold.clear()
   structure.reset()
   undo.endSession()
+  destinationCard?.reset()   // object-sections OS-L5
   pendingRename = null
   // Z7 — Edit off closes the Model form too (it lives in the Edit panel).
   if (modelForm?.isOpen()) modelForm.close()
@@ -3546,13 +3566,68 @@ function visibleView() {
  */
 function placeNumberBox({ viewChanged = false } = {}) {
   if (!numberBox?.open || (numberBox.typing && !viewChanged)) return
+  numberBox.place(boxSurroundings())
+}
+
+/** What a box over the view is placed by: what can be seen, the page's controls, the object. */
+function boxSurroundings() {
   const view = viewportEl.getBoundingClientRect()
   const fixed = []
   for (const id of ['hud', 'touch-stick', 'touch-fp', 'halo-cluster', 'reconnect-bar']) {
     const r = document.getElementById(id)?.getBoundingClientRect()
     if (r && r.width > 0 && r.height > 0) fixed.push({ x: r.left - view.left, y: r.top - view.top, w: r.width, h: r.height })
   }
-  numberBox.place({ view: visibleView(), fixed, object: selectionRect(view.width, view.height) })
+  return { view: visibleView(), fixed, object: selectionRect(view.width, view.height) }
+}
+
+// ── Where a teleporter goes (object-sections OS-L5) ─────────────────────
+
+/**
+ * Why a destination can't be sent this moment: an Undo, an add or a delete, or this
+ * object's new name is still out (a send names the object).
+ */
+function destinationHeld(node) {
+  return editDispatchBlocked() || pendingRename?.node === node
+}
+
+/** What the ring's Destination… shows, or null where there is none. */
+function haloDestination(node) {
+  if (!destinationCard || node !== selected || !isTeleporter(node)) return null
+  if (client.som?.getObjectByName(node.name) !== node) return null   // E7: a send would reach another object
+  return {
+    label: truncateMiddle(teleporterLabel(teleporterDestination(node), currentWorldUrl)),
+    waiting: destinationHeld(node) || destinationCard.busy(node),
+  }
+}
+
+/** Destination…: the card, with where it goes now; its Save is one write and one Undo step. */
+function openDestinationCard(node) {
+  const now = haloDestination(node)
+  if (!now || now.waiting) { showEditError('Not possible just now. Try again in a moment.'); return }
+  clearEditError()
+  numberBoxWanted = false   // one box over the view at a time
+  syncNumberBox()
+  destinationCard.open({
+    title: 'Destination',
+    node,
+    value: teleporterDestination(node),
+    send: (to) => {
+      if (!modes.edit || !haloDestination(node) || destinationHeld(node)) return null
+      const seq = client.sendField(node.name, DESTINATION_FIELD, to)
+      undo.registerDestination(seq, { node, to })
+      refreshEditActions()
+      return seq
+    },
+  })
+  destinationCard.place(boxSurroundings())
+}
+
+/** Once a frame: the card follows its teleporter, and goes when it isn't the selection any more. */
+function tickDestinationCard() {
+  const node = destinationCard?.node
+  if (!node) return
+  if (!modes.edit || node !== selected || !isTeleporter(node)) { destinationCard.close(); return }
+  destinationCard.update({ value: teleporterDestination(node), blocked: destinationHeld(node) })
 }
 
 /** S-3 — once a frame: when the camera comes to rest after moving, the box may be over the object. */
@@ -4530,6 +4605,7 @@ client.on('edit:accepted', ({ seq }) => {
   animationControls?.onAccepted(seq)
   // F9 — the Behaviour form's own wait.
   behaviorForm?.onAnswer('edit:accepted', { seq })
+  destinationCard?.onAnswer(seq, 'accepted')   // object-sections OS-L5
   // G6 — and the importer's panel's own wait.
   if (importPanel?.onAnswer('edit:accepted', { seq })) behaviorForm?.render()
   onStructureAnswer(seq, 'accepted')
@@ -4538,6 +4614,7 @@ client.on('edit:rejected', ({ seq, code, message }) => {
   skyPicker?.onRejected(seq, message || code)
   animationControls?.onRejected(seq, message || code)
   behaviorForm?.onAnswer('edit:rejected', { seq, code, message: message || code })
+  destinationCard?.onAnswer(seq, 'rejected', message || code)
   if (importPanel?.onAnswer('edit:rejected', { seq, code, message: message || code })) behaviorForm?.render()
   onStructureAnswer(seq, 'rejected', message || code)
 })
@@ -4545,6 +4622,7 @@ client.on('edit:unknown',  ({ seq }) => {
   skyPicker?.onUnknown(seq)
   animationControls?.onUnknown(seq)
   behaviorForm?.onAnswer('edit:unknown', { seq })
+  destinationCard?.onAnswer(seq, 'unknown')
   if (importPanel?.onAnswer('edit:unknown', { seq })) behaviorForm?.render()
   onStructureAnswer(seq, 'unknown')
 })
@@ -5232,6 +5310,7 @@ function tick(now) {
   // halos-2 §13.2 — over the frame just rendered: the object halo's spotlight
   objectHalo?.afterRender()
   tickNumberBox()
+  tickDestinationCard()
   // Teleporter trigger update (T4): feed avatar position every frame
   if (avatarReady && avatar.localNode) {
     trigger.update(avatar.localNode.translation ?? [0, 0, 0])
@@ -6253,6 +6332,7 @@ function haloObjectState(node, mode) {
     visible: epVisible && haloUsable(epVisible) ? epVisible.checked : null,
     animation: node === selected ? animationControls?.offered() ?? null : null,   // OS-L4
     behavior: haloBehavior(node),   // OS-L3
+    destination: haloDestination(node),   // OS-L5
   }
 }
 
@@ -6449,6 +6529,7 @@ function haloRun(id, node, point, choice) {
     }
     case 'behavior-add': case 'behavior-settings': return haloShowBehavior()
     case 'behavior-import': return haloShowBehavior({ importing: true })
+    case 'destination': return openDestinationCard(node)
     case 'hide': case 'show': {
       if (epVisible && haloUsable(epVisible) && epVisible.checked !== (id === 'show')) epVisible.click()
       return
@@ -6507,6 +6588,7 @@ function haloRun(id, node, point, choice) {
 var haloHiddenPanels = new Set()   // var: setEditMode may run before this line
 function haloOpenChange(open, { showPanel = false } = {}) {
   if (open) {
+    destinationCard?.close()   // OS-L5 — one thing over the view at a time
     for (const p of [editPanel, inspectPanel]) if (p) { p.style.visibility = 'hidden'; haloHiddenPanels.add(p) }
     return
   }
@@ -6551,8 +6633,24 @@ if (HALOS_ON) {
     parent: document.body, pageScale,
     view: () => { const r = viewportEl.getBoundingClientRect(), v = visibleView(); return { ...v, x: v.x + r.left, y: v.y + r.top } },
   })
+  // object-sections OS-L5 — where a teleporter goes
+  destinationCard = createDestinationCard({
+    elements: destinationCardElements(viewportEl),
+    deps: {
+      listWorlds: listTeleporterWorlds,
+      isValidDestination,
+      resolveDestination: (dest) => resolveWorldAddress(dest, currentWorldUrl),
+      labelFor: (dest) => truncateMiddle(teleporterLabel(dest, currentWorldUrl)),
+      showError: (text) => showEditError(text),
+      pageScale,
+    },
+  })
+  window.__destinationCard = destinationCard   // for the harness checks
   // S-3 — a phone's keyboard, a turn, a page zoom or its pan
-  const viewChanged = () => placeNumberBox({ viewChanged: true })
+  const viewChanged = () => {
+    placeNumberBox({ viewChanged: true })
+    if (destinationCard.isOpen()) destinationCard.place(boxSurroundings())
+  }
   window.addEventListener('resize', viewChanged)
   for (const type of ['resize', 'scroll']) window.visualViewport?.addEventListener(type, viewChanged)
   window.__halos = halos   // for the harness checks, like window.atriumClient

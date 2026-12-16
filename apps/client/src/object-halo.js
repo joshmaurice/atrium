@@ -66,6 +66,8 @@ const DRAWINGS = Object.freeze({
   settings: { rects: [{ x: 13, y: 2.5, width: 4, height: 5, rx: 1 }, { x: 6, y: 9.5, width: 4, height: 5, rx: 1 }, { x: 14.5, y: 16.5, width: 4, height: 5, rx: 1 }], path: 'M2 5H13M17 5H22M2 12H6M10 12H22M2 19H14.5M18.5 19H22' },
   add: { rects: [], path: 'M12 4V20M4 12H20' },
   import: { rects: [], path: 'M12 2.5V15M12 15L7 10M12 15L17 10M3 15V21H21V15' },
+  // OS-L5 — Destination: a map pin
+  destination: { rects: [], path: 'M12 22C12 22 19 14.5 19 9A7 7 0 0 0 5 9C5 14.5 12 22 12 22ZM12 6.5A2.5 2.5 0 1 0 12 11.5A2.5 2.5 0 1 0 12 6.5' },
   remove: { rects: [], path: 'M3.5 6H20.5M9 6V3H15V6M5.5 6L6.7 21H17.3L18.5 6M10 10V17M14 10V17' },
 })
 /** An item's icon: its drawing where it names one we have, else its character. */
@@ -97,7 +99,7 @@ const haloItemOf = new WeakMap()
 
 /** Items that open the panel: the halo closes, and the panel is in sight again. */
 const PANELS = new Set(['details', 'about', 'behavior-add', 'behavior-settings', 'behavior-import'])
-const CLOSES = new Set([...PANELS, 'move', 'rotate', 'scale', 'near', 'use', 'delete', 'rename'])
+const CLOSES = new Set([...PANELS, 'destination', 'move', 'rotate', 'scale', 'near', 'use', 'delete', 'rename'])
 const REDRAWS = new Set(['duplicate', 'copy', 'group', 'ungroup', 'hide', 'show', 'go-in', 'go-out'])
 
 /**

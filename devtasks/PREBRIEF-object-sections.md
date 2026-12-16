@@ -1,8 +1,8 @@
 # Pre-brief: object sections (round "object-sections", OS)
 
-**Draft 1.0, 2026-12-16: Behaviour, step 3's other half (§18 to §21), is RELEASED: on DEV, MAIN and PROD
-at `efccd8d`. Next: step 4, Destination… (OS-L5). New objects: Add goes in the planet's halo
-(§22), in step 5.** Draft 0.8: Animation, its first half (§15 to §17), released on DEV, MAIN and PROD at `1bd5672`.
+**Draft 1.1, 2026-12-16: step 4, Destination (§23), is built and waits for the operator's try on DEV. Next:
+step 5 (Details off the ring, Add in the planet's halo, §22).** Draft 1.0: Behaviour, step 3's other half
+(§18 to §21), released on DEV, MAIN and PROD at `efccd8d`. Draft 0.8: Animation, its first half (§15 to §17), released on DEV, MAIN and PROD at `1bd5672`.
 Draft 0.7: steps 1 and 2 and Add to released at
 `a52c6ab`. Draft 0.6: steps 1 (Grouping, §9) and 2 (the number box, §10) and Add to (OS-D6, §11) are built, and Claude Duet's findings fixed (§12, §13). Draft 0.3: the operator accepts OS-L1 (C), OS-L2 and the rest. Draft 0.2 (the operator's notes on 0.1: Details, the number box, snapping, scaling all three). For branch `claude/object-sections`, from
 `claude/halo-groups` at `1591fbf` (`main` at `09ad42b` plus one notes-only commit).
@@ -283,7 +283,8 @@ S-1 fix (`REVIEW-object-sections-duet.md`, second part): fixed, with three findi
 - **Released:** Behaviour and the Loop highlight (§18 to §21), on PROD at `efccd8d` (2026-12-16, by the
   operator, who saw both on DEV). The host's release status says COMPLETE, with DEV, MAIN and PROD all
   there and healthy.
-- **Not started:** steps 4 and 5 (§8). Step 5 includes Add (§22).
+- **Built, not released:** step 4, Destination (§23).
+- **Not started:** step 5 (§8), which includes Add (§22).
 
 ## 15. Step 3, first half, built: Animation (OS-L4, 2026-12-15)
 *As first built. §17 changed how Play and Stop are shown: both are always there, one dimmed.*
@@ -447,3 +448,39 @@ the Edit panel. That would keep the old panel alive for adding.
   4. The sky becomes an item of the world's halo too. Empty groups, Paste, Undo and Redo still need a home.
 - **For step 4:** make Destination…'s world list and address box a card of its own, so Teleporter… in Add can
   use the same card.
+
+## 23. Step 4 built: Destination (OS-L5, 2026-12-16)
+- **On the ring**, in Edit, on a teleporter only, after Behaviour: **Goes to…**, a plain item. It opens a small
+  card over the view, "Destination": where it goes now, in words; a list with the commons and your worlds; an
+  address box; Save and Cancel. Until now a teleporter's destination couldn't be changed at all: you deleted it
+  and made another.
+- **The address box is the one value.** Choosing a world writes its address there, and the list shows the world
+  the box names. The New teleporter form has two fields of which the list silently wins; this doesn't.
+- **Undo didn't cover it (OS-L5's "to check"), and does now:** one Save is one step, "Destination of “Pad”", and
+  Redo works. It puts back what the save replaced, also when another owner's change got in just before it. If
+  someone has changed it since, it isn't undone, and it says so. Undo waits while a Save is out.
+- **Nothing changes until the server has answered.** The pad's label then follows. A refusal shows in the card,
+  with what you typed still there; if the card has closed meanwhile, over the view. While an answer is out, that
+  teleporter's item is dimmed.
+- **Another owner's change** shows in the card at once, and in the box unless you have typed something else.
+- **On the view:** at an edge, clear of the controls and the object, as the number box is (the same code places
+  both), above a phone's keyboard. One of the two at a time; opening a ring, selecting something else or leaving Edit
+  closes it.
+- **No server or protocol change:** the server already took this field.
+- **For the operator to judge (Claude's choices):**
+  1. **"Goes to…" on the ring, not "Destination…":** the longer name is cut off at the ring's size, as "Choose
+     clip…" and "Import a graph…" were. The card and Undo still say Destination.
+  2. The icon: a map pin.
+  3. The list has the focus when the card opens, so a phone's keyboard stays down until the box is tapped.
+- **For step 5:** Teleporter… in Add can open this card with its own title and send; the old New teleporter form
+  can go then. The note about a pad at the arrival point ("Visitors arrive here") isn't in the card yet.
+- **The classic page** (`?bars=classic`) has no ring, so it has no Destination.
+- **Code:** `destination-card.js` (new); `destinationItems` (`halo-model.js`); `registerDestination`,
+  `destinationSet` (`edit-undo.js`); `openDestinationCard`, `tickDestinationCard`, `boxSurroundings` (`app.js`).
+- **Checked:** client tests 2,216 passed, 1 skipped; the new `os7.py` at three sizes (a world picked, an address typed,
+  a bad one, a slow answer, refusals in the card, over the view and of an Undo, a second owner, Undo and Redo, the
+  keys, a phone's keyboard, a world on another server, a visitor); `os1.py` to `os6.py` and `hg.py` at three sizes;
+  `h2.py` and `s13.py` (desktop, phone); `fixes.py`; edit-polish-3 `a.py`, `b.py`, `c.py`, `e.py`, `f.py` (the old form;
+  no page errors where they say). The phone's keyboard is simulated and no real phone was tried.
+- **Seen on the way, not from this step:** `c.py`'s drag of a teleporter onto the arrival point shows no "Visitors arrive
+  here" note. It is the same on the code before this step; whether the check or the note is at fault wasn't looked into.

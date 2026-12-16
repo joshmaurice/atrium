@@ -928,6 +928,32 @@
     #number-box .nb-check input { width: 18px; height: 18px; }
     #number-box .nb-axes button { min-height: 36px; padding: 4px 14px; font-size: 13px; }
   }
+  /* object-sections OS-L5 — where a teleporter goes, at an edge of the view (destination-card.js places it) */
+  #destination-card {
+    position: absolute; left: 0; top: 0; z-index: 10; width: 280px; max-width: calc(100% - 8px); box-sizing: border-box;
+    transform-origin: top left; padding: 8px 10px 10px; overflow-y: auto; overscroll-behavior: contain;
+    background: rgba(10,10,14,0.94); border: 1px solid #7c3aed; border-radius: 12px; color: #e2e8f0; font-size: 12px;
+    touch-action: manipulation;
+  }
+  #destination-card[hidden], #destination-card .dc-now:empty, #destination-card .dc-error:empty { display: none; }
+  #destination-card .dc-head { display: flex; align-items: center; justify-content: space-between; margin: -2px -4px 2px 0; }
+  #destination-card .dc-title { color: #a78bfa; font-weight: 600; font-size: 13px; }
+  #destination-card .dc-close { width: 28px; height: 28px; padding: 0; border-radius: 50%; background: transparent; border: 1px solid transparent; color: #cbd5e1; font-size: 14px; }
+  #destination-card .dc-close:hover { border-color: #7c3aed; }
+  #destination-card .dc-now { color: #cbd5e1; margin-bottom: 6px; overflow-wrap: anywhere; }
+  #destination-card .dc-label { display: block; color: #94a3b8; font-size: 11px; margin: 6px 0 3px; }
+  #destination-card select, #destination-card input {
+    display: block; width: 100%; box-sizing: border-box; padding: 6px; background: #222; border: 1px solid #444; border-radius: 6px; color: #e2e8f0; font-size: 12px;
+  }
+  #destination-card select:focus, #destination-card input:focus { outline: none; border-color: #a78bfa; }
+  #destination-card select:disabled, #destination-card input:read-only { opacity: 0.6; }
+  #destination-card .dc-error { color: #f87171; margin-top: 6px; overflow-wrap: anywhere; }
+  #destination-card .dc-buttons { display: flex; gap: 8px; margin-top: 10px; }
+  @media (pointer: coarse) {
+    #destination-card select, #destination-card input { min-height: 40px; font-size: 16px; }
+    #destination-card .dc-close { width: 40px; height: 40px; margin: -6px -4px -6px 0; }
+    #destination-card .dc-buttons button { min-height: 40px; padding: 4px 18px; font-size: 14px; }
+  }
   .nb-say { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   /* object-sections S-2 — a refusal while the Edit panel is out of sight */
   #halo-message {

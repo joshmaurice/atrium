@@ -8,6 +8,9 @@
 // teleporterDestination(node)  — returns destination string or null
 // ---------------------------------------------------------------------------
 
+/** The leaf a pad's destination is sent as (the server's TELEPORTER_LEAF, `send-policy.js`). */
+export const DESTINATION_FIELD = 'extras.atrium.teleporter.destination'
+
 /**
  * Check whether a SOM node is a valid teleporter pad (T1).
  * True iff node?.extras?.atrium?.teleporter?.destination is a non-empty string.
