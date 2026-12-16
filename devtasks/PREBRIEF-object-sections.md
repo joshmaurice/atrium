@@ -1,7 +1,7 @@
 # Pre-brief: object sections (round "object-sections", OS)
 
-**Draft 1.1, 2026-12-16: step 4, Destination (§23 to §25), is built, tried by the operator on DEV at
-`19d069a`, and checked by Claude Duet, whose findings are fixed (§25). Next: DEV again, MAIN and PROD, then step 5 (Details off the ring, Add in the planet's halo, §22).** Draft 1.0: Behaviour, step 3's other half
+**Draft 1.2, 2026-12-16: step 4, Destination (§23 to §25), is RELEASED: on DEV, MAIN and PROD at
+`224ae71`. Next: step 5, the last (Details off the ring, Add in the planet's halo, §22).** Draft 1.0: Behaviour, step 3's other half
 (§18 to §21), released on DEV, MAIN and PROD at `efccd8d`. Draft 0.8: Animation, its first half (§15 to §17), released on DEV, MAIN and PROD at `1bd5672`.
 Draft 0.7: steps 1 and 2 and Add to released at
 `a52c6ab`. Draft 0.6: steps 1 (Grouping, §9) and 2 (the number box, §10) and Add to (OS-D6, §11) are built, and Claude Duet's findings fixed (§12, §13). Draft 0.3: the operator accepts OS-L1 (C), OS-L2 and the rest. Draft 0.2 (the operator's notes on 0.1: Details, the number box, snapping, scaling all three). For branch `claude/object-sections`, from
@@ -283,7 +283,7 @@ S-1 fix (`REVIEW-object-sections-duet.md`, second part): fixed, with three findi
 - **Released:** Behaviour and the Loop highlight (§18 to §21), on PROD at `efccd8d` (2026-12-16, by the
   operator, who saw both on DEV). The host's release status says COMPLETE, with DEV, MAIN and PROD all
   there and healthy.
-- **Built, not released:** step 4, Destination (§23 to §25); DEV has `19d069a`, from before Duet's findings.
+- **Released:** step 4, Destination (§23 to §25), at `224ae71`.
 - **Not started:** step 5 (§8), which includes Add (§22).
 
 ## 15. Step 3, first half, built: Animation (OS-L4, 2026-12-15)
@@ -520,3 +520,14 @@ the code first.
   above added except N-7 and N-8 (unit tests); S-1, N-3, N-4 and N-5 were each broken again on purpose and `os7.py` caught
   it, and N-1 fails on the code before; `os2.py` and `os4.py` (the number box) at three sizes; `os1.py`, `os3.py`,
   `os5.py`, `os6.py` and `hg.py` (phone); `h2.py` (desktop); edit-polish-3 `b.py` (the old form). No real phone.
+
+## 26. Destination released; what step 5 starts from (2026-12-16)
+On DEV, MAIN and PROD at `224ae71`, all three healthy and recorded (`atrium-release-status`, about 15:05 PT).
+Notes for step 5 that other sections hold, in one place:
+- **Add** in the planet's halo, as accepted: §22. Its Teleporter… uses the destination card: what the card still
+  needs for that is at the end of §25, and the "Visitors arrive here" note isn't in it (§23).
+- **Behaviour** gets a panel of its own, showing only that part; Import… opens the file chooser at once (§19).
+- **Still to decide with the operator:** a home for empty groups, Paste, Undo and Redo, and whether the long press
+  on the ground is wanted (§22).
+- **To look at again** once Details is off: the ring's size with 10 or 11 items on a small phone (§21, §25).
+- **Not looked into:** why `c.py` shows no "Visitors arrive here" note in a drag (§23).
