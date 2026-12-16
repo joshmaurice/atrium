@@ -1,7 +1,7 @@
 # Pre-brief: object sections (round "object-sections", OS)
 
-**Draft 1.1, 2026-12-16: step 4, Destination (§23), is built and waits for the operator's try on DEV. Next:
-step 5 (Details off the ring, Add in the planet's halo, §22).** Draft 1.0: Behaviour, step 3's other half
+**Draft 1.1, 2026-12-16: step 4, Destination (§23, §24), is built, tried by the operator on DEV at
+`19d069a`, and waits for Claude Duet's fresh check. Next: step 5 (Details off the ring, Add in the planet's halo, §22).** Draft 1.0: Behaviour, step 3's other half
 (§18 to §21), released on DEV, MAIN and PROD at `efccd8d`. Draft 0.8: Animation, its first half (§15 to §17), released on DEV, MAIN and PROD at `1bd5672`.
 Draft 0.7: steps 1 and 2 and Add to released at
 `a52c6ab`. Draft 0.6: steps 1 (Grouping, §9) and 2 (the number box, §10) and Add to (OS-D6, §11) are built, and Claude Duet's findings fixed (§12, §13). Draft 0.3: the operator accepts OS-L1 (C), OS-L2 and the rest. Draft 0.2 (the operator's notes on 0.1: Details, the number box, snapping, scaling all three). For branch `claude/object-sections`, from
@@ -283,7 +283,7 @@ S-1 fix (`REVIEW-object-sections-duet.md`, second part): fixed, with three findi
 - **Released:** Behaviour and the Loop highlight (§18 to §21), on PROD at `efccd8d` (2026-12-16, by the
   operator, who saw both on DEV). The host's release status says COMPLETE, with DEV, MAIN and PROD all
   there and healthy.
-- **Built, not released:** step 4, Destination (§23).
+- **On DEV, not released:** step 4, Destination (§23, §24), at `19d069a`.
 - **Not started:** step 5 (§8), which includes Add (§22).
 
 ## 15. Step 3, first half, built: Animation (OS-L4, 2026-12-15)
@@ -484,3 +484,9 @@ the Edit panel. That would keep the old panel alive for adding.
   no page errors where they say). The phone's keyboard is simulated and no real phone was tried.
 - **Seen on the way, not from this step:** `c.py`'s drag of a teleporter onto the arrival point shows no "Visitors arrive
   here" note. It is the same on the code before this step; whether the check or the note is at fault wasn't looked into.
+
+## 24. The operator on DEV: Destination (2026-12-16)
+He tried `19d069a` and asked for the fresh-check prompt. He reported no problem, and didn't speak to the three
+choices in §23 one by one.
+- **Next:** Claude Duet's fresh check (`OUTSIDE-REVIEW-PROMPT-object-sections-destination.md`, pinned to
+  `19d069a`), then MAIN and PROD by the operator, then step 5.
