@@ -1,7 +1,7 @@
 # Pre-brief: object sections (round "object-sections", OS)
 
-**Draft 1.3, 2026-12-16: step 5, part 1, Add in the planet's halo, is built (§27), for the operator to try on
-DEV.** Draft 1.2: step 4, Destination (§23 to §25), released on DEV, MAIN and PROD at `224ae71`. Draft 1.0: Behaviour, step 3's other half
+**Draft 1.3, 2026-12-16: step 5, part 1, Add in the planet's halo, is built (§27), tried by the operator
+on DEV at `f3dde11` (§28), and waits for Claude Duet's fresh check.** Draft 1.2: step 4, Destination (§23 to §25), released on DEV, MAIN and PROD at `224ae71`. Draft 1.0: Behaviour, step 3's other half
 (§18 to §21), released on DEV, MAIN and PROD at `efccd8d`. Draft 0.8: Animation, its first half (§15 to §17), released on DEV, MAIN and PROD at `1bd5672`.
 Draft 0.7: steps 1 and 2 and Add to released at
 `a52c6ab`. Draft 0.6: steps 1 (Grouping, §9) and 2 (the number box, §10) and Add to (OS-D6, §11) are built, and Claude Duet's findings fixed (§12, §13). Draft 0.3: the operator accepts OS-L1 (C), OS-L2 and the rest. Draft 0.2 (the operator's notes on 0.1: Details, the number box, snapping, scaling all three). For branch `claude/object-sections`, from
@@ -284,7 +284,7 @@ S-1 fix (`REVIEW-object-sections-duet.md`, second part): fixed, with three findi
   operator, who saw both on DEV). The host's release status says COMPLETE, with DEV, MAIN and PROD all
   there and healthy.
 - **Released:** step 4, Destination (§23 to §25), at `224ae71`.
-- **Built, not released:** step 5, part 1, Add (§27).
+- **On DEV, not released:** step 5, part 1, Add (§27, §28), at `f3dde11`.
 - **Not started:** step 5, parts 2 (a panel of its own for Behaviour) and 3 (Details off the ring).
 
 ## 15. Step 3, first half, built: Animation (OS-L4, 2026-12-15)
@@ -574,3 +574,11 @@ buttons, Paste stays on the clipboard button, empty groups go in Add, and there 
   `fixes.py` (desktop); the classic page's forms, edit-polish-3 `b.py`, library-sky `c1.py`, `c23.py` (they print what they
   saw; no page errors where they say). The phone's keyboard is simulated and no real phone was tried. The library and the
   skies were the harness's own, not Poly Haven's.
+
+## 28. The operator on DEV: Add (2026-12-16)
+He tried `f3dde11`: "it looks fine on the phone". He didn't speak to the choices in §27 one by one.
+- **Next:** Claude Duet's fresh check (`OUTSIDE-REVIEW-PROMPT-object-sections-add.md`, pinned to `f3dde11`), then
+  MAIN and PROD by the operator, then part 2.
+- **Who builds the later parts is open:** he has more credits left on Claude Duet this week and asked whether it could do
+  some of the building. The prompt asks Duet whether it can install, run the tests and run the browser check. Whether it
+  can push to the repository isn't known. If Duet builds a part, its fresh check is done elsewhere.
