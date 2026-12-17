@@ -49,7 +49,7 @@ import { createModelBridge, countVertices, measureBounds, specTemplateKey, MODEL
 import { createAnimationControls, MODEL_ANIMATION_FIELD } from './model-animation-panel.js'
 import { prepareDuplicate, duplicateRuleProblem, prepareRestore, DUPLICATE_OFFSET_X, ownNodeProblem, isReferenced } from './edit-duplicate.js'
 import {
-  groupPlan, ungroupPlan, groupName, moveValue, moveProblem, moveTargets, hasMoveTarget, breadcrumbText, bareNodes, bareNodesKey, isBareNode,
+  groupPlan, ungroupPlan, groupName, moveValue, moveProblem, moveTargets, hasMoveTarget, breadcrumbText, bareNodes, bareNodesKey, isBareNode, isEmptyGroup,
   regroupCounts, ungroupUndoProblem, moveUndoProblem, deleteUndoProblem, MOVE_REASONS, BOUNDS_REASON,
 } from './edit-group.js'   // grouping GR8
 import { treeBoundsProblem } from '@atrium/client/add-spec'   // grouping GR4 (the client's copy)
@@ -78,6 +78,7 @@ import { createNumberBox, NUMBER_BOX_MODES, plainNumber } from './number-box.js'
 import { createHaloMessage } from './halo-message.js'   // object-sections S-2
 import { createDestinationCard, destinationCardElements } from './destination-card.js'   // object-sections OS-L5
 import { createAddCard, addCardElements } from './add-card.js'   // object-sections §22
+import { wantRing, ringDecision } from './auto-ring.js'
 import { createWholeScaleHandle, proportionalScale } from './whole-scale.js'   // object-sections OS-L8
 
 /** reconnect — this tab's sessionStorage, or null where the page has none. */
@@ -3660,7 +3661,9 @@ function placeDestinationCard({ viewChanged = false } = {}) {
 const NEW_EMPTY_GROUP = Symbol('new'), SKY_AGAIN = Symbol('again')   // choices that aren't a node or a sky
 let addSelected = null     // what was selected when an add card opened
 let addedFromCard = null   // the seq of a teleporter the open card added
-let ringWanted = null      // { name, until, seen }: a new object's ring, once there is something to put it round
+let ringWanted = null      // a new object's ring, once there is something to put it round (auto-ring.js)
+let padSentAt = null       // [x, z]: where the teleporter being added goes (§29, N-4)
+const pressing = new Set()   // the pointers down, anywhere
 
 /** In front of you, on the ground: the palette's own place. */
 function inFrontOfYou() {
@@ -3693,7 +3696,7 @@ function addChoices(id) {
       choices: [...again, ...[...epSky.options].filter((o) => !o.disabled).map((o) => ({ value: o.value, label: o.textContent, current: o.value === epSky.value }))],
     }
   }
-  const empty = client.som ? bareNodes(client.som, groupRules()) : []
+  const empty = client.som ? bareNodes(client.som, groupRules()).filter(({ node }) => isEmptyGroup(node)) : []
   return {
     note: 'Nothing shows in the view for an empty group. To put an object in one, use Grouping, then Add to, on the object’s ring.',
     choices: [
@@ -3713,7 +3716,7 @@ function addRun(id, choice) {
     return
   }
   if (id === 'add-empty' && choice !== NEW_EMPTY_GROUP) {   // one that is already here: it is only selected
-    if (client.som?.getNodeByName(choice?.name) !== choice || !isBareNode(choice)) { showEditError('That group is gone, or isn’t empty any more.'); return }
+    if (client.som?.getNodeByName(choice?.name) !== choice || !isEmptyGroup(choice)) { showEditError('That group is gone, or isn’t empty any more.'); return }
     selectForEdit(choice)
     ringWhenThere(choice.name)
     return
@@ -3754,7 +3757,7 @@ function openAddTeleporter() {
   addCardOpened()
   destinationCard.open({
     title: 'New teleporter',
-    words: { save: 'Add', saving: 'Adding…', refused: 'Couldn’t add it' },
+    words: { save: 'Add', saving: 'Adding…', refused: 'Couldn’t add it', noAnswer: ADD_NO_ANSWER },
     send: (destination) => {
       if (!modes.edit || editDispatchBlocked()) return null
       const name = teleporterName(isNameFree)
@@ -3762,6 +3765,7 @@ function openAddTeleporter() {
       const [x, , z] = inFrontOfYou().position
       const descriptor = withNewObjectId(buildTeleporterDescriptor({ name, position: [x, 0, z], destination }))
       const seq = client.addNode(descriptor)
+      padSentAt = [x, z]
       structure.begin('add', seq, { name, descriptor, card: true })
       undo.registerAdd(seq, { name, duplicate: false })
       clearEditError()
@@ -3786,7 +3790,8 @@ function addCardOpened() {
 /** Once a frame, while the New teleporter card is open. */
 function tickAddTeleporter() {
   if (!modes.edit || addCardLeft()) { destinationCard.close(); return }
-  const [x, , z] = inFrontOfYou().position
+  let [x, , z] = inFrontOfYou().position
+  if (destinationCard.waiting && padSentAt) [x, z] = padSentAt   // it has its place: turning changes nothing now
   destinationCard.update({
     value: null,
     blocked: editDispatchBlocked(),
@@ -3810,16 +3815,19 @@ function tickAdd() {
   addCard.sync()
   const w = ringWanted
   if (!w) return
-  const mine = selected?.name === w.name
-  w.seen ||= mine
-  if (!modes.edit || performance.now() > w.until || (w.seen && !mine) || halos.isOpen() || objectHalo.isOpen() || addCard.isOpen() || destinationCard.isOpen()) { ringWanted = null; return }
-  if (!mine || !selectedObj) return
-  if (!isBareNode(selected) && !haloSphere(selectedObj)) return   // a model still on its way
+  const what = ringDecision(w, {
+    now: performance.now(), editing: modes.edit, selected: selected?.name ?? null,
+    shown: !!selectedObj && (isBareNode(selected) || !!haloSphere(selectedObj)),   // not a model still on its way
+    busy: halos.isOpen() || objectHalo.isOpen() || addCard.isOpen() || destinationCard.isOpen(),
+    typing: !!document.activeElement?.closest?.('input, textarea, select, [contenteditable]:not([contenteditable="false"])'),
+    pressing: pressing.size > 0,
+  })
+  if (what === 'wait') return
   ringWanted = null
-  objectHalo.openOn(selected, null)
+  if (what === 'open') objectHalo.openOn(selected, null)
 }
 
-function ringWhenThere(name) { ringWanted = { name, until: performance.now() + 5000, seen: false } }
+function ringWhenThere(name) { ringWanted = wantRing(name, performance.now()) }
 
 /** The server took a new object: select it, and open its ring. */
 function selectAddedWithRing(name) {
@@ -5745,6 +5753,8 @@ authSync.start()
 
 const epModel = document.getElementById('ep-model')
 
+/** object-sections §29, N-5 — no answer to an add: it may have gone through all the same. */
+const ADD_NO_ANSWER = 'The world did not answer. It may have been added, so look before you try again.'
 const modelFormEls = {
   form: document.getElementById('model-form'),
   url: document.getElementById('model-url-input'),
@@ -6031,7 +6041,7 @@ async function checkModelNow({ url, worldBaseUrl }) {
 modelForm = createModelForm({
   elements: modelFormEls,
   gate: modelGate,
-  words: HALOS_ON ? { save: 'Add', saving: 'Adding…' } : undefined,
+  words: HALOS_ON ? { save: 'Add', saving: 'Adding…', noAnswer: ADD_NO_ANSWER } : undefined,
   deps: {
     checkModel: checkModelNow,
     worldBaseUrl: () => client.worldBaseUrl ?? null,
@@ -6904,6 +6914,10 @@ if (HALOS_ON) {
   if (typeof ResizeObserver === 'function') new ResizeObserver(() => placeAddCard({ viewChanged: true })).observe(document.querySelector('#add-card .ac-body'))
   // a press on the view is yours: a ring doesn't open under it
   canvas.addEventListener('pointerdown', () => { ringWanted = null }, true)
+  // nor under one that began before it (a finger looking round, the stick) (§29, N-3)
+  window.addEventListener('pointerdown', (e) => { if (e.isPrimary) pressing.clear(); pressing.add(e.pointerId) }, true)
+  for (const t of ['pointerup', 'pointercancel']) window.addEventListener(t, (e) => pressing.delete(e.pointerId), true)
+  window.addEventListener('blur', () => pressing.clear())
   // S-3 — a phone's keyboard, a turn, a page zoom or its pan
   const viewChanged = () => {
     placeNumberBox({ viewChanged: true })

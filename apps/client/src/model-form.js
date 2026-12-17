@@ -132,9 +132,9 @@ export function createFormGate() {
  *   (grouping, the code check's finding 1). Absent: allowed.
  * @param {object} [args.gate]     `createFormGate()`'s object
  * @param {string} [args.name]     this form's name in the gate
- * @param {{ save: string, saving: string }} [args.words]  its button's (object-sections §22: "Add")
+ * @param {{ save: string, saving: string, noAnswer: string }} [args.words]  its button's (object-sections §22: "Add")
  */
-export function createModelForm({ elements, deps = {}, gate = null, name = 'model', words = { save: 'Save', saving: 'Saving...' } } = {}) {
+export function createModelForm({ elements, deps = {}, gate = null, name = 'model', words = { save: 'Save', saving: 'Saving...', noAnswer: 'The world did not answer; try again' } } = {}) {
   const state = {
     open: false,
     url: '',
@@ -361,7 +361,7 @@ export function createModelForm({ elements, deps = {}, gate = null, name = 'mode
       // automatic retry (as for pads).
       state.error = message || 'the model was refused'
     } else {
-      state.error = 'The world did not answer; try again'
+      state.error = words.noAnswer
     }
     state.saving = false
     state.waitSeq = null

@@ -156,6 +156,15 @@ export function isBareNode(node) {
   return true
 }
 
+/**
+ * object-sections §29, S-2 — a bare node that is a group, for Add's "Empty groups":
+ * not a light, a camera or a teleporter, which have nothing drawn either but are
+ * not there to put things in. One with a behaviour still is (it can be put on a group).
+ */
+export function isEmptyGroup(node) {
+  return isBareNode(node) && !node.light && !node.camera && !node._node?.getExtension?.('KHR_lights_punctual') && node.extras?.atrium?.teleporter == null
+}
+
 const ownSource = (n) => n?.extras?.atrium?.source != null
 const underOrIs = (node, test) => { for (let n = node; n; n = n.parent) if (test(n)) return true; return false }
 

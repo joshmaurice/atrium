@@ -21,7 +21,7 @@ import { numberBoxSpot } from './number-box.js'
 
 export const BAD_DESTINATION = 'That isn’t a world’s address. Use /worlds/name/world, or one that starts with wss://'
 export const NO_ANSWER = 'The world did not answer; try again'
-const CHANGE_WORDS = { save: 'Save', saving: 'Saving…', refused: 'Couldn’t save' }
+const CHANGE_WORDS = { save: 'Save', saving: 'Saving…', refused: 'Couldn’t save', noAnswer: NO_ANSWER }
 
 /**
  * A card over the view (this one, and `add-card.js`'s): at an edge, clear of the
@@ -145,7 +145,7 @@ export function createDestinationCard({ elements: els, deps }) {
    * @param {object|null} [o.node]   the teleporter; null for one that isn't there yet
    * @param {string|null} [o.value]  where it goes now
    * @param {(dest: string) => (number|null)} o.send  the write's seq, or null when it can't go out now; may throw
-   * @param {{ save: string, saving: string, refused: string }} [o.words]  the button's, and a refusal's
+   * @param {{ save: string, saving: string, refused: string, noAnswer: string }} [o.words]  the button's, a refusal's, and for no answer
    * @param {(seq: number) => void} [o.done]  the server took it, with the card still open
    */
   function show({ title, node = null, value = null, send, words = CHANGE_WORDS, done }) {
@@ -234,8 +234,8 @@ export function createDestinationCard({ elements: els, deps }) {
     if (here) waiting = null
     const done = open?.done
     if (status === 'accepted') { if (here) { close(); done?.(seq) } }
-    else if (here) setError(status === 'rejected' ? `${words.refused}: ${message || 'refused'}` : NO_ANSWER)
-    else if (!node) deps.showError(`${words.refused}: ${message || 'the world did not answer'}`)
+    else if (here) setError(status === 'rejected' ? `${words.refused}: ${message || 'refused'}` : words.noAnswer)
+    else if (!node) deps.showError(status === 'rejected' ? `${words.refused}: ${message || 'refused'}` : words.noAnswer)
     else if (status === 'rejected') deps.showError(`Couldn’t change where “${node?.name ?? 'it'}” goes: ${message || 'refused'}`)
     deps.onChange?.()
     return true

@@ -11,7 +11,7 @@ import assert from 'node:assert/strict'
 import { Document } from '../../../packages/som/node_modules/@gltf-transform/core/dist/index.modern.js'
 import { SOMDocument, worldMatrix } from '@atrium/som'
 import {
-  moveValue, inverseAffine, groupPlan, ungroupPlan, groupName, isBareNode, bareNodes, bareNodesKey,
+  moveValue, inverseAffine, groupPlan, ungroupPlan, groupName, isBareNode, isEmptyGroup, bareNodes, bareNodesKey,
   moveTargets, hasMoveTarget, moveProblem, regroupCounts, breadcrumbText,
 } from '../src/edit-group.js'
 
@@ -237,4 +237,19 @@ test('regroupCounts: an Ungroup’s Undo at the top level and under a parent', (
   const rc = regroupCounts(outer, [som.getNodeByName('G')])
   assert.deepEqual(rc.before, { nodes: 3, depth: 2, primitives: 1 })
   assert.deepEqual(rc.after, { nodes: 4, depth: 3, primitives: 1 })
+})
+
+test('isEmptyGroup: a bare node that is a group, not a light, a camera or a teleporter (object-sections §29, S-2)', async () => {
+  const { NodeIO } = await import('../../../packages/som/node_modules/@gltf-transform/core/dist/index.modern.js')
+  const { KHRONOS_EXTENSIONS } = await import('../../../packages/som/node_modules/@gltf-transform/extensions/dist/index.modern.js')
+  const { fileURLToPath } = await import('node:url')
+  const doc = await new NodeIO().registerExtensions(KHRONOS_EXTENSIONS).read(fileURLToPath(new URL('../../../tests/fixtures/space-lights.gltf', import.meta.url)))
+  const mk = (name, extras) => { const n = doc.createNode(name); if (extras) n.setExtras(extras); doc.getRoot().listScenes()[0].addChild(n); return n }
+  mk('empty'); mk('beh', { atrium: { behavior: { enabled: true } } }); mk('tp', { atrium: { teleporter: { destination: '/' } } })
+  mk('cam').setCamera(doc.createCamera('lens').setType('perspective'))
+  const som = new SOMDocument(doc)
+  const bare = bareNodes(som).map(({ node }) => node)
+  for (const n of ['LampGlow', 'Sun', 'cam', 'tp', 'empty', 'beh']) assert.ok(bare.some((b) => b.name === n), `${n} is bare`)
+  assert.deepEqual(bare.filter(isEmptyGroup).map((n) => n.name).sort(), ['beh', 'empty'])
+  assert.equal(isEmptyGroup(null), false)
 })

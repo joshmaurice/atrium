@@ -201,12 +201,8 @@ export function createObjectHalo(deps) {
     if (node) { e.stopImmediatePropagation(); e.preventDefault(); close() }
   }, true)
 
-  let steppedBack = -Infinity   // when a tap on a catcher last stepped back one level
   // R28 — no item click while the opening finger is down, nor just after
   document.addEventListener('click', (e) => {
-    // §22 — the tap that stepped back from what is over the arc is not also a tap on
-    // the scrim beneath, which would close the whole halo (a touch's click comes later)
-    if (e.target.id === 'halo-scrim' && performance.now() - steppedBack < 700) { steppedBack = -Infinity; e.stopPropagation(); e.preventDefault(); return }
     if (press.canClick(performance.now())) return
     if (e.target.closest?.('.ohalo-item, .halo-item, .ohalo-label, .ohalo-card')) { e.stopPropagation(); e.preventDefault() }
   }, true)
@@ -602,11 +598,41 @@ export function createObjectHalo(deps) {
     for (const lv of stack) if (!lv.group && lv.from?.isConnected) placeCard(lv.card, lv.from)
   })))
 
+  /** The arc beneath, the same: its items can't be reached with Tab either (§29, N-1). */
+  function underArc(on) {
+    const arc = document.getElementById('halo-arc')
+    if (arc) under(arc, on)
+  }
+  /**
+   * §29, S-1 — a tap that steps back is only that. A touch's click comes after its
+   * release, and goes to whatever is under the finger by then: with the catcher gone
+   * at the press, that was the item beneath (a copy made, Edit turned off). So the
+   * catcher stays, unseen, until that click has come, or just after a release
+   * that brings none (a drag, the right button).
+   */
+  function spendCatcher(catcher, pointerId) {
+    catcher.spent = true
+    catcher.classList.add('ohalo-spent')
+    const up = (e) => {
+      if (e.pointerId !== pointerId) return
+      window.removeEventListener('pointerup', up, true)
+      window.removeEventListener('pointercancel', up, true)
+      setTimeout(() => catcher.remove(), 350)
+    }
+    window.addEventListener('pointerup', up, true)
+    window.addEventListener('pointercancel', up, true)
+  }
+
   /** R27 — one more level over the halo: a catcher under it, the levels below dimmed. */
   function pushLevel(card, from, level = {}) {
     const catcher = el('div', { class: 'ohalo-catcher' })
-    catcher.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); steppedBack = performance.now(); popCard() })
-    catcher.addEventListener('click', (e) => e.stopPropagation())
+    catcher.addEventListener('pointerdown', (e) => {
+      e.preventDefault(); e.stopPropagation()
+      if (catcher.spent) { catcher.remove(); return }   // a new press: the last one is over
+      spendCatcher(catcher, e.pointerId)
+      popCard()
+    })
+    catcher.addEventListener('click', (e) => { e.stopPropagation(); if (catcher.spent) catcher.remove() })
     catcher.addEventListener('contextmenu', (e) => { e.preventDefault(); e.stopPropagation() })
     const depth = stack.length + 1
     catcher.style.zIndex = String(40 + depth * 2)
@@ -614,7 +640,7 @@ export function createObjectHalo(deps) {
     cards.append(catcher, card)
     for (const c of stack) under(c.card, true)
     if (node) under(ring, true)
-    document.getElementById('halo-arc')?.classList.add('ohalo-under')
+    underArc(true)
     Object.assign(level, { card, catcher, from })
     stack.push(level)
     return level
@@ -892,16 +918,18 @@ export function createObjectHalo(deps) {
   function popCard() {
     const top = stack.pop()
     if (!top) return
-    top.card.remove(); top.catcher.remove()
+    top.card.remove()
+    if (!top.catcher.spent) top.catcher.remove()
     if (top.group) top.from?.setAttribute?.('aria-expanded', 'false')
     const prev = stack[stack.length - 1]
     if (prev) under(prev.card, false)
     else {
       under(ring, false)
-      document.getElementById('halo-arc')?.classList.remove('ohalo-under')
+      underArc(false)
     }
     top.from?.focus?.({ preventScroll: true })
     window.__itemHalo = prev ? (prev.record ?? { depth: stack.length }) : null
+    if (!node && prev) refreshOpen()   // §29, N-6: what changed while a list was over Add's ring
   }
   function closeCards() { while (stack.length) popCard() }
 
@@ -918,6 +946,7 @@ export function createObjectHalo(deps) {
     /** §22 — the planet's halo: a group's ring, or a list, over its arc. */
     openOver(target, it) {
       if (!press.canClick(performance.now())) return
+      openPoint = null   // the last object's
       if (isGroupItem(it)) openGroup(target, it)
       else if (it.choose) openChoices(target, it)
     },
@@ -932,7 +961,7 @@ export function createObjectHalo(deps) {
       const from = arc.querySelector(`[data-id="${stack[0].from.dataset.id}"]`)
       if (!from) { closeCards(); return }
       stack[0].from = from
-      arc.classList.add('ohalo-under')
+      under(arc, true)
       for (const lv of stack) { if (lv.group) { layoutGroup(lv); lv.from.setAttribute('aria-expanded', 'true') } else placeCard(lv.card, lv.from) }
     },
     isOpen: () => !!node,

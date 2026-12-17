@@ -614,10 +614,10 @@
   #edit-panel #tp-form select,
   #edit-panel #tp-form input[type="text"] { min-width: 0; }
   #edit-panel #tp-form button { padding: 3px 8px; font-size: 11px; }
-  #edit-panel #model-form { margin-bottom: 8px; }
+  :is(#edit-panel, #add-card) #model-form { margin-bottom: 8px; }
   #edit-panel #model-form .ep-title { margin-bottom: 6px; }
   #edit-panel #model-form input[type="text"] { min-width: 0; }
-  #edit-panel #model-form button { padding: 3px 8px; font-size: 11px; }
+  :is(#edit-panel, #add-card) #model-form button { padding: 3px 8px; font-size: 11px; }
   #edit-panel #ep-model-url { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   /* library-sky Z2 — the Library grid: a panel section under the Add row, with
      a scrolling tile list grouped by category. */
@@ -817,6 +817,7 @@
   #ohalo-hint.ohalo-grow { transition: transform var(--ohalo-grow, 300ms) linear, opacity 120ms; transform: scale(var(--ohalo-k, 1)); opacity: 1; }
   /* R27 — an item's own halo, over the halo it came from */
   .ohalo-catcher { position: fixed; inset: 0; background: rgba(0,0,0,0.15); }
+  .ohalo-catcher.ohalo-spent { background: none; }
   .ohalo-card {
     position: fixed; min-width: 140px; max-width: min(280px, calc(100vw - 16px)); padding: 10px 12px 12px;
     background: rgba(10,10,14,0.96); border: 1px solid #7c3aed; border-radius: 12px; color: #e2e8f0;

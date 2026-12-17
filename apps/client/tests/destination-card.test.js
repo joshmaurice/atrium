@@ -324,7 +324,7 @@ describe('while it is open', () => {
 })
 
 describe('a new teleporter (§22)', () => {
-  const words = { save: 'Add', saving: 'Adding…', refused: 'Couldn’t add it' }
+  const words = { save: 'Add', saving: 'Adding…', refused: 'Couldn’t add it', noAnswer: 'It may have been added' }
   const adding = (h, more = {}) => h.open(null, { title: 'New teleporter', node: null, words, ...more })
   test('its own words, an empty box, and no "Now:"', () => {
     const h = harness(); adding(h)
@@ -354,7 +354,14 @@ describe('a new teleporter (§22)', () => {
     assert.equal(h.els.error.textContent, 'Couldn’t add it: that name is already in use')
     const second = h.card.save(); h.card.close(); h.card.onAnswer(second, 'rejected', 'no')
     adding(h); h.type(ROOM); const third = h.card.save(); h.card.close(); h.card.onAnswer(third, 'unknown')
-    assert.deepEqual(h.said, ['Couldn’t add it: no', 'Couldn’t add it: the world did not answer'])
+    assert.deepEqual(h.said, ['Couldn’t add it: no', 'It may have been added'])
+  })
+  test('no answer, with the card open: it may have gone through, so not just "try again" (Duet’s N-5)', () => {
+    const h = harness(); adding(h); h.type(ROOM)
+    h.card.onAnswer(h.card.save(), 'unknown')
+    assert.equal(h.els.error.textContent, 'It may have been added'); assert.ok(h.card.isOpen())
+    h.open('/'); h.type(GARDEN); h.card.onAnswer(h.card.save(), 'unknown')
+    assert.equal(h.els.error.textContent, NO_ANSWER, 'a change to one that exists, as before')
   })
   test('the note about where visitors arrive comes and goes, and not into the next card', () => {
     const h = harness(); adding(h); const before = h.resized

@@ -1,7 +1,7 @@
 # Pre-brief: object sections (round "object-sections", OS)
 
 **Draft 1.3, 2026-12-16: step 5, part 1, Add in the planet's halo, is built (§27), tried by the operator
-on DEV at `f3dde11` (§28), and waits for Claude Duet's fresh check.** Draft 1.2: step 4, Destination (§23 to §25), released on DEV, MAIN and PROD at `224ae71`. Draft 1.0: Behaviour, step 3's other half
+on DEV at `f3dde11` (§28), and checked by Claude Duet, its findings fixed (§29). Next: DEV again, then MAIN and PROD.** Draft 1.2: step 4, Destination (§23 to §25), released on DEV, MAIN and PROD at `224ae71`. Draft 1.0: Behaviour, step 3's other half
 (§18 to §21), released on DEV, MAIN and PROD at `efccd8d`. Draft 0.8: Animation, its first half (§15 to §17), released on DEV, MAIN and PROD at `1bd5672`.
 Draft 0.7: steps 1 and 2 and Add to released at
 `a52c6ab`. Draft 0.6: steps 1 (Grouping, §9) and 2 (the number box, §10) and Add to (OS-D6, §11) are built, and Claude Duet's findings fixed (§12, §13). Draft 0.3: the operator accepts OS-L1 (C), OS-L2 and the rest. Draft 0.2 (the operator's notes on 0.1: Details, the number box, snapping, scaling all three). For branch `claude/object-sections`, from
@@ -284,7 +284,7 @@ S-1 fix (`REVIEW-object-sections-duet.md`, second part): fixed, with three findi
   operator, who saw both on DEV). The host's release status says COMPLETE, with DEV, MAIN and PROD all
   there and healthy.
 - **Released:** step 4, Destination (§23 to §25), at `224ae71`.
-- **On DEV, not released:** step 5, part 1, Add (§27, §28), at `f3dde11`.
+- **On DEV, not released:** step 5, part 1, Add (§27 to §29), at `f3dde11`; the fixes of §29 come after it.
 - **Not started:** step 5, parts 2 (a panel of its own for Behaviour) and 3 (Details off the ring).
 
 ## 15. Step 3, first half, built: Animation (OS-L4, 2026-12-15)
@@ -582,3 +582,27 @@ He tried `f3dde11`: "it looks fine on the phone". He didn't speak to the choices
 - **Who builds the later parts is open:** he has more credits left on Claude Duet this week and asked whether it could do
   some of the building. The prompt asks Duet whether it can install, run the tests and run the browser check. Whether it
   can push to the repository isn't known. If Duet builds a part, its fresh check is done elsewhere.
+
+## 29. Claude Duet's fresh check of Add, and what was done (2026-12-16)
+`REVIEW-object-sections-add-duet.md`: no must-fix, 2 should-fix, 7 nits. Each was checked against the code first.
+- **S-1 was real, and older than Add.** Tried in a browser at phone size on `f3dde11`: a tap meant to step back turned Edit
+  off, opened the sky's list, or pressed This world. On an object's ring, with Arrange open, it **made a copy**, and the same
+  path leads to Delete. That part is on PROD since the halo groups. A mouse doesn't do it. **Fixed for both:** the catcher
+  stays, unseen, until the tap's own click has come (`spendCatcher`, `object-halo.js`).
+- **N-2 fixed by the same:** the 700 ms guard of §27 is gone.
+- **S-2 fixed in Add's list only** (`isEmptyGroup`, `edit-group.js`): no lights, cameras or teleporters. **Not as Duet had it:** an
+  empty group with a behaviour on it stays, since it is still a group. The Edit panel's list keeps showing lights and cameras,
+  because it is the only way to select one. **So part 3 must give them another way** before that list goes.
+- **N-1 fixed:** the arc is inert under what is open over it.
+- **N-3 fixed:** no ring while you type or a finger is down, and not once that ends either. The rule is now a small function
+  of its own (`auto-ring.js`). The page's only dialogs are the halos' and the cards, which already held it back.
+- **N-4 fixed:** once sent, the note is about the place that was sent.
+- **N-5 fixed** for Teleporter… and Model…: "It may have been added, so look before you try again."
+- **N-6 fixed.** **N-7:** tests for `auto-ring.js` and `isEmptyGroup` (with the lights fixture); `os8.py` has S-1 on the arc and on an
+  object's ring, N-1, N-2, N-3 and N-4. `addRun` is still covered only by the browser check.
+- **Left for part 3:** one list of the ids of Add's items.
+- **Who builds part 2 is still open:** Duet can install and run the client tests, not the browser checks. Whether it can push
+  isn't known. It could build, with the browser checks and the fresh check done elsewhere.
+- **Checked:** client tests 2,268 passed, 1 skipped; the same browser checks as in §27, on this code, `os8.py` again at three
+  sizes. S-1 was seen on `f3dde11` and gone here with the same script; `os8.py`'s N-1 check fails on `f3dde11`, and the script
+  stops there, so N-2 to N-4 weren't seen failing first. No real phone.

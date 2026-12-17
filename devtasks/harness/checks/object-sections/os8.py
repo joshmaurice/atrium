@@ -79,9 +79,25 @@ with sync_playwright() as p:
     check('Escape steps back to the arc', pg.evaluate(SUB) == [] and pg.evaluate(ARC) is not None)
     ctx_on(pg, cdp, arc_item(pg, 'add-group'))
     check('a right-click or a long press opens it too', len(pg.evaluate(SUB)) == 5, pg.evaluate(SUB))
+    check('the arc beneath is out of Tab’s reach, and back after (Duet’s N-1)', pg.evaluate("document.getElementById('halo-arc').inert") is True)
     tap = pg.evaluate("({ x: 8, y: innerHeight / 2 })")
     (pg.touchscreen.tap if TOUCH else pg.mouse.click)(tap['x'], tap['y']); time.sleep(0.3)
-    check('a tap outside steps back', pg.evaluate(SUB) == [] and pg.evaluate(ARC) is not None)
+    check('a tap outside steps back', pg.evaluate(SUB) == [] and pg.evaluate(ARC) is not None and pg.evaluate("document.getElementById('halo-arc').inert") is False)
+    (pg.touchscreen.tap if TOUCH else pg.mouse.click)(tap['x'], tap['y']); time.sleep(0.15)
+    check('a second one right after closes the halo: it isn’t swallowed (N-2)', pg.evaluate(ARC) is None)
+    # S-1: the tap that steps back, on a dimmed item, is not also a tap on that item
+    BARE = "([x, y]) => { for (const r of [0, 8, 16, 22]) for (let k = 0; k < 12; k++) { const X = x + r * Math.cos(k * Math.PI / 6), Y = y + r * Math.sin(k * Math.PI / 6); if (document.elementFromPoint(X, Y)?.className === 'ohalo-catcher') return [X, Y] } return null }"
+    tried = []
+    for id_ in ['here', 'edit', 'sky']:
+        open_add(pg); a = next(i for i in pg.evaluate(ARC) if i['id'] == id_); at = pg.evaluate(BARE, [a['x'], a['y']])
+        if at:
+            (pg.touchscreen.tap if TOUCH else pg.mouse.click)(*at); time.sleep(0.5)
+            tried.append((id_, pg.evaluate('__ep().modes.edit') and pg.evaluate(ARC) is not None and pg.evaluate(SUB) == [] and pg.evaluate(LIST) is None))
+        for _ in range(4):
+            if pg.evaluate(ARC) is not None: pg.keyboard.press('Escape'); time.sleep(0.15)
+    check('stepping back on a dimmed item of the arc only steps back (S-1)', len(tried) >= 2 and all(t[1] for t in tried), tried)
+    check('no catcher is left behind', pg.evaluate("document.querySelectorAll('.ohalo-catcher').length") == 0)
+    planet(pg)
 
     # 2. Shape…
     press_item(arc_item(pg, 'add-group')); time.sleep(0.4); press_item(sub_item(pg, 'add-shape')); time.sleep(0.4)
@@ -96,6 +112,10 @@ with sync_playwright() as p:
     g = ring_geom(pg); check('its ring is on the view', g['onScreen'], g)
     check('Arrange is there, ready for Move', halo(pg)['items'][0] == 'arrange', halo(pg))
     shot(pg, 'cube-ring')
+    press_item(item(pg, 'Arrange')); time.sleep(0.4)
+    d = pg.evaluate("(() => { const b = [...document.querySelectorAll('#ohalo-ring .ohalo-item')].find(b => b.dataset.label?.startsWith('Duplicate')); const r = b.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2] })()")
+    at = pg.evaluate(BARE, d); was = names(pg); (pg.touchscreen.tap if TOUCH else pg.mouse.click)(*at); time.sleep(0.6)
+    check('the same on an object’s ring: no copy is made (S-1)', names(pg) == was and pg.evaluate(SUB) == [] and (halo(pg) or {}).get('node') == cube, (names(pg) - was, halo(pg)))
     shut(pg); key_or_chip(pg, 'undo'); time.sleep(0.5)
     check('one Undo takes it out', cube not in names(pg))
     key_or_chip(pg, 'redo'); time.sleep(0.5); check('Redo', cube in names(pg))
@@ -146,6 +166,11 @@ with sync_playwright() as p:
           const s = window.__spawn ?? [0, 0, 0]; stage.avatar.localNode.translation = [s[0] - f.x * window.__k, window.__at[1], s[2] - f.z * window.__k] }"""); time.sleep(0.06)
         if 'Visitors arrive here' in pg.evaluate("document.querySelector('.dc-note').textContent"): seen = True; break
     check('in front of the arrival point: it says so', seen)
+    pg.select_option('#dc-world', '/'); pg.evaluate("window.__adds = { mode: 'reject', ms: 1200 }"); press_item(card_item(pg, '.primary')); time.sleep(0.1)
+    here = pg.evaluate("[...stage.avatar.localNode.translation]"); pg.evaluate("(h) => { stage.avatar.localNode.translation = [h[0] + 40, h[1], h[2] + 40] }", here); time.sleep(0.4)
+    check('once sent, moving away doesn’t change the note (N-4)', 'Visitors arrive here' in pg.evaluate("document.querySelector('.dc-note').textContent") and pg.evaluate(CARD)['save'] == 'Adding…', pg.evaluate(CARD))
+    time.sleep(1.2); check('refused: it follows you again', pg.evaluate("document.querySelector('.dc-note').textContent") == '')
+    pg.evaluate("(h) => { window.__adds = null; stage.avatar.localNode.translation = h }", here); time.sleep(0.3)
     c = pg.evaluate(CARD); check('still on the view with the note', on_view(c), c); shot(pg, 'teleporter-note')
     pg.evaluate("() => { stage.avatar.localNode.translation = window.__at }"); press_item(card_item(pg, '.dc-close')); time.sleep(0.3)
 
@@ -227,6 +252,16 @@ with sync_playwright() as p:
     planet(pg); check('its title says which', one in next(i for i in pg.evaluate(ARC) if i['id'] == 'sky')['title'], pg.evaluate(ARC))
     press_item(arc_item(pg, 'sky')); time.sleep(0.4); check('and the list marks it', pg.evaluate(LIST)['now'] == one, pg.evaluate(LIST))
     pick(pg, 'None'); time.sleep(0.5); check('None', pg.evaluate(sky) == '')
+
+    # the ring doesn't open over what you are doing (N-3)
+    for how in ('typing', 'a press'):
+        pg.evaluate("window.__adds = { mode: 'gate' }"); before = names(pg); open_add(pg); press_item(sub_item(pg, 'add-shape')); time.sleep(0.3); pick(pg, 'Ramp')
+        if how == 'typing': pg.evaluate("() => { const i = document.createElement('input'); i.id = 'probe'; document.body.append(i); i.focus() }")
+        else: pg.evaluate("() => window.dispatchEvent(new PointerEvent('pointerdown', { pointerId: 77, isPrimary: true, pointerType: 'touch' }))")
+        pg.evaluate(LETGO); time.sleep(1)
+        check(f'{how} as it arrives: it is there, its ring stays shut', len(names(pg) - before) == 1 and halo(pg) is None, (names(pg) - before, halo(pg)))
+        pg.evaluate("() => { document.getElementById('probe')?.remove(); window.dispatchEvent(new PointerEvent('pointerup', { pointerId: 77 })) }"); time.sleep(0.5)
+        check(f'nor once {how} ends', halo(pg) is None)
 
     # 8. Add refused; another owner; Edit lost with it open
     pg.evaluate("window.__adds = { mode: 'reject', ms: 150 }"); before = names(pg)
