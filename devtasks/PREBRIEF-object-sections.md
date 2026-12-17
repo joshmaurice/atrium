@@ -1,7 +1,7 @@
 # Pre-brief: object sections (round "object-sections", OS)
 
-**Draft 1.3, 2026-12-16: step 5, part 1, Add in the planet's halo, is built (§27), tried by the operator
-on DEV at `f3dde11` (§28), and checked by Claude Duet, its findings fixed (§29). Next: DEV again, then MAIN and PROD.** Draft 1.2: step 4, Destination (§23 to §25), released on DEV, MAIN and PROD at `224ae71`. Draft 1.0: Behaviour, step 3's other half
+**Draft 1.4, 2026-12-16: step 5, part 1, Add in the planet's halo (§27 to §29), is RELEASED: on DEV, MAIN and PROD
+at `9304990`. Next: part 2, a panel of its own for Behaviour (§30).** Draft 1.2: step 4, Destination (§23 to §25), released on DEV, MAIN and PROD at `224ae71`. Draft 1.0: Behaviour, step 3's other half
 (§18 to §21), released on DEV, MAIN and PROD at `efccd8d`. Draft 0.8: Animation, its first half (§15 to §17), released on DEV, MAIN and PROD at `1bd5672`.
 Draft 0.7: steps 1 and 2 and Add to released at
 `a52c6ab`. Draft 0.6: steps 1 (Grouping, §9) and 2 (the number box, §10) and Add to (OS-D6, §11) are built, and Claude Duet's findings fixed (§12, §13). Draft 0.3: the operator accepts OS-L1 (C), OS-L2 and the rest. Draft 0.2 (the operator's notes on 0.1: Details, the number box, snapping, scaling all three). For branch `claude/object-sections`, from
@@ -284,7 +284,7 @@ S-1 fix (`REVIEW-object-sections-duet.md`, second part): fixed, with three findi
   operator, who saw both on DEV). The host's release status says COMPLETE, with DEV, MAIN and PROD all
   there and healthy.
 - **Released:** step 4, Destination (§23 to §25), at `224ae71`.
-- **On DEV, not released:** step 5, part 1, Add (§27 to §29), at `f3dde11`; the fixes of §29 come after it.
+- **Released:** step 5, part 1, Add (§27 to §29), at `9304990`.
 - **Not started:** step 5, parts 2 (a panel of its own for Behaviour) and 3 (Details off the ring).
 
 ## 15. Step 3, first half, built: Animation (OS-L4, 2026-12-15)
@@ -606,3 +606,13 @@ He tried `f3dde11`: "it looks fine on the phone". He didn't speak to the choices
 - **Checked:** client tests 2,268 passed, 1 skipped; the same browser checks as in §27, on this code, `os8.py` again at three
   sizes. S-1 was seen on `f3dde11` and gone here with the same script; `os8.py`'s N-1 check fails on `f3dde11`, and the script
   stops there, so N-2 to N-4 weren't seen failing first. No real phone.
+
+## 30. Add released; what parts 2 and 3 start from (2026-12-16)
+The operator tried `9304990` on his phone, the step-back taps on both halos among it: "everything looks fine". On DEV, MAIN and
+PROD at `9304990`, all three healthy and recorded (`atrium-release-status`, about 22:03 PT).
+- **Part 2, Behaviour:** a panel of its own, showing only that part, for Settings… and Add…; Import… opens the file chooser at
+  once (§19). `add-card.js` shows how a form of the page's was moved out of the Edit panel into a card (§27).
+- **Part 3, Details off the ring,** once everything in the Edit panel has another home: the list at the end of §27; a way to
+  select lights and cameras (§29, S-2); one list of the ids of Add's items (§29); the ring's size on a small phone (§26).
+- **Parts 2 and 3** are each tried on DEV, then share one fresh check and one release (§27).
+- **Open:** who builds part 2 (§29). Not looked into: the `c.py` note (§23).
