@@ -1,7 +1,7 @@
 # Pre-brief: object sections (round "object-sections", OS)
 
-**Draft 1.8, 2026-12-17: Claude Duet's fresh check of step 5, parts 2 and 3, has no must-fix; its findings are fixed (§35), not yet
-on DEV. Next: the operator's try of the fixes on DEV, then MAIN and PROD.** Draft 1.4:
+**Draft 1.9, 2026-12-17: step 5, parts 2 and 3 (§30 to §36), is released on DEV, MAIN and PROD at `bfce00b`. That was the last step:
+the round is done.** Draft 1.4:
 step 5, part 1, Add in the planet's halo (§27 to §29), released on DEV, MAIN and PROD at `9304990`. Draft 1.2: step 4, Destination (§23 to §25), released on DEV, MAIN and PROD at `224ae71`. Draft 1.0: Behaviour, step 3's other half
 (§18 to §21), released on DEV, MAIN and PROD at `efccd8d`. Draft 0.8: Animation, its first half (§15 to §17), released on DEV, MAIN and PROD at `1bd5672`.
 Draft 0.7: steps 1 and 2 and Add to released at
@@ -286,8 +286,7 @@ S-1 fix (`REVIEW-object-sections-duet.md`, second part): fixed, with three findi
   there and healthy.
 - **Released:** step 4, Destination (§23 to §25), at `224ae71`.
 - **Released:** step 5, part 1, Add (§27 to §29), at `9304990`.
-- **On DEV, not released:** step 5, part 2, Behaviour's own card (§31, §32).
-- **On DEV, not released:** step 5, part 3, Details off the ring (§33, §34).
+- **Released:** step 5, parts 2 and 3, Behaviour's own card and Details off the ring (§30 to §36), at `bfce00b`. All five steps are out.
 
 ## 15. Step 3, first half, built: Animation (OS-L4, 2026-12-15)
 *As first built. §17 changed how Play and Stop are shown: both are always there, one dimmed.*
@@ -738,3 +737,14 @@ code first. Duet ran the client tests and breaks of its own, not the browser che
   N-5, N-7 and N-8 added, and `os7.py`, `os8.py`, `hg.py`, at three sizes; `os1.py` to `os5.py` (phone); `h2.py`, `s13.py` (phone, desktop);
   `fixes.py`; scripting-4b-2 `f3.py`, `r7.py`. With two checks running at once, one timing check in `os7.py` (phone) and one in `os8.py`
   (desktop) failed; alone, both scripts pass. No real phone was tried.
+
+## 36. Step 5 released; the round is done (2026-12-17)
+On DEV, MAIN and PROD at `bfce00b`, all three healthy and recorded (`atrium-release-status`, about 07:40 PT). Before that the
+operator tried `bfce00b` on DEV: opening the planet puts away the Rename card and the object's ring, as meant. He released it
+after being asked to try Import… and a save in each card; he didn't say how those went.
+- **Left over, none of it started:**
+  - the grey hint line can hardly be read on a phone, and is partly under First person (§33);
+  - the Library's card doesn't stop above the corner's buttons on a phone on its side, as Behaviour's does (§31);
+  - a long press on the ground that offers Add and puts the object there (§22, "later, perhaps");
+  - why `c.py` shows no "Visitors arrive here" note in a drag (§23); `halos-2/p1.py` still looks for Details (§33);
+  - the old panel's markup and forms, kept for the classic page only (§33).
