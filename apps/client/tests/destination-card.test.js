@@ -43,7 +43,7 @@ function fakeSelect(document) {
 
 function harness({ listWorlds = () => Promise.resolve(WORLDS), send, resolve = (d) => resolveWorldAddress(d, HERE) } = {}) {
   const document = { activeElement: null }
-  const els = Object.fromEntries(['card', 'title', 'close', 'now', 'address', 'error', 'save', 'cancel'].map((k) => [k, fakeElement(document)]))
+  const els = Object.fromEntries(['card', 'title', 'close', 'now', 'address', 'note', 'error', 'save', 'cancel'].map((k) => [k, fakeElement(document)]))
   els.world = fakeSelect(document)
   const sent = [], said = []
   let changes = 0, resized = 0, back = 0
@@ -320,5 +320,49 @@ describe('while it is open', () => {
     assert.equal(h.els.card.style.maxHeight, '280px')
     assert.ok(parseFloat(h.els.card.style.left) >= 0 && parseFloat(h.els.card.style.left) + 280 <= 390)
     assert.ok(parseFloat(h.els.card.style.top) + 220 <= 300)
+  })
+})
+
+describe('a new teleporter (§22)', () => {
+  const words = { save: 'Add', saving: 'Adding…', refused: 'Couldn’t add it' }
+  const adding = (h, more = {}) => h.open(null, { title: 'New teleporter', node: null, words, ...more })
+  test('its own words, an empty box, and no "Now:"', () => {
+    const h = harness(); adding(h)
+    assert.equal(h.els.save.textContent, 'Add')
+    assert.equal(h.els.now.textContent, '')
+    assert.ok(h.els.save.disabled, 'nothing chosen yet')
+    assert.ok(h.card.adding)
+    h.type(ROOM); assert.equal(h.els.save.disabled, false)
+    h.card.save(); assert.equal(h.els.save.textContent, 'Adding…')
+  })
+  test('accepted with the card open: it closes, then says so once', () => {
+    const done = [], h = harness(); adding(h, { done: (seq) => done.push([seq, h.card.isOpen()]) })
+    h.type(ROOM); const seq = h.card.save()
+    assert.ok(h.card.onAnswer(seq, 'accepted'))
+    assert.deepEqual(done, [[seq, false]])
+  })
+  test('accepted after it was closed, or another was opened: nobody is told', () => {
+    const done = [], h = harness(); adding(h, { done: (seq) => done.push(seq) })
+    h.type(ROOM); const seq = h.card.save()
+    h.card.close(); adding(h, { done: (s) => done.push(s) })
+    assert.ok(h.card.onAnswer(seq, 'accepted'))
+    assert.deepEqual(done, []); assert.ok(h.card.isOpen())
+  })
+  test('refused: in the card; over the view once it has gone, and no answer too', () => {
+    const h = harness(); adding(h); h.type(ROOM)
+    h.card.onAnswer(h.card.save(), 'rejected', 'that name is already in use')
+    assert.equal(h.els.error.textContent, 'Couldn’t add it: that name is already in use')
+    const second = h.card.save(); h.card.close(); h.card.onAnswer(second, 'rejected', 'no')
+    adding(h); h.type(ROOM); const third = h.card.save(); h.card.close(); h.card.onAnswer(third, 'unknown')
+    assert.deepEqual(h.said, ['Couldn’t add it: no', 'Couldn’t add it: the world did not answer'])
+  })
+  test('the note about where visitors arrive comes and goes, and not into the next card', () => {
+    const h = harness(); adding(h); const before = h.resized
+    h.card.update({ value: null, note: 'Visitors arrive here' })
+    assert.equal(h.els.note.textContent, 'Visitors arrive here'); assert.equal(h.resized, before + 1)
+    h.card.update({ value: null, note: 'Visitors arrive here' }); assert.equal(h.resized, before + 1, 'once')
+    h.open('/'); assert.equal(h.els.note.textContent, '')
+    assert.equal(h.els.save.textContent, 'Save', 'and the usual words are back')
+    assert.equal(h.card.adding, false)
   })
 })

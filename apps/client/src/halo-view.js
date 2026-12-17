@@ -28,7 +28,8 @@
  * (the connection, the sign-in, Edit or Inspect, the saved worlds, the
  * clipboard). It is cheap and writes only what changed.
  */
-import { youItems, worldItems, chipsFor, connectionOf, planetTitle, arcLayout, itemLabel } from './halo-model.js'
+import { youItems, worldItems, chipsFor, connectionOf, planetTitle, arcLayout, itemLabel, itemsKey, isGroupItem } from './halo-model.js'
+import { groupMark } from './object-halo.js'
 import { setIfChanged } from './dom-write.js'
 
 /**
@@ -42,7 +43,7 @@ import { setIfChanged } from './dom-write.js'
  * @param {(id: string) => HTMLElement|null} [deps.byId]
  */
 export function createHaloView(deps) {
-  const { viewport, getState, onHome, onDone, canPaste, onPaste, onOpenSheet, onRename } = deps
+  const { viewport, getState, onHome, onDone, canPaste, onPaste, onOpenSheet, onRename, onClose, onArcDrawn, onGroupItem, onOpenOver } = deps
   const $ = deps.byId ?? ((id) => document.getElementById(id))
 
   // ── The corner: notices, chips, then the planet and the gear ─────────────
@@ -200,6 +201,7 @@ export function createHaloView(deps) {
 
   function close({ focusIcon = false } = {}) {
     const was = open
+    if (was) onClose?.()   // object-sections §22 — what is open over the arc goes with it
     // N1 — focus inside what is about to hide goes back to the icon
     const focusInside = arc.contains(document.activeElement) || sheet.contains(document.activeElement)
     open = null; openItem = null; arcKey = ''
@@ -242,7 +244,7 @@ export function createHaloView(deps) {
   }
 
   /** What the arc shows, as one string: a refresh redraws it only when this changes. */
-  const keyOf = (items) => items.map((i) => `${i.id}:${i.label}:${i.enabled}:${i.title}:${!!i.pressed}`).join('|')
+  const keyOf = (items) => `${itemsKey(items)}${items.map((i) => i.label).join('|')}`   // groups' items too (§22)
 
   function drawArc() {
     const s = getState()
@@ -265,25 +267,29 @@ export function createHaloView(deps) {
       it.style.top = `${y}px`
       it.style.transitionDelay = `${i * 25}ms`
       // halos-2 R20 — a dot on the rim of an item that opens something
+      // object-sections §22 — a group's mark, as on an object's ring (halo-groups HG4)
+      if (isGroupItem(item)) { it.classList.add('halo-group'); it.append(groupMark()) }
       it.append(el('span', { class: 'halo-glyph', 'aria-hidden': 'true' }), el('span', { class: 'halo-opens', 'aria-hidden': 'true' }), el('span', { class: 'halo-label' }))
       updateItem(it, item)
       // the item is looked up again on the click: the button may have been
       // updated in place since it was drawn
       it.addEventListener('click', () => {
         const now = itemsOf(open, getState()).find((x) => x.id === item.id)
-        if (now) choose(now)
+        if (now) choose(now, it)
       })
       arc.append(it)
     })
+    onArcDrawn?.(arc)   // §22 — a group's ring open over the arc finds its item again
     requestAnimationFrame(() => arc.classList.add('halo-shown'))
   }
 
   /** One arc button brought up to date with its item, in place. */
   function updateItem(b, item) {
     setIfChanged(b, 'title', item.title)
-    setAttrIfChanged(b, 'aria-label', itemLabel(item))
+    setAttrIfChanged(b, 'aria-label', isGroupItem(item) ? `${item.label}, ${item.items.length} items` : itemLabel(item))
     setIfChanged(b, 'disabled', !item.enabled)
-    setIfChanged(b.firstChild, 'textContent', item.icon)
+    setIfChanged(b.querySelector('.halo-glyph'), 'textContent', item.icon)
+    if (isGroupItem(item)) onGroupItem?.(b, item)
     // halos-2 R20 — "…" after an item that opens something; R27 — what its own halo shows
     setIfChanged(b.lastChild, 'textContent', itemLabel(item))
     setAttrIfChanged(b, 'data-label', item.label)
@@ -294,8 +300,10 @@ export function createHaloView(deps) {
     b.classList.toggle('halo-pressed', !!item.pressed)
   }
 
-  function choose(item) {
+  function choose(item, button) {
     if (!item.enabled) return
+    // §22 — a group's ring, or a list, opens over the arc
+    if (isGroupItem(item) || item.choose) { onOpenOver?.(button, item); return }
     if (item.kind === 'run') {
       close()
       if (item.id === 'home') onHome()
@@ -486,6 +494,14 @@ export function createHaloView(deps) {
     close,
     worldActionsEl,
     isOpen: () => open !== null,
+    /** The open halo's items as they are now (object-sections §22). */
+    items: () => (open && !openItem ? itemsOf(open, getState()) : []),
+    /** The open halo's icon, its middle in window px: a group's ring fans away from it. */
+    centre() {
+      if (!open) return null
+      const r = buttonOf(open).getBoundingClientRect()
+      return { x: r.left + r.width / 2, y: r.top + r.height / 2 }
+    },
     get state() { return lastState },
   }
 

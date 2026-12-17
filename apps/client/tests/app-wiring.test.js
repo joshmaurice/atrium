@@ -332,7 +332,9 @@ describe('E7 — the add paths pass through withNewObjectId', () => {
   })
 
   test('the palette add stamps the built primitive descriptor', () => {
-    const body = flatten(listenerBody('epPalette', 'click'))
+    // object-sections §22 — the palette's click and the planet's Add share it
+    assert.match(flatten(listenerBody('epPalette', 'click')), /addPrimitive\(btn\.dataset\.kind\)/)
+    const body = flatten(functionBody('addPrimitive'))
     assert.match(body, /withNewObjectId\(buildPrimitiveDescriptor\(/)
     assert.match(body, /client\.addNode\(descriptor\)/, 'the stamped descriptor is what is sent')
   })
@@ -342,9 +344,14 @@ describe('E7 — the add paths pass through withNewObjectId', () => {
     assert.equal(deps.length, 3, `expected the three form deps, found ${deps.length}`)
   })
 
-  test('there are exactly four call sites: the palette and the three deps', () => {
+  test('the planet’s Add stamps its empty group and its teleporter (object-sections §22)', () => {
+    assert.match(flatten(functionBody('addEmptyGroup')), /withNewObjectId\(\{ name, translation/)
+    assert.match(flatten(functionBody('openAddTeleporter')), /withNewObjectId\(buildTeleporterDescriptor\(/)
+  })
+
+  test('there are exactly six call sites: the palette, the three deps, and the planet’s two', () => {
     const calls = code().match(/withNewObjectId\(/g) ?? []
-    assert.equal(calls.length, 4, `expected four call sites, found ${calls.length}`)
+    assert.equal(calls.length, 6, `expected six call sites, found ${calls.length}`)
   })
 
   test('the palette RETRY does not stamp: it reuses the recorded descriptor', () => {

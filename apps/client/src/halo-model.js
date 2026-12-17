@@ -80,6 +80,31 @@ export function homeReason(s) {
 }
 
 /**
+ * object-sections §22 — Add: what you can put in the world you're editing. A
+ * group in the world's halo, with Shape… and Group… (lists), Teleporter…, Model…
+ * and Library… (a card each). All are dimmed while another add, a delete or an
+ * Undo is out, as the panel's own buttons are. It follows that (`live`).
+ * "Group…" makes an empty group or finds one: nothing is drawn for it, so it
+ * can't be tapped in the view.
+ * @param {{ blocked: boolean, library: boolean, groups: boolean }|null} a  null: not editing
+ * @returns {object[]}  no item, or the group
+ */
+export function addItems(a) {
+  if (!a) return []
+  const item = (id, drawing, icon, label, title, more = {}) => ({ id, icon, label, title, kind: 'sheet', enabled: !bool(a.blocked), drawing, ...more })
+  return [{
+    ...groupItem('add-group', '➕', 'Add', 'Put something new in this world, in front of you', [
+      item('add-shape', 'shape', '◆', 'Shape', 'A cube, a sphere, and so on', { choose: true, heading: 'Add a shape' }),
+      item('add-teleporter', 'destination', '⚑', 'Teleporter', 'A pad that takes people to another world'),
+      item('add-model', 'model', '⬡', 'Model', 'A 3D model, by its address'),
+      ...(bool(a.library) ? [item('add-library', 'library', '▦', 'Library', 'A ready-made model from Atrium’s library')] : []),
+      ...(bool(a.groups) ? [item('add-empty', 'grouping', '❖', 'Group', 'Make an empty group, or find one that is already here', { choose: true, heading: 'Empty groups' })] : []),
+    ]),
+    live: true,
+  }]
+}
+
+/**
  * The world halo's items (§4, "about the world you're in").
  * @param {HaloState} s
  */
@@ -96,6 +121,11 @@ export function worldItems(s) {
   } else if (bool(s?.inspectAllowed)) {
     const on = bool(s?.inspectOn)
     items.push({ id: 'edit', icon: '🔍', kind: 'run', enabled: true, pressed: on, label: 'Inspect', title: on ? 'Stop inspecting' : 'Look at and copy what is in this world' })
+  }
+  // object-sections §22 — what you can add, and the sky, while editing
+  if (bool(s?.editOn)) {
+    items.push(...addItems(s.add ?? null))
+    if (s.sky) items.push({ id: 'sky', icon: '🌅', kind: 'sheet', choose: true, enabled: bool(s.sky.enabled), label: 'Sky', heading: 'Sky', title: `The sky every visitor sees. Now: ${s.sky.now}` })
   }
   if (bool(s?.signedIn) && bool(s?.inOwnWorld)) {
     items.push({

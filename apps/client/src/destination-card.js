@@ -4,8 +4,8 @@
 /**
  * destination-card.js — where a teleporter goes: a small card over the view with
  * your worlds and an address box (object-sections OS-L5). Destination… on a
- * teleporter's ring opens it; step 5's Teleporter… in Add can open the same card,
- * with its own `title` and `send`.
+ * teleporter's ring opens it, and Teleporter… in the planet's Add (§22) opens it for
+ * one that isn't there yet, with its own title, words and `send`.
  *
  * The address box is the one value: choosing a world writes its address there, and
  * the list shows the world the box names, if it is one of yours. So what is saved
@@ -21,6 +21,27 @@ import { numberBoxSpot } from './number-box.js'
 
 export const BAD_DESTINATION = 'That isn’t a world’s address. Use /worlds/name/world, or one that starts with wss://'
 export const NO_ANSWER = 'The world did not answer; try again'
+const CHANGE_WORDS = { save: 'Save', saving: 'Saving…', refused: 'Couldn’t save' }
+
+/**
+ * A card over the view (this one, and `add-card.js`'s): at an edge, clear of the
+ * page's controls and of the object, as the number box is; never taller than what
+ * can be seen (a phone's keyboard).
+ * @returns {{ x: number, y: number }} the spot, to hand back next time
+ */
+export function placeViewCard(card, { view, fixed, object, spot = null, pageScale }) {
+  const k = 1 / (pageScale?.() ?? 1)             // screen px whatever the page zoom
+  card.style.transform = k === 1 ? '' : `scale(${k})`
+  card.style.maxHeight = `${Math.max(120, view.h / k - 20)}px`
+  const inView = (r) => ({ ...r, x: r.x - view.x, y: r.y - view.y })
+  const at = numberBoxSpot({
+    view, box: { w: card.offsetWidth * k, h: card.offsetHeight * k },
+    fixed: fixed.map(inView), object: object && inView(object), current: spot,
+  })
+  card.style.left = `${view.x + at.x}px`
+  card.style.top = `${view.y + at.y}px`
+  return at
+}
 
 /** `el('button', { type: 'button' }, 'text')` */
 function el(tag, attrs = {}, text = '') {
@@ -32,7 +53,7 @@ function el(tag, attrs = {}, text = '') {
 
 /** The card's elements, hidden, in `parent`. */
 export function destinationCardElements(parent) {
-  const card = el('form', { id: 'destination-card', role: 'dialog', 'aria-labelledby': 'dc-title', novalidate: '', hidden: '' })
+  const card = el('form', { id: 'destination-card', class: 'view-card', role: 'dialog', 'aria-labelledby': 'dc-title', novalidate: '', hidden: '' })
   const head = el('div', { class: 'dc-head' })
   const title = el('span', { id: 'dc-title', class: 'dc-title' })
   const close = el('button', { class: 'dc-close', type: 'button', 'aria-label': 'Close', title: 'Close' }, '✕')
@@ -45,14 +66,15 @@ export function destinationCardElements(parent) {
     id: 'dc-address', type: 'text', inputmode: 'url', enterkeyhint: 'done', autocomplete: 'off', autocapitalize: 'off',
     autocorrect: 'off', spellcheck: 'false', placeholder: '/worlds/name/world or wss://…',
   })
+  const note = el('div', { class: 'dc-note', role: 'status' })   // §22: a new one's, where visitors arrive
   const error = el('div', { class: 'dc-error', role: 'status' })
   const buttons = el('div', { class: 'dc-buttons' })
   const save = el('button', { class: 'primary', type: 'submit' })
   const cancel = el('button', { type: 'button' }, 'Cancel')
   buttons.append(save, cancel)
-  card.append(head, now, worldLabel, world, addressLabel, address, error, buttons)
+  card.append(head, now, worldLabel, world, addressLabel, address, note, error, buttons)
   parent.append(card)
-  return { card, title, close, now, world, address, error, save, cancel }
+  return { card, title, close, now, world, address, note, error, save, cancel }
 }
 
 /** The list's options: the placeholder, The commons, then your worlds. Names are text, never markup. */
@@ -86,14 +108,15 @@ export function fillWorldList(select, options, { loading = false, manualOnly = f
  */
 export function createDestinationCard({ elements: els, deps }) {
   const fillWorlds = deps.fillWorlds ?? fillWorldList
-  let open = null          // { node, value, send } while the card shows
+  let open = null          // { node, value, send, words, done } while the card shows
   let waiting = null       // the seq of the card's own write
   let blocked = false      // something else is out: Save waits
   let manualOnly = false
   let error = ''
+  let note = ''
   let opening = 0          // the world list belongs to the opening that asked for it
   let spot = null
-  /** Every write still out, with its node: the card may have closed meanwhile. */
+  /** Every write still out, with its node and words: the card may have closed meanwhile. */
   const out = new Map()
 
   const typed = () => els.address.value.trim()
@@ -101,7 +124,9 @@ export function createDestinationCard({ elements: els, deps }) {
   function render() {
     setIfChanged(els.now, 'textContent', open?.value ? `Now: ${deps.labelFor(open.value)}` : '')
     setIfChanged(els.error, 'textContent', error)
-    setIfChanged(els.save, 'textContent', waiting !== null ? 'Saving…' : 'Save')
+    if (els.note) setIfChanged(els.note, 'textContent', open ? note : '')
+    const words = open?.words ?? CHANGE_WORDS
+    setIfChanged(els.save, 'textContent', waiting !== null ? words.saving : words.save)
     setIfChanged(els.save, 'disabled', !open || blocked || waiting !== null || !typed() || typed() === open.value)
     setIfChanged(els.world, 'disabled', manualOnly || waiting !== null)
     setIfChanged(els.address, 'readOnly', waiting !== null)   // not disabled: it would lose the focus
@@ -120,9 +145,12 @@ export function createDestinationCard({ elements: els, deps }) {
    * @param {object|null} [o.node]   the teleporter; null for one that isn't there yet
    * @param {string|null} [o.value]  where it goes now
    * @param {(dest: string) => (number|null)} o.send  the write's seq, or null when it can't go out now; may throw
+   * @param {{ save: string, saving: string, refused: string }} [o.words]  the button's, and a refusal's
+   * @param {(seq: number) => void} [o.done]  the server took it, with the card still open
    */
-  function show({ title, node = null, value = null, send }) {
-    open = { node, value, send }
+  function show({ title, node = null, value = null, send, words = CHANGE_WORDS, done }) {
+    open = { node, value, send, words, done }
+    note = ''
     waiting = null
     blocked = false
     error = ''
@@ -186,12 +214,12 @@ export function createDestinationCard({ elements: els, deps }) {
     try {
       seq = open.send(dest)
     } catch (err) {
-      setError(`Couldn’t save: ${err?.message ?? err}`)
+      setError(`${open.words.refused}: ${err?.message ?? err}`)
       return null
     }
     if (seq == null) { setError('Not possible just now. Try again in a moment.'); return null }
     waiting = seq
-    out.set(seq, open.node)
+    out.set(seq, { node: open.node, words: open.words })
     setError('')
     deps.onChange?.()
     return seq
@@ -200,12 +228,14 @@ export function createDestinationCard({ elements: els, deps }) {
   /** The server's answer. Returns true for a write of this card's, closed since or not. */
   function onAnswer(seq, status, message = null) {
     if (!out.has(seq)) return false
-    const node = out.get(seq)
+    const { node, words } = out.get(seq)
     out.delete(seq)
     const here = waiting === seq
     if (here) waiting = null
-    if (status === 'accepted') { if (here) close() }
-    else if (here) setError(status === 'rejected' ? `Couldn’t save: ${message || 'refused'}` : NO_ANSWER)
+    const done = open?.done
+    if (status === 'accepted') { if (here) { close(); done?.(seq) } }
+    else if (here) setError(status === 'rejected' ? `${words.refused}: ${message || 'refused'}` : NO_ANSWER)
+    else if (!node) deps.showError(`${words.refused}: ${message || 'the world did not answer'}`)
     else if (status === 'rejected') deps.showError(`Couldn’t change where “${node?.name ?? 'it'}” goes: ${message || 'refused'}`)
     deps.onChange?.()
     return true
@@ -215,8 +245,9 @@ export function createDestinationCard({ elements: els, deps }) {
    * What the world holds now, and whether a change can go out. Another owner's
    * change shows in "Now:", and in the box too unless something else is typed there.
    */
-  function update({ value, blocked: held = false }) {
+  function update({ value, blocked: held = false, note: says = '' }) {
     if (!open) return
+    if (says !== note) { note = says; render(); deps.onResize?.() }
     if (value === open.value && held === blocked) return
     if (value !== open.value) {
       const untouched = typed() === (open.value ?? '')
@@ -254,11 +285,13 @@ export function createDestinationCard({ elements: els, deps }) {
     open: show, close, save, onAnswer, update,
     isOpen: () => !!open,
     get node() { return open?.node ?? null },
+    /** Is it for one that isn't there yet (§22)? */
+    get adding() { return !!open && !open.node },
     get waiting() { return waiting !== null },
     /** Is an address being typed? The card keeps still under it. */
     get typing() { return !!open && els.card.ownerDocument?.activeElement === els.address },
     /** Is a write for this teleporter still out? */
-    busy: (node) => [...out.values()].includes(node),
+    busy: (node) => [...out.values()].some((w) => w.node === node),
     /** The connection ended: no answer will come for what was out. */
     reset() { out.clear(); close() },
 
@@ -268,16 +301,7 @@ export function createDestinationCard({ elements: els, deps }) {
      */
     place({ view, fixed, object }) {
       if (!open) return
-      const k = 1 / (deps.pageScale?.() ?? 1)             // screen px whatever the page zoom
-      els.card.style.transform = k === 1 ? '' : `scale(${k})`
-      els.card.style.maxHeight = `${Math.max(120, view.h / k - 20)}px`
-      const inView = (r) => ({ ...r, x: r.x - view.x, y: r.y - view.y })
-      spot = numberBoxSpot({
-        view, box: { w: els.card.offsetWidth * k, h: els.card.offsetHeight * k },
-        fixed: fixed.map(inView), object: object && inView(object), current: spot,
-      })
-      els.card.style.left = `${view.x + spot.x}px`
-      els.card.style.top = `${view.y + spot.y}px`
+      spot = placeViewCard(els.card, { view, fixed, object, spot, pageScale: deps.pageScale })
       const at = els.card.ownerDocument?.activeElement
       if (at && at !== els.close && els.card.contains(at)) reveal(at)
     },

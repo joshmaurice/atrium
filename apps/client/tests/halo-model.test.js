@@ -8,7 +8,7 @@
 import { test, describe } from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  youItems, worldItems, chipsFor, connectionOf, planetTitle, homeReason, arcLayout,
+  youItems, worldItems, chipsFor, connectionOf, planetTitle, homeReason, arcLayout, addItems,
 } from '../src/halo-model.js'
 
 const ids = (items) => items.map((i) => i.id)
@@ -450,4 +450,40 @@ describe('the small ring stays on the view (the fresh check\'s M-1)', () => {
 test('S-3 (fresh check): an item with an action that also holds items shows them in its halo', () => {
   const h = itemHalo({ id: 'use', label: 'Use', title: 'Do it', kind: 'run', items: [{ id: 'a' }] })
   assert.deepEqual(h.items.map((i) => i.id), ['a'])
+})
+
+describe('object-sections §22 — Add and Sky, in the planet’s halo', () => {
+  const all = { blocked: false, library: true, groups: true }
+  const editing = { ...alice, editAllowed: true, editOn: true, inOwnWorld: true, add: all, sky: { now: 'Dusk', enabled: true } }
+  test('in Edit only, after Edit', () => {
+    assert.deepEqual(ids(worldItems(editing)), ['here', 'edit', 'add-group', 'sky', 'visibility'])
+    assert.deepEqual(ids(worldItems({ ...editing, editOn: false })), ['here', 'edit', 'visibility'], 'whatever else the state says')
+    assert.deepEqual(ids(worldItems({ ...editing, sky: null })), ['here', 'edit', 'add-group', 'visibility'], 'no skies to choose from')
+  })
+  test('Add is a group of five; the library and empty groups only where they can be used', () => {
+    const [add] = addItems(all)
+    assert.ok(isGroupItem(add) && add.live)
+    assert.deepEqual(ids(add.items), ['add-shape', 'add-teleporter', 'add-model', 'add-library', 'add-empty'])
+    assert.deepEqual(add.items.map(itemLabel), ['Shape…', 'Teleporter…', 'Model…', 'Library…', 'Group…'])
+    assert.deepEqual(add.items.filter((i) => i.choose).map((i) => i.id), ['add-shape', 'add-empty'], 'the two lists')
+    assert.deepEqual(ids(addItems({ ...all, library: false, groups: false })[0].items), ['add-shape', 'add-teleporter', 'add-model'])
+    assert.deepEqual(addItems(null), [])
+  })
+  test('while another change is out they are dimmed, and the halo is told', () => {
+    const free = worldItems(editing), held = worldItems({ ...editing, add: { ...all, blocked: true } })
+    const add = held.find((i) => i.id === 'add-group')
+    assert.ok(add.enabled, 'the group still opens')
+    assert.ok(add.items.every((i) => !i.enabled))
+    assert.notEqual(itemsKey(free), itemsKey(held))
+  })
+  test('Sky says which, and waits for its answer', () => {
+    const sky = worldItems({ ...editing, sky: { now: 'Dusk', enabled: false } }).find((i) => i.id === 'sky')
+    assert.match(sky.title, /Now: Dusk/)
+    assert.equal(sky.enabled, false)
+    assert.equal(sky.choose, true)
+  })
+  test('an arc of five keeps its items apart', () => {
+    const { radius, angles } = arcLayout(5)
+    assert.ok(2 * radius * Math.sin((angles[1] - angles[0]) / 2) >= 58 - 1e-6)
+  })
 })

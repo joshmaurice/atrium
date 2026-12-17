@@ -132,8 +132,9 @@ export function createFormGate() {
  *   (grouping, the code check's finding 1). Absent: allowed.
  * @param {object} [args.gate]     `createFormGate()`'s object
  * @param {string} [args.name]     this form's name in the gate
+ * @param {{ save: string, saving: string }} [args.words]  its button's (object-sections §22: "Add")
  */
-export function createModelForm({ elements, deps = {}, gate = null, name = 'model' } = {}) {
+export function createModelForm({ elements, deps = {}, gate = null, name = 'model', words = { save: 'Save', saving: 'Saving...' } } = {}) {
   const state = {
     open: false,
     url: '',
@@ -202,7 +203,7 @@ export function createModelForm({ elements, deps = {}, gate = null, name = 'mode
     if (elements.check) elements.check.disabled = !state.open || state.checking || state.saving
     if (elements.save) {
       elements.save.disabled = !canSave()
-      elements.save.textContent = state.saving ? 'Saving...' : 'Save'
+      elements.save.textContent = state.saving ? words.saving : words.save
       elements.save.title = state.open && !state.saving && !dispatchAllowed() ? 'Wait for the edit in progress to finish' : ''
     }
     if (elements.cancel) elements.cancel.disabled = Boolean(state.saving)

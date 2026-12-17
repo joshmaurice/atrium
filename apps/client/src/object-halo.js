@@ -21,7 +21,7 @@ const DIM = 0.45             // R26: the view outside the spotlight
 /** HG4 — how far a group's mark (its ring of small circles) reaches past the item's rim, in px. */
 const GROUP_MARK_PX = 10
 /** HG4 — the mark: a ring of small circles around the rim (the operator's pick, ~20:12 PT). */
-function groupMark() {
+export function groupMark() {
   const NS = 'http://www.w3.org/2000/svg'
   const svg = document.createElementNS(NS, 'svg')
   svg.setAttribute('class', 'ohalo-mark')
@@ -68,6 +68,10 @@ const DRAWINGS = Object.freeze({
   import: { rects: [], path: 'M12 2.5V15M12 15L7 10M12 15L17 10M3 15V21H21V15' },
   // OS-L5 — Destination: a map pin
   destination: { rects: [], path: 'M12 22C12 22 19 14.5 19 9A7 7 0 0 0 5 9C5 14.5 12 22 12 22ZM12 6.5A2.5 2.5 0 1 0 12 11.5A2.5 2.5 0 1 0 12 6.5' },
+  // §22 — Add in the planet's halo: a cube, a model's facets, shelves
+  shape: { rects: [], path: 'M12 2L21 7V17L12 22L3 17V7ZM3 7L12 12L21 7M12 12V22' },
+  model: { rects: [], path: 'M12 2L20 8L17 21H7L4 8ZM4 8H20M12 2L8.5 8L12 21L15.5 8Z' },
+  library: { rects: [{ x: 2, y: 2.5, width: 8, height: 8, rx: 1.2 }, { x: 14, y: 2.5, width: 8, height: 8, rx: 1.2 }, { x: 2, y: 13.5, width: 8, height: 8, rx: 1.2 }, { x: 14, y: 13.5, width: 8, height: 8, rx: 1.2 }], path: '' },
   remove: { rects: [], path: 'M3.5 6H20.5M9 6V3H15V6M5.5 6L6.7 21H17.3L18.5 6M10 10V17M14 10V17' },
 })
 /** An item's icon: its drawing where it names one we have, else its character. */
@@ -118,6 +122,9 @@ const REDRAWS = new Set(['duplicate', 'copy', 'group', 'ungroup', 'hide', 'show'
  * @param {() => object|null} deps.currentSelection
  * @param {() => void} deps.closeCornerHalo
  * @param {() => boolean} deps.cornerHaloOpen
+ * @param {() => object[]} [deps.cornerItems]   the open corner halo's items, as they are now (§22)
+ * @param {() => {x: number, y: number}|null} [deps.cornerCentre]  its icon's middle, in window px
+ * @param {(node: object) => boolean} [deps.isBare]   nothing is drawn for it (an empty group)
  * @param {() => boolean} deps.onHandle
  * @param {() => void} deps.resetTouch
  * @param {() => number} deps.pageScale
@@ -194,8 +201,12 @@ export function createObjectHalo(deps) {
     if (node) { e.stopImmediatePropagation(); e.preventDefault(); close() }
   }, true)
 
+  let steppedBack = -Infinity   // when a tap on a catcher last stepped back one level
   // R28 — no item click while the opening finger is down, nor just after
   document.addEventListener('click', (e) => {
+    // §22 — the tap that stepped back from what is over the arc is not also a tap on
+    // the scrim beneath, which would close the whole halo (a touch's click comes later)
+    if (e.target.id === 'halo-scrim' && performance.now() - steppedBack < 700) { steppedBack = -Infinity; e.stopPropagation(); e.preventDefault(); return }
     if (press.canClick(performance.now())) return
     if (e.target.closest?.('.ohalo-item, .halo-item, .ohalo-label, .ohalo-card')) { e.stopPropagation(); e.preventDefault() }
   }, true)
@@ -426,6 +437,11 @@ export function createObjectHalo(deps) {
 
   /** What an item does when it's used (a tap), on the ring or in a group's ring. */
   function useItem(it) {
+    if (!node) {   // §22 — an item of the planet's halo
+      closeCards(); deps.closeCornerHalo()
+      deps.run(it.id, null, null)
+      return
+    }
     const n = node
     const p = openPoint ? { ...openPoint } : null
     if (it.stay) {   // OS-L4 — Play, Stop, Loop: the halo stays as it is, and shows the change
@@ -496,10 +512,10 @@ export function createObjectHalo(deps) {
    * they're closed, as before.
    */
   function refreshOpen() {
-    if (!node || press.armed || held) return   // a press is under way: not from under it
+    if (press.armed || held) return   // a press is under way: not from under it
     const top = stack[stack.length - 1]
-    if (top && !top.group?.live) return
-    const now = itemsNow()
+    if (top ? !top.group?.live : !node) return
+    const now = node ? itemsNow() : deps.cornerItems?.() ?? []   // §22: Add, in the planet's halo
     if (!top) {
       if (itemsKey(now) === itemsKey(items)) return
       if (!sameIds(now, items)) {
@@ -549,6 +565,8 @@ export function createObjectHalo(deps) {
     if (level.from.closest('#ohalo-ring') && ringCentre) {
       const vb = viewportEl.getBoundingClientRect()
       from = { x: vb.left + ringCentre.x, y: vb.top + ringCentre.y }
+    } else if (level.from.closest('#halo-arc')) {
+      from = deps.cornerCentre?.() ?? from   // §22: away from the planet
     } else {
       const parent = stack.find((lv) => lv.card.contains(level.from))
       if (parent?.at) from = parent.at
@@ -587,7 +605,7 @@ export function createObjectHalo(deps) {
   /** R27 — one more level over the halo: a catcher under it, the levels below dimmed. */
   function pushLevel(card, from, level = {}) {
     const catcher = el('div', { class: 'ohalo-catcher' })
-    catcher.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); popCard() })
+    catcher.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); steppedBack = performance.now(); popCard() })
     catcher.addEventListener('click', (e) => e.stopPropagation())
     catcher.addEventListener('contextmenu', (e) => { e.preventDefault(); e.stopPropagation() })
     const depth = stack.length + 1
@@ -606,6 +624,21 @@ export function createObjectHalo(deps) {
   const THREE = deps.THREE
   const box3 = new THREE.Box3()
   const v = new THREE.Vector3()
+  /**
+   * §22 — an empty group has nothing to measure: a small box where it is, or the
+   * middle of the view when that is behind you or out of sight, so that its ring
+   * (Arrange, Delete, …) can always be opened.
+   */
+  function bareBox(obj) {
+    const b = viewportEl.getBoundingClientRect()
+    const view = { w: b.width, h: b.height }
+    obj.getWorldPosition(v)
+    box3.setFromCenterAndSize(v, new THREE.Vector3(0.3, 0.3, 0.3))
+    v.project(deps.camera())
+    let x = (v.x + 1) / 2 * b.width, y = (1 - v.y) / 2 * b.height
+    if (!(v.z < 1) || x < 0 || y < 0 || x > b.width || y > b.height) { x = b.width / 2; y = b.height / 2 }
+    return { view, box: { minX: x - 20, minY: y - 20, maxX: x + 20, maxY: y + 20 } }
+  }
   function screenBox(obj) {
     obj.updateWorldMatrix(true, true)
     box3.setFromObject(obj)
@@ -666,7 +699,7 @@ export function createObjectHalo(deps) {
 
   function place() {
     const obj = node && deps.objectFor(node)
-    const s = obj && screenBox(obj)
+    const s = obj && (screenBox(obj) ?? (deps.isBare?.(node) ? bareBox(obj) : null))
     if (!s) { close(); return }
     // OS-L4 — a model whose parts move has a box that moves: while Animation is
     // open the halo stays where it was, or its items would slide from under a finger
@@ -820,6 +853,7 @@ export function createObjectHalo(deps) {
         const p = openPoint ? { ...openPoint } : null
         if (it.stay) popCard()   // OS-L4: back to Animation, to play it (OS-L3: to Behaviour)
         else closeCards()
+        if (!n) deps.closeCornerHalo()   // §22: a list in the planet's halo
         deps.run(it.id, n, p, c.value)
         if (it.stay) refreshOpen()
         else if (node) redraw()
@@ -881,6 +915,26 @@ export function createObjectHalo(deps) {
     openOn, openAt, openOnSelection, close, closeCards, afterRender,
     /** HG-L7 — the keyboard's way to an item's own halo (the fresh check's S-2). */
     openHaloOf: (target) => { if (target) openCardFor(target) },
+    /** §22 — the planet's halo: a group's ring, or a list, over its arc. */
+    openOver(target, it) {
+      if (!press.canClick(performance.now())) return
+      if (isGroupItem(it)) openGroup(target, it)
+      else if (it.choose) openChoices(target, it)
+    },
+    /** The item an arc's group button holds now (a right-click opens its ring too). */
+    setItem: (target, it) => { haloItemOf.set(target, it) },
+    refreshCorner() { if (!node && stack.length) refreshOpen() },
+    /** The corner halo closed: what was open over it goes too. */
+    cornerClosed() { if (!node) closeCards() },
+    /** The arc was drawn again (a turned phone, another item): its group's ring follows its item. */
+    cornerDrawn(arc) {
+      if (node || !stack.length) return
+      const from = arc.querySelector(`[data-id="${stack[0].from.dataset.id}"]`)
+      if (!from) { closeCards(); return }
+      stack[0].from = from
+      arc.classList.add('ohalo-under')
+      for (const lv of stack) { if (lv.group) { layoutGroup(lv); lv.from.setAttribute('aria-expanded', 'true') } else placeCard(lv.card, lv.from) }
+    },
     isOpen: () => !!node,
     get depth() { return stack.length },
   }

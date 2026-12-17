@@ -77,6 +77,7 @@ import { PAD_LABEL_RANGE } from './label-distance.js'                // halo-gro
 import { createNumberBox, NUMBER_BOX_MODES, plainNumber } from './number-box.js'   // object-sections OS-D5, OS-L7
 import { createHaloMessage } from './halo-message.js'   // object-sections S-2
 import { createDestinationCard, destinationCardElements } from './destination-card.js'   // object-sections OS-L5
+import { createAddCard, addCardElements } from './add-card.js'   // object-sections §22
 import { createWholeScaleHandle, proportionalScale } from './whole-scale.js'   // object-sections OS-L8
 
 /** reconnect — this tab's sessionStorage, or null where the page has none. */
@@ -102,7 +103,7 @@ var outlineThick = null
 var inspectOutlineThick = null
 var haloConnection = 'off'   // the last `setConnectionState`, for the planet
 /** halos-1 — bring the halos up to date; nothing in the classic layout. */
-function refreshHalos() { halos?.refresh() }
+function refreshHalos() { halos?.refresh(); objectHalo?.refreshCorner() }
 
 // ---------------------------------------------------------------------------
 // DOM refs
@@ -2121,6 +2122,7 @@ const epTeleporter = document.getElementById('ep-teleporter')
 
 epTeleporter.addEventListener('click', () => {
   if (!modes.edit || editDispatchBlocked()) return
+  if (HALOS_ON) { openAddTeleporter(); return }   // object-sections §22: the card; this form is the classic page's
   const origin = avatar.localNode?.translation ?? [0, 0, 0]
   const forward = new THREE.Vector3()
   stage.camera.getWorldDirection(forward)
@@ -2287,6 +2289,7 @@ let numberBoxEye    = { at: null, still: 0, moved: false }   // S-3: has the cam
 let editNoteSeq     = null   // the edit whose message says it was limited (S-1)
 let haloMessage     = null   // S-2: a refusal, where it can be seen
 let destinationCard = null   // object-sections OS-L5: where a teleporter goes (made at the end, with the halos)
+let addCard = null           // object-sections §22: holds the New model form and the Library
 let activeGesture = null   // the handle drag under way (B4)
 let pressDown     = null   // { x, y, onHandle } at the last viewport mousedown
 let pendingRename = null   // { seq, node } while a rename is unanswered
@@ -3635,6 +3638,7 @@ function openDestinationCard(node) {
 
 /** Once a frame: the card follows its teleporter, and goes when it isn't the selection any more. */
 function tickDestinationCard() {
+  if (destinationCard?.adding) { tickAddTeleporter(); return }   // §22
   const node = destinationCard?.node
   if (!node) return
   if (!modes.edit || node !== selected || !isTeleporter(node)) { destinationCard.close(); return }
@@ -3644,12 +3648,188 @@ function tickDestinationCard() {
 /** The card's place, worked out again; not under someone's typing. */
 function placeDestinationCard({ viewChanged = false } = {}) {
   if (!destinationCard?.isOpen() || (destinationCard.typing && !viewChanged)) return
-  destinationCard.place(boxSurroundings())
+  destinationCard.place(destinationCard.adding ? { ...boxSurroundings(), object: null } : boxSurroundings())
+}
+
+// ── Add, in the planet's halo (object-sections §22) ─────────────────────
+//
+// Shape… and Group… are lists over the halo; Teleporter… opens the destination
+// card for a new one, Model… and Library… the add card. A new object goes where
+// the panel's buttons put it, in front of you, and its ring opens on it.
+
+const NEW_EMPTY_GROUP = Symbol('new'), SKY_AGAIN = Symbol('again')   // choices that aren't a node or a sky
+let addSelected = null     // what was selected when an add card opened
+let addedFromCard = null   // the seq of a teleporter the open card added
+let ringWanted = null      // { name, until, seen }: a new object's ring, once there is something to put it round
+
+/** In front of you, on the ground: the palette's own place. */
+function inFrontOfYou() {
+  const forward = new THREE.Vector3()
+  stage.camera.getWorldDirection(forward)
+  return palettePlacement(avatar.localNode?.translation ?? [0, 0, 0], forward.toArray())
+}
+
+/** What the planet's Add offers, or null outside Edit. */
+function haloAdd() {
+  if (!modes.edit) return null
+  return { blocked: editDispatchBlocked(), library: (libraryCatalog.models?.length ?? 0) > 0, groups: groupingAllowed() }
+}
+
+/** The sky's item: the panel's own select, read as it is now. Null with nothing to choose. */
+function haloSky() {
+  if (!modes.edit || !epSky || epSky.options.length < 2) return null
+  return { now: epSky.value === SKY_CUSTOM ? 'one that isn’t in the list' : epSky.selectedOptions[0]?.textContent ?? 'None', enabled: !epSky.disabled }
+}
+
+/** The lists: shapes, empty groups, skies. */
+function addChoices(id) {
+  if (!modes.edit) return { note: 'Turn on Edit first.', choices: [] }
+  if (id === 'add-shape') return { note: '', choices: epPaletteBtns.map((b) => ({ value: b.dataset.kind, label: b.textContent })) }
+  if (id === 'sky') {
+    const again = epSkyRetry && epSkyRetry.style.display !== 'none' ? [{ value: SKY_AGAIN, label: 'Try this sky again' }] : []
+    const custom = epSky.value === SKY_CUSTOM ? 'The sky it has now isn’t in this list.' : ''
+    return {
+      note: epSkyStatus?.textContent || custom,
+      choices: [...again, ...[...epSky.options].filter((o) => !o.disabled).map((o) => ({ value: o.value, label: o.textContent, current: o.value === epSky.value }))],
+    }
+  }
+  const empty = client.som ? bareNodes(client.som, groupRules()) : []
+  return {
+    note: 'Nothing shows in the view for an empty group. To put an object in one, use Grouping, then Add to, on the object’s ring.',
+    choices: [
+      { value: NEW_EMPTY_GROUP, label: 'New empty group', out: true },
+      ...empty.map(({ node }) => ({ value: node, label: shownText(node.name), path: node.parent ? shownText(breadcrumbText(node.parent)) : '' })),
+    ],
+  }
+}
+
+/** One of Add's items, or a choice from one of its lists. */
+function addRun(id, choice) {
+  if (!modes.edit) return
+  if (id === 'sky') {
+    if (choice === SKY_AGAIN) skyPicker.retry()
+    else if (epSky.disabled) showEditError('Not possible just now. Try again in a moment.')
+    else skyPicker.change(choice)
+    return
+  }
+  if (id === 'add-empty' && choice !== NEW_EMPTY_GROUP) {   // one that is already here: it is only selected
+    if (client.som?.getNodeByName(choice?.name) !== choice || !isBareNode(choice)) { showEditError('That group is gone, or isn’t empty any more.'); return }
+    selectForEdit(choice)
+    ringWhenThere(choice.name)
+    return
+  }
+  if (editDispatchBlocked()) { showEditError('Not possible just now. Try again in a moment.'); return }
+  clearEditError()
+  switch (id) {
+    case 'add-shape': return addPrimitive(choice, { ring: true })
+    case 'add-empty': return addEmptyGroup()
+    case 'add-teleporter': return openAddTeleporter()
+    case 'add-model': modelForm.open(); addCard?.sync(); return
+    case 'add-library': if (!libraryGrid.isOpen()) libraryGrid.open(); addCard?.sync(); return
+  }
+}
+
+/** A group with nothing in it, in front of you, to put things in. */
+function addEmptyGroup() {
+  const name = groupName(isNameFree)
+  if (!name) { showEditError('No free name for a new group'); return }
+  const descriptor = withNewObjectId({ name, translation: inFrontOfYou().position })
+  let seq
+  try {
+    seq = client.addNode(descriptor)
+  } catch (err) {
+    showEditError(`Couldn’t add: ${err.message}`)
+    return
+  }
+  structure.begin('add', seq, { name, descriptor, emptyGroup: true, ring: true })
+  undo.registerAdd(seq, { name, duplicate: false })
+  refreshEditActions()
+}
+
+/** Teleporter…: the destination card, for one that isn't there yet. */
+function openAddTeleporter() {
+  if (!destinationCard) return
+  modelGate.closeCurrent()
+  addCard?.sync()
+  addCardOpened()
+  destinationCard.open({
+    title: 'New teleporter',
+    words: { save: 'Add', saving: 'Adding…', refused: 'Couldn’t add it' },
+    send: (destination) => {
+      if (!modes.edit || editDispatchBlocked()) return null
+      const name = teleporterName(isNameFree)
+      if (!name) throw new Error('no free name for a new teleporter')
+      const [x, , z] = inFrontOfYou().position
+      const descriptor = withNewObjectId(buildTeleporterDescriptor({ name, position: [x, 0, z], destination }))
+      const seq = client.addNode(descriptor)
+      structure.begin('add', seq, { name, descriptor, card: true })
+      undo.registerAdd(seq, { name, duplicate: false })
+      clearEditError()
+      refreshEditActions()
+      return seq
+    },
+    done: (seq) => { addedFromCard = seq },
+  })
+  tickAddTeleporter()
+  placeDestinationCard({ viewChanged: true })
+}
+
+/** An add card shows: the panel and the number box make way, as for a ring. */
+function addCardOpened() {
+  addSelected = selected
+  ringWanted = null
+  numberBoxWanted = false
+  hideHaloPanels()
+  syncNumberBox()
+}
+
+/** Once a frame, while the New teleporter card is open. */
+function tickAddTeleporter() {
+  if (!modes.edit || addCardLeft()) { destinationCard.close(); return }
+  const [x, , z] = inFrontOfYou().position
+  destinationCard.update({
+    value: null,
+    blocked: editDispatchBlocked(),
+    note: nearSpawn([x, 0, z]) ? 'Visitors arrive here and will land on this pad.' : '',
+  })
+}
+
+/** Something else was selected since the card opened: it isn't what you're doing any more. */
+function addCardLeft() { return !!selected && selected !== addSelected }
+
+/** The add card's place, worked out again; not under someone's typing. */
+function placeAddCard({ viewChanged = false } = {}) {
+  if (!addCard?.isOpen() || (addCard.typing && !viewChanged)) return
+  addCard.place({ ...boxSurroundings(), object: null })
+}
+
+/** Once a frame: the add card follows its forms; a new object's ring opens when it can. */
+function tickAdd() {
+  if (!addCard) return
+  if (addCard.isOpen() && addCardLeft()) modelGate.closeCurrent()
+  addCard.sync()
+  const w = ringWanted
+  if (!w) return
+  const mine = selected?.name === w.name
+  w.seen ||= mine
+  if (!modes.edit || performance.now() > w.until || (w.seen && !mine) || halos.isOpen() || objectHalo.isOpen() || addCard.isOpen() || destinationCard.isOpen()) { ringWanted = null; return }
+  if (!mine || !selectedObj) return
+  if (!isBareNode(selected) && !haloSphere(selectedObj)) return   // a model still on its way
+  ringWanted = null
+  objectHalo.openOn(selected, null)
+}
+
+function ringWhenThere(name) { ringWanted = { name, until: performance.now() + 5000, seen: false } }
+
+/** The server took a new object: select it, and open its ring. */
+function selectAddedWithRing(name) {
+  selectAdded(name)
+  ringWhenThere(name)
 }
 
 /** S-3 — once a frame: when the camera comes to rest after moving, the box (or the card) may be over the object. */
 function tickNumberBox() {
-  if (!numberBox?.open && !destinationCard?.isOpen()) return
+  if (!numberBox?.open && !destinationCard?.isOpen() && !addCard?.isOpen()) return
   const now = stage.camera.matrixWorld.elements, eye = numberBoxEye
   if (!eye.at || now.some((v, i) => Math.abs(v - eye.at[i]) > 1e-4)) {
     numberBoxEye = { at: [...now], still: 0, moved: true }
@@ -3657,6 +3837,7 @@ function tickNumberBox() {
     eye.moved = false
     placeNumberBox()
     placeDestinationCard()
+    placeAddCard()
   }
 }
 
@@ -3966,7 +4147,11 @@ function keyEventFor(e) {
 epPalette.addEventListener('click', (e) => {
   const btn = e.target.closest('button[data-kind]')
   if (!btn || !modes.edit || editDispatchBlocked()) return
-  const kind = btn.dataset.kind
+  addPrimitive(btn.dataset.kind)
+})
+
+/** `ring`: from the planet's Add (object-sections §22), its ring opens on it. */
+function addPrimitive(kind, { ring = false } = {}) {
   const name = paletteName(kind, isNameFree)
   if (!name) { showEditError('No free name for a new object'); return }
   const origin = avatar.localNode?.translation ?? [0, 0, 0]
@@ -3984,12 +4169,12 @@ epPalette.addEventListener('click', (e) => {
     return
   }
   // The answer can't be handled before this handler returns (one thread).
-  structure.begin('add', seq, { name, primitive: kind, descriptor })
+  structure.begin('add', seq, { name, primitive: kind, descriptor, ring })
   // Y7 — recorded from its answer, whatever the Edit mode then
   undo.registerAdd(seq, { name, duplicate: false })
   clearEditError()
   refreshEditActions()
-})
+}
 
 // N3 — the copy is built from the node as it is now.
 epDuplicate.addEventListener('click', () => {
@@ -4509,6 +4694,14 @@ function onStructureAnswer(seq, status, message) {
     refreshEditActions()
     return
   }
+  if (request.card) {
+    // object-sections §22 — the card has had this answer already (`onAnswer`) and
+    // said a refusal; `addedFromCard` is set only if it was still open for it
+    if (status === 'accepted' && addedFromCard === seq && modes.edit) selectAddedWithRing(request.name)
+    addedFromCard = null
+    refreshEditActions()
+    return
+  }
   if (request.teleporter) {
     // Z3 (edit-polish-3) — the destination form's own add. Its `onAnswer` owns
     // every answer it was waiting on and handles it completely: accepted closes
@@ -4558,13 +4751,14 @@ function onStructureAnswer(seq, status, message) {
   } else if (request.kind === 'add' && status === 'rejected' && !request.retried && modes.edit &&
              /already in use/.test(message ?? '')) {
     // Another tab took the name first: try once more with the next free one.
-    const name = request.primitive ? paletteName(request.primitive, isNameFree) : null
+    const name = request.primitive ? paletteName(request.primitive, isNameFree) : request.emptyGroup ? groupName(isNameFree) : null
     if (name && retryAdd(request, name)) { refreshEditActions(); return }
     showEditError(`Couldn’t add: ${message}`)
   } else if (removedMessage === null && status === 'rejected' && modes.edit) {
     showEditError(`Couldn’t ${STRUCTURE_VERB[request.kind]}: ${message}`)
   } else if (status === 'accepted' && request.kind !== 'delete' && modes.edit) {
-    selectAdded(request.name)                  // J6
+    if (request.ring) selectAddedWithRing(request.name)   // object-sections §22
+    else selectAdded(request.name)             // J6
   }
   refreshEditActions()
 }
@@ -4580,7 +4774,7 @@ function retryAdd(request, name) {
   } catch {
     return false
   }
-  const begun = structure.begin('add', seq, { name, primitive: request.primitive, descriptor, retried: true })
+  const begun = structure.begin('add', seq, { name, primitive: request.primitive, emptyGroup: request.emptyGroup, ring: request.ring, descriptor, retried: true })
   if (begun) undo.registerAdd(seq, { name, duplicate: false })
   return begun
 }
@@ -5331,6 +5525,7 @@ function tick(now) {
   objectHalo?.afterRender()
   tickNumberBox()
   tickDestinationCard()
+  tickAdd()
   // Teleporter trigger update (T4): feed avatar position every frame
   if (avatarReady && avatar.localNode) {
     trigger.update(avatar.localNode.translation ?? [0, 0, 0])
@@ -5836,6 +6031,7 @@ async function checkModelNow({ url, worldBaseUrl }) {
 modelForm = createModelForm({
   elements: modelFormEls,
   gate: modelGate,
+  words: HALOS_ON ? { save: 'Add', saving: 'Adding…' } : undefined,
   deps: {
     checkModel: checkModelNow,
     worldBaseUrl: () => client.worldBaseUrl ?? null,
@@ -5856,7 +6052,7 @@ modelForm = createModelForm({
     structureBegin: (seq, pending) => structure.begin('add', seq, pending),
     undoRegisterAdd: (seq, entry) => undo.registerAdd(seq, entry),
     refreshActions: () => refreshEditActions(),
-    selectNode: (name) => selectAdded(name),
+    selectNode: (name) => (HALOS_ON ? selectAddedWithRing(name) : selectAdded(name)),
     onDropResult: () => endCheck(),
     // grouping (the code check's finding 1) — no Save while an edit is waiting
     // for the server: it would take the structural slot a pending step needs
@@ -6056,7 +6252,12 @@ libraryGrid = createLibraryGrid({
     addNode: (descriptor) => client.addNode(withNewObjectId(descriptor)),
     structureBegin: (seq, pending) => structure.begin('add', seq, pending),
     undoRegisterAdd: (seq, entry) => undo.registerAdd(seq, entry),
-    selectNode: (name) => selectAdded(name),
+    // object-sections §22 — with the halos the tiles make way for the new object's ring
+    selectNode: (name) => {
+      if (!HALOS_ON) { selectAdded(name); return }
+      libraryGrid.close()
+      selectAddedWithRing(name)
+    },
     refreshActions: () => refreshEditActions(),
     renderTiles: renderLibraryTiles,
     setStatus: renderLibraryStatus,
@@ -6128,6 +6329,8 @@ function renderSkySelect({ value, options, custom, enabled }) {
 
 function renderSkyStatus(text) {
   if (!epSkyStatus) return
+  // object-sections §22 — chosen from the planet's halo, with the panel out of sight
+  if (text && text !== epSkyStatus.textContent && modes.edit && haloHiddenPanels?.has(editPanel)) haloMessage?.show(text)
   epSkyStatus.style.display = text ? '' : 'none'
   epSkyStatus.textContent = text ?? ''
 }
@@ -6211,6 +6414,8 @@ function haloState() {
     inspectAllowed: canInspectNow() === true,
     editOn: modes.edit === true,
     inspectOn: modes.inspect === true,
+    add: haloAdd(),   // object-sections §22
+    sky: haloSky(),
     inOwnWorld: !!chosen,
     inOwnWorldPublic: chosen?.visibility === 'public',
     atHome: !!(client.connected && homeUrl && currentWorldUrl && trim(currentWorldUrl) === trim(homeUrl)),
@@ -6397,6 +6602,7 @@ function haloCanAddTo() {
  * left out. `value` is the group's node, or null for the top level.
  */
 function haloChoices(id, node) {
+  if (id === 'add-shape' || id === 'add-empty' || id === 'sky') return addChoices(id)   // §22: the planet's halo
   if (id === 'choose-clip') {
     // OS-L4 — the panel's own list, and which one it shows; a clip id is text
     const a = node === selected ? animationControls?.offered() : null
@@ -6462,7 +6668,8 @@ function haloGoNear(node) {
   const a = avatar?.localNode
   const obj = sceneGroup ? findNodeObject(sceneGroup, node.name) : null
   if (!a?.translation || !obj) return
-  const drawn = haloSphere(obj)
+  // §22 — an empty group has no size: where it is
+  const drawn = haloSphere(obj) ?? (isBareNode(node) ? new THREE.Sphere(obj.getWorldPosition(new THREE.Vector3()), 0.15) : null)
   if (!drawn) return
   if (nav.mode === 'ORBIT') nav.setMode('WALK')
   // R19 — framed from the part the halo is on; §13.3 (Duet's S-2, the fresh
@@ -6495,6 +6702,7 @@ function haloGoNear(node) {
 function haloRun(id, node, point, choice) {
   const press = (el) => { if (haloUsable(el)) el.click() }
   switch (id) {
+    case 'add-shape': case 'add-teleporter': case 'add-model': case 'add-library': case 'add-empty': case 'sky': return addRun(id, choice)   // §22
     case 'move': case 'rotate': case 'scale': {
       handlesHeld = false
       numberBoxWanted = true   // object-sections OS-D5
@@ -6609,10 +6817,15 @@ var haloHiddenPanels = new Set()   // var: setEditMode may run before this line
 function haloOpenChange(open, { showPanel = false } = {}) {
   if (open) {
     destinationCard?.close()   // OS-L5 — one thing over the view at a time
-    for (const p of [editPanel, inspectPanel]) if (p) { p.style.visibility = 'hidden'; haloHiddenPanels.add(p) }
+    modelGate.closeCurrent()   // §22 — the add card with it
+    addCard?.sync()
+    hideHaloPanels()
     return
   }
   if (showPanel) haloShowPanels()
+}
+function hideHaloPanels() {
+  for (const p of [editPanel, inspectPanel]) if (p) { p.style.visibility = 'hidden'; haloHiddenPanels.add(p) }
 }
 function haloShowPanels() {
   for (const p of haloHiddenPanels) p.style.visibility = ''
@@ -6630,6 +6843,11 @@ if (HALOS_ON) {
     onPaste: () => epPaste?.click(),
     onOpenSheet: (id) => { if (id === 'worlds' || id === 'visibility') refreshWorldsFromElsewhere() },
     onRename: renameWorld,
+    // object-sections §22 — Add and the sky open over the arc, by the object halo's own code
+    onClose: () => objectHalo?.cornerClosed(),
+    onArcDrawn: (arc) => objectHalo?.cornerDrawn(arc),
+    onGroupItem: (button, item) => objectHalo?.setItem(button, item),
+    onOpenOver: (button, item) => objectHalo?.openOver(button, item),
   })
   // A list drawn before the view existed put its switch and Delete in the row.
   if (wbWorlds.length) renderWorldList(wbWorlds)
@@ -6669,10 +6887,28 @@ if (HALOS_ON) {
     },
   })
   window.__destinationCard = destinationCard   // for the harness checks
+  // object-sections §22 — the New model form and the Library, out of the Edit panel
+  addCard = createAddCard({
+    elements: addCardElements(viewportEl),
+    forms: {
+      model: { title: 'New model', element: modelFormEls.form, isOpen: () => modelForm.isOpen(), close: () => modelForm.close(), busy: () => modelForm.seq !== null },
+      library: { title: 'Library', element: libraryGridEl, isOpen: () => libraryGrid.isOpen(), close: () => libraryGrid.close() },
+    },
+    deps: {
+      pageScale,
+      focusBack: () => canvas.focus?.({ preventScroll: true }),
+      onOpen: () => { destinationCard.close(); addCardOpened(); placeAddCard({ viewChanged: true }) },
+    },
+  })
+  // its height follows what it says (a checked model, the tiles' pictures)
+  if (typeof ResizeObserver === 'function') new ResizeObserver(() => placeAddCard({ viewChanged: true })).observe(document.querySelector('#add-card .ac-body'))
+  // a press on the view is yours: a ring doesn't open under it
+  canvas.addEventListener('pointerdown', () => { ringWanted = null }, true)
   // S-3 — a phone's keyboard, a turn, a page zoom or its pan
   const viewChanged = () => {
     placeNumberBox({ viewChanged: true })
     placeDestinationCard({ viewChanged: true })
+    placeAddCard({ viewChanged: true })
   }
   window.addEventListener('resize', viewChanged)
   for (const type of ['resize', 'scroll']) window.visualViewport?.addEventListener(type, viewChanged)
@@ -6697,6 +6933,9 @@ if (HALOS_ON) {
     currentSelection: () => (modes.edit ? selected : modes.inspect ? inspected : null),
     closeCornerHalo: () => halos.close(),
     cornerHaloOpen: () => halos.isOpen(),
+    cornerItems: () => halos.items(),
+    cornerCentre: () => halos.centre(),
+    isBare: (n) => isBareNode(n),
     onHandle: () => !!gizmo?.dragging,
     resetTouch,
     pageScale,

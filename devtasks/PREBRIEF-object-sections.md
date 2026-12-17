@@ -1,7 +1,7 @@
 # Pre-brief: object sections (round "object-sections", OS)
 
-**Draft 1.2, 2026-12-16: step 4, Destination (§23 to §25), is RELEASED: on DEV, MAIN and PROD at
-`224ae71`. Next: step 5, the last (Details off the ring, Add in the planet's halo, §22).** Draft 1.0: Behaviour, step 3's other half
+**Draft 1.3, 2026-12-16: step 5, part 1, Add in the planet's halo, is built (§27), for the operator to try on
+DEV.** Draft 1.2: step 4, Destination (§23 to §25), released on DEV, MAIN and PROD at `224ae71`. Draft 1.0: Behaviour, step 3's other half
 (§18 to §21), released on DEV, MAIN and PROD at `efccd8d`. Draft 0.8: Animation, its first half (§15 to §17), released on DEV, MAIN and PROD at `1bd5672`.
 Draft 0.7: steps 1 and 2 and Add to released at
 `a52c6ab`. Draft 0.6: steps 1 (Grouping, §9) and 2 (the number box, §10) and Add to (OS-D6, §11) are built, and Claude Duet's findings fixed (§12, §13). Draft 0.3: the operator accepts OS-L1 (C), OS-L2 and the rest. Draft 0.2 (the operator's notes on 0.1: Details, the number box, snapping, scaling all three). For branch `claude/object-sections`, from
@@ -284,7 +284,8 @@ S-1 fix (`REVIEW-object-sections-duet.md`, second part): fixed, with three findi
   operator, who saw both on DEV). The host's release status says COMPLETE, with DEV, MAIN and PROD all
   there and healthy.
 - **Released:** step 4, Destination (§23 to §25), at `224ae71`.
-- **Not started:** step 5 (§8), which includes Add (§22).
+- **Built, not released:** step 5, part 1, Add (§27).
+- **Not started:** step 5, parts 2 (a panel of its own for Behaviour) and 3 (Details off the ring).
 
 ## 15. Step 3, first half, built: Animation (OS-L4, 2026-12-15)
 *As first built. §17 changed how Play and Stop are shown: both are always there, one dimmed.*
@@ -531,3 +532,45 @@ Notes for step 5 that other sections hold, in one place:
   on the ground is wanted (§22).
 - **To look at again** once Details is off: the ring's size with 10 or 11 items on a small phone (§21, §25).
 - **Not looked into:** why `c.py` shows no "Visitors arrive here" note in a drag (§23).
+
+## 27. Step 5, part 1, built: Add in the planet's halo (§22, 2026-12-16)
+**Decided by the operator (15:19 and 15:25 PT):** step 5 is built in three parts: Add; Behaviour's own panel; Details
+off the ring. Add gets its own fresh check and release; the other two are built one after the other, each tried on
+DEV, and share one check and one release, since both take the same panel apart. Undo and Redo stay the corner
+buttons, Paste stays on the clipboard button, empty groups go in Add, and there is no long press on the ground for now.
+- **In the planet's halo**, in Edit only, after Edit: **Add**, a group with the group mark (**Shape…**,
+  **Teleporter…**, **Model…**, **Library…**, **Group…**), and **Sky…**, a list. A right-click or a long press opens Add too.
+  It follows what changes: its items are dimmed while another add, a delete or an Undo is out.
+- **A new object** goes in front of you, where the panel's buttons put it, and its ring opens on it. The ring waits up
+  to 5 s for a model to arrive; a press on the view, another selection or another halo means it isn't opened.
+- **Teleporter…** is the destination card, for one that isn't there yet: Add and Adding… on its button, its own refusal
+  text, and the note about a pad where visitors arrive, worked out as you look around. The pad goes where you look when you
+  press Add (the old form took the place when it opened).
+- **Model… and Library…** are the panel's own forms, moved into a card (`add-card.js`): one way to add, not two. A tile
+  adds one and closes the card, so that its ring can open; the old grid stayed open for more.
+- **All three cards:** at an edge, clear of the controls, above a phone's keyboard; one at a time; they go when something
+  else is selected, a ring opens or Edit ends. Closed while its answer is out, the object still comes, not selected.
+- **Group…** is a list, "Empty groups": **New empty group** first, then those already here. The panel's list only found
+  them; making one is new. Nothing shows for an empty group, so its ring opens where it is, or in the middle of the
+  view when that is out of sight, and Go near works on it. The server already took such a node: no server or protocol change.
+- **Sky…** is the panel's own select. A sky that can't be shown is said over the view, and "Try this sky again" heads the list.
+- **The Edit panel still has its Add buttons** until part 3. With the halos, its Teleporter, Model and Library open the
+  new cards. The classic page (`?bars=classic`) keeps the old forms in the panel.
+- **For the operator to judge (Claude's choices):**
+  1. **"Group…", not "Empty groups…":** the longer name is cut off at the ring's size. The list is headed "Empty groups".
+  2. **The Library closes after one** (above).
+  3. **Sky… is beside Add, not in it:** there is one sky, and choosing it adds nothing. It has no Undo, as in the panel.
+  4. The icons: a plus and a sunrise in the arc; a cube, a pin, a gem, four tiles and Grouping's squares in Add.
+- **Found and fixed on the way:** on a phone, the tap that stepped back from something open over a corner halo also
+  closed the halo.
+- **Code:** `addItems`, `worldItems` (`halo-model.js`); `openOver`, `cornerDrawn`, `bareBox` (`object-halo.js`); `halo-view.js`;
+  `add-card.js` (new); `placeViewCard`, `words`, `done`, `note` (`destination-card.js`); the section "Add, in the planet's
+  halo" (`app.js`).
+- **For part 3,** what still lives only in the Edit panel: Rename's name box, the credit, the model's address and status, Paste's
+  notes, the script host's line, and the panel opening when Edit is turned on.
+- **Checked:** client tests 2,259 passed, 1 skipped; the new `os8.py` at three sizes (all of the above, a slow answer, refusals,
+  a second owner, Undo and Redo, a turned phone, a visitor, the classic page); `os7.py`, `hg.py` at three sizes; `os1.py` and
+  `os3.py` to `os5.py` (phone); `os2.py` (phone, desktop); `os6.py` (phone, landscape); `h2.py` (desktop, phone); `s13.py`,
+  `fixes.py` (desktop); the classic page's forms, edit-polish-3 `b.py`, library-sky `c1.py`, `c23.py` (they print what they
+  saw; no page errors where they say). The phone's keyboard is simulated and no real phone was tried. The library and the
+  skies were the harness's own, not Poly Haven's.
