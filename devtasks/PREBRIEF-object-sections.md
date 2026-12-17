@@ -1,7 +1,7 @@
 # Pre-brief: object sections (round "object-sections", OS)
 
-**Draft 1.6, 2026-12-17: step 5, part 3, Details off the ring (§33), is BUILT, not yet on DEV. Part 2, Behaviour's own
-card (§31), is accepted on DEV (§32). Next: the operator's try of part 3 on DEV, then one fresh check and one release for both.** Draft 1.4:
+**Draft 1.7, 2026-12-17: step 5, parts 2 (Behaviour's own card, §31) and 3 (Details off the ring, §33), are on DEV at `7f27a6f` and
+tried by the operator (§32, §34). Next: Claude Duet's fresh check of both (`OUTSIDE-REVIEW-PROMPT-object-sections-panel.md`), then MAIN and PROD.** Draft 1.4:
 step 5, part 1, Add in the planet's halo (§27 to §29), released on DEV, MAIN and PROD at `9304990`. Draft 1.2: step 4, Destination (§23 to §25), released on DEV, MAIN and PROD at `224ae71`. Draft 1.0: Behaviour, step 3's other half
 (§18 to §21), released on DEV, MAIN and PROD at `efccd8d`. Draft 0.8: Animation, its first half (§15 to §17), released on DEV, MAIN and PROD at `1bd5672`.
 Draft 0.7: steps 1 and 2 and Add to released at
@@ -287,7 +287,7 @@ S-1 fix (`REVIEW-object-sections-duet.md`, second part): fixed, with three findi
 - **Released:** step 4, Destination (§23 to §25), at `224ae71`.
 - **Released:** step 5, part 1, Add (§27 to §29), at `9304990`.
 - **On DEV, not released:** step 5, part 2, Behaviour's own card (§31, §32).
-- **Built, not released:** step 5, part 3, Details off the ring (§33).
+- **On DEV, not released:** step 5, part 3, Details off the ring (§33, §34).
 
 ## 15. Step 3, first half, built: Animation (OS-L4, 2026-12-15)
 *As first built. §17 changed how Play and Stop are shown: both are always there, one dimmed.*
@@ -690,8 +690,8 @@ page, because its controls are what the halos press. The classic page (`?bars=cl
   2. Lights… beside Sky…, not in Add: it adds nothing.
   3. The message when Edit is first turned on. The grey hint line says the same, but on a phone it can hardly be read and is
      partly under First person (seen in the pictures; not new, left as it is).
-  4. A plain click on an object shows the handles with no numbers; the numbers come with Move, Rotate or Scale on the ring. The
-     panel used to show them at once.
+  4. A plain click on an object shows the handles with no numbers; the numbers come with Move, Rotate or Scale on the ring. Only
+     the panel, when it was in sight, showed them sooner (§34).
 - **Code:** `rename-card.js` (new); `aboutObject`, `sendRename`, `openRenameCard`, `unseenNodes`, `haloUnseen` (`app.js`); `about` in
   `itemHalo` (`halo-model.js`). No server or protocol change.
 - **Left:** the panel's markup and its old forms stay for the classic page. `halos-2/p1.py`, a one-off from that round, still looks
@@ -702,3 +702,12 @@ page, because its controls are what the halos press. The classic page (`?bars=cl
   (phone); `os5.py`, `h2.py`, `s13.py` (phone, desktop); `fixes.py`; scripting-4b-2 `f3.py`, `r7.py`, and `f1b.py`, `f2.py`, the same as before
   (they stop at the lights world, §18). The list of lights was made cheaper after that round; `os9.py` at three sizes and `os8.py`
   (phone) were run again on the final code. The phone's keyboard is simulated and no real phone was tried.
+
+## 34. The operator on DEV: Details off the ring (2026-12-17)
+He tried `7f27a6f` (05:13 PT): renaming works, and the name's card shows the source and the group.
+- **The numbers:** right as they are, "although I thought it was like that already". It was: the number box has only ever come with
+  Move, Rotate or Scale. What went is the panel's own numbers, and those were out of sight as soon as a ring had been opened.
+- **Lights… he couldn't try,** because he has nothing to try it on: no world made on the site has a light or a camera, and nothing in the
+  page adds one. Only a world file made elsewhere has them, such as `tests/fixtures/space-lights.gltf`. So it rests on `os9.py`, which
+  uses that file. In his worlds the item should not be there at all.
+- **Not spoken to:** Paste's note, the message when Edit is turned on, the keyboard over the Rename card.
