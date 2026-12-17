@@ -78,6 +78,7 @@ import { createNumberBox, NUMBER_BOX_MODES, plainNumber } from './number-box.js'
 import { createHaloMessage } from './halo-message.js'   // object-sections S-2
 import { createDestinationCard, destinationCardElements } from './destination-card.js'   // object-sections OS-L5
 import { createAddCard, addCardElements } from './add-card.js'   // object-sections §22
+import { createBehaviorCard, SETTINGS, IMPORT } from './behavior-card.js'   // object-sections §30
 import { wantRing, ringDecision } from './auto-ring.js'
 import { createWholeScaleHandle, proportionalScale } from './whole-scale.js'   // object-sections OS-L8
 
@@ -2291,6 +2292,7 @@ let editNoteSeq     = null   // the edit whose message says it was limited (S-1)
 let haloMessage     = null   // S-2: a refusal, where it can be seen
 let destinationCard = null   // object-sections OS-L5: where a teleporter goes (made at the end, with the halos)
 let addCard = null           // object-sections §22: holds the New model form and the Library
+let behaviorCard = null      // object-sections §30: holds the Behaviour form and the importer
 let activeGesture = null   // the handle drag under way (B4)
 let pressDown     = null   // { x, y, onHandle } at the last viewport mousedown
 let pendingRename = null   // { seq, node } while a rename is unanswered
@@ -3780,6 +3782,7 @@ function openAddTeleporter() {
 
 /** An add card shows: the panel and the number box make way, as for a ring. */
 function addCardOpened() {
+  behaviorCard?.close()
   addSelected = selected
   ringWanted = null
   numberBoxWanted = false
@@ -3818,7 +3821,7 @@ function tickAdd() {
   const what = ringDecision(w, {
     now: performance.now(), editing: modes.edit, selected: selected?.name ?? null,
     shown: !!selectedObj && (isBareNode(selected) || !!haloSphere(selectedObj)),   // not a model still on its way
-    busy: halos.isOpen() || objectHalo.isOpen() || addCard.isOpen() || destinationCard.isOpen(),
+    busy: halos.isOpen() || objectHalo.isOpen() || addCard.isOpen() || destinationCard.isOpen() || behaviorCard.isOpen(),
     typing: !!document.activeElement?.closest?.('input, textarea, select, [contenteditable]:not([contenteditable="false"])'),
     pressing: pressing.size > 0,
   })
@@ -3837,7 +3840,7 @@ function selectAddedWithRing(name) {
 
 /** S-3 — once a frame: when the camera comes to rest after moving, the box (or the card) may be over the object. */
 function tickNumberBox() {
-  if (!numberBox?.open && !destinationCard?.isOpen() && !addCard?.isOpen()) return
+  if (!numberBox?.open && !destinationCard?.isOpen() && !addCard?.isOpen() && !behaviorCard?.isOpen()) return
   const now = stage.camera.matrixWorld.elements, eye = numberBoxEye
   if (!eye.at || now.some((v, i) => Math.abs(v - eye.at[i]) > 1e-4)) {
     numberBoxEye = { at: [...now], still: 0, moved: true }
@@ -3846,6 +3849,7 @@ function tickNumberBox() {
     placeNumberBox()
     placeDestinationCard()
     placeAddCard()
+    placeBehaviorCard()
   }
 }
 
@@ -5320,6 +5324,7 @@ let lastBehaviorNode = null
  * `notes` the G6 notes the owner sees; the form renders them (card 4).
  */
 function runnerStatus() {
+  if (!selected?.extras?.atrium?.behavior) return { state: 'none' }   // §30: nothing to be running
   if (client.scriptHost?.active !== true) {
     // A non-host OWNER tab gets F-L9's text; a tab that isn't an owner at all
     // (a visitor never sees the panel) gets the plainer one.
@@ -5404,7 +5409,8 @@ behaviorForm = createBehaviorForm({
     // model with no animations says so (X2), and a model saved before ids
     // existed is found too.
     clipStatus: (node) => clipStatusForNode(node),
-    showError: (text) => showEditError(text),
+    noneText: HALOS_ON ? 'To take its behaviour away, use Remove… on its ring.' : null,
+    showError: (text) => showBehaviorError(text, SETTINGS),
     clearError: () => clearEditError(),
     document,
     createElement: (tag) => document.createElement(tag),
@@ -5429,7 +5435,8 @@ let importPanel = null
 
 importPanel = createGraphImportPanel({
   elements: {
-    open: epImportOpen, panel: epImportPanel, file: epImportFile, fileName: epImportFileName,
+    open: HALOS_ON ? null : epImportOpen,   // §30: with the halos the button is the card's
+    panel: epImportPanel, file: epImportFile, fileName: epImportFileName,
     graphs: epImportGraph, source: epImportGraphRow, mapping: epImportMapping,
     report: epImportReport, grants: epImportGrants, notes: epImportNotes,
     status: epImportStatus, save: epImportSave, close: epImportClose,
@@ -5445,13 +5452,19 @@ importPanel = createGraphImportPanel({
       sendField: (name, field, value) => client.sendField(name, field, value),
     },
     newObjectId,
-    showError: (text) => showEditError(text),
+    showError: (text) => showBehaviorError(text, IMPORT),
     clearError: () => clearEditError(),
     document,
     createElement: (tag) => document.createElement(tag),
-    // After Save the panel closes itself; the form re-reads the stored leaf and
-    // shows the custom-graph state (Enabled, Remove, the report).
-    onSaved: () => { refreshBehaviorRow({ reread: true }) },
+    // The form re-reads the stored leaf and shows the custom-graph state (Enabled,
+    // Remove, the report). With the halos the importer closes (§30); the classic
+    // page's stays open, and says it is saved.
+    onSaved: () => {
+      refreshBehaviorRow({ reread: true })
+      if (!behaviorCard) return
+      importPanel.close()
+      behaviorCard.importSaved()
+    },
   },
 })
 importPanel.wire()
@@ -5534,6 +5547,7 @@ function tick(now) {
   tickNumberBox()
   tickDestinationCard()
   tickAdd()
+  tickBehaviorCard()
   // Teleporter trigger update (T4): feed avatar position every frame
   if (avatarReady && avatar.localNode) {
     trigger.update(avatar.localNode.translation ?? [0, 0, 0])
@@ -6580,17 +6594,53 @@ function haloBehavior(node) {
 const behaviorKey = (node) => JSON.stringify(node?.extras?.atrium?.behavior ?? null)
 
 /**
- * OS-L3 — the panel, scrolled to its Behaviour section (Add, Settings), with the
- * importer open in it (Import). The importer is left as it is if it is open:
- * opening it again would clear what has been mapped.
+ * object-sections §30 — Behaviour's card, on the selection: its settings, or the
+ * importer. Import… asks for the file at once, in the tap itself (a browser opens its
+ * chooser for nothing less), unless a graph is being mapped already: then it shows that.
  */
-function haloShowBehavior({ importing = false } = {}) {
-  if (importing && !importPanel?.openState) epImportOpen?.click()
-  requestAnimationFrame(() => {   // once the panel is in sight again
-    if (!editPanel || !epBehaviorRow) return
-    editPanel.scrollTop += epBehaviorRow.getBoundingClientRect().top - editPanel.getBoundingClientRect().top - 10
-    ;(importing ? epImportFile : epBehaviorTemplate)?.focus({ preventScroll: true })
-  })
+function openBehaviorCard(view = SETTINGS) {
+  const b = haloBehavior(selected)
+  if (!behaviorCard || !b) return
+  clearEditError()
+  destinationCard?.close()
+  modelGate.closeCurrent()
+  addCard?.sync()
+  ringWanted = null
+  numberBoxWanted = false   // one box over the view at a time
+  hideHaloPanels()
+  syncNumberBox()
+  // It starts from what is saved, not from a pick left behind when it was last closed
+  if (view === SETTINGS && !b.waiting && !behaviorCard.isOpen()) behaviorForm.open(selected)
+  const fresh = !importPanel.openState
+  if (view === IMPORT && fresh) importPanel.open()
+  behaviorCard.show(selected, view)
+  if (view === IMPORT && (fresh || !importPanel.state.parsed)) epImportFile.click()
+}
+
+/** The card's place, worked out again; not under someone's typing. */
+function placeBehaviorCard({ viewChanged = false } = {}) {
+  if (!behaviorCard?.isOpen() || (behaviorCard.typing && !viewChanged)) return
+  const around = boxSurroundings()
+  const corner = document.getElementById('halo-cluster')?.getBoundingClientRect()
+  const above = corner?.height > 0 ? { y: corner.top - viewportEl.getBoundingClientRect().top } : null
+  behaviorCard.place({ ...around, above })
+}
+
+/** Once a frame: it goes when its object isn't the selection any more. */
+function tickBehaviorCard() {
+  if (!behaviorCard?.isOpen()) return
+  behaviorCard.sync(modes.edit ? selected : null)
+  if (!behaviorCard.isOpen()) return
+  const none = !selected?.extras?.atrium?.behavior
+  if (epBehaviorEnabled.hidden !== none) epBehaviorEnabled.hidden = none   // nothing saved to turn on or off
+  const named = epImportFile.files.length > 0
+  if (epImportFileName.hidden !== named) epImportFileName.hidden = named   // the file button says it
+}
+
+/** A refusal: in the card while it shows that part of it, else as any other. */
+function showBehaviorError(text, view) {
+  if (!behaviorCard?.shows(view)) { showEditError(text); return }
+  requestAnimationFrame(() => behaviorCard.reveal(view === IMPORT ? epImportStatus : epBehaviorStatus))   // once it is written
 }
 
 /**
@@ -6765,8 +6815,8 @@ function haloRun(id, node, point, choice) {
       }
       return
     }
-    case 'behavior-add': case 'behavior-settings': return haloShowBehavior()
-    case 'behavior-import': return haloShowBehavior({ importing: true })
+    case 'behavior-add': case 'behavior-settings': return openBehaviorCard()
+    case 'behavior-import': return openBehaviorCard(IMPORT)
     case 'destination': return openDestinationCard(node)
     case 'hide': case 'show': {
       if (epVisible && haloUsable(epVisible) && epVisible.checked !== (id === 'show')) epVisible.click()
@@ -6827,6 +6877,7 @@ var haloHiddenPanels = new Set()   // var: setEditMode may run before this line
 function haloOpenChange(open, { showPanel = false } = {}) {
   if (open) {
     destinationCard?.close()   // OS-L5 — one thing over the view at a time
+    behaviorCard?.close()
     modelGate.closeCurrent()   // §22 — the add card with it
     addCard?.sync()
     hideHaloPanels()
@@ -6912,6 +6963,29 @@ if (HALOS_ON) {
   })
   // its height follows what it says (a checked model, the tiles' pictures)
   if (typeof ResizeObserver === 'function') new ResizeObserver(() => placeAddCard({ viewChanged: true })).observe(document.querySelector('#add-card .ac-body'))
+  // object-sections §30 — Behaviour, out of the Edit panel; a button there opens it
+  behaviorCard = createBehaviorCard({
+    elements: addCardElements(viewportEl, { id: 'behavior-card', titleId: 'bc-title' }),
+    section: [
+      epBehaviorRow, epImportPanel, epBehaviorParams, epBehaviorHint, epBehaviorActions, epBehaviorStatus,
+      epBehaviorLines, epBehaviorNotes, epBehaviorNote, epBehaviorLog,
+    ],
+    focus: { [SETTINGS]: epBehaviorTemplate, [IMPORT]: epImportFile },
+    deps: {
+      importing: () => importPanel.openState,
+      pageScale,
+      focusBack: () => canvas.focus?.({ preventScroll: true }),
+      onShow: () => placeBehaviorCard({ viewChanged: true }),
+    },
+  })
+  epImportClose.textContent = epImportClose.title = 'Cancel'
+  epImportClose.classList.remove('ep-danger')
+  epImportClose.addEventListener('click', () => behaviorCard.importCancelled())   // after the importer's own
+  epImportOpen.addEventListener('click', () => openBehaviorCard(IMPORT))
+  const behaviorOpen = document.getElementById('ep-behavior-open')
+  behaviorOpen.parentElement.style.display = ''
+  behaviorOpen.addEventListener('click', () => openBehaviorCard())
+  if (typeof ResizeObserver === 'function') new ResizeObserver(() => placeBehaviorCard({ viewChanged: true })).observe(document.querySelector('#behavior-card .ac-body'))
   // a press on the view is yours: a ring doesn't open under it
   canvas.addEventListener('pointerdown', () => { ringWanted = null }, true)
   // nor under one that began before it (a finger looking round, the stick) (§29, N-3)
@@ -6923,6 +6997,7 @@ if (HALOS_ON) {
     placeNumberBox({ viewChanged: true })
     placeDestinationCard({ viewChanged: true })
     placeAddCard({ viewChanged: true })
+    placeBehaviorCard({ viewChanged: true })
   }
   window.addEventListener('resize', viewChanged)
   for (const type of ['resize', 'scroll']) window.visualViewport?.addEventListener(type, viewChanged)

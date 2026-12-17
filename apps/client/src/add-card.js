@@ -22,11 +22,11 @@ function el(tag, attrs = {}, text = '') {
   return e
 }
 
-/** The card's elements, hidden, in `parent`. */
-export function addCardElements(parent) {
-  const card = el('div', { id: 'add-card', class: 'view-card', role: 'dialog', 'aria-labelledby': 'ac-title', hidden: '' })
+/** The card's elements, hidden, in `parent`. `behavior-card.js`'s are the same, with its own ids. */
+export function addCardElements(parent, { id = 'add-card', titleId = 'ac-title' } = {}) {
+  const card = el('div', { id, class: 'view-card', role: 'dialog', 'aria-labelledby': titleId, hidden: '' })
   const head = el('div', { class: 'dc-head' })
-  const title = el('span', { id: 'ac-title', class: 'dc-title' })
+  const title = el('span', { id: titleId, class: 'dc-title' })
   const close = el('button', { class: 'dc-close', type: 'button', 'aria-label': 'Close', title: 'Close' }, '✕')
   head.append(title, close)
   const body = el('div', { class: 'ac-body' })

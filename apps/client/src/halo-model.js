@@ -285,8 +285,8 @@ export function animationItems(a) {
 /**
  * object-sections OS-L3 — Behaviour. With one saved: Turn off or Turn on (one item
  * that switches, named for what a tap does, like Hide / Show), Settings…, Import…
- * and Remove…; with none: Add… and Import…. Settings, Add and Import open the
- * panel; Remove asks first, because Undo doesn't bring a behaviour back. All are
+ * and Remove…; with none: Add… and Import…. Settings, Add and Import open its own
+ * card (§30); Remove asks first, because Undo doesn't bring a behaviour back. All are
  * dimmed while an answer is out.
  * @param {object|null} b  the form's `offered()`
  * @returns {object[]}     no item, or the group

@@ -205,6 +205,7 @@ export function clipStatusKey(info) {
  * @param {object} args.deps.write                    `{ setObjectId, sendField }`
  * @param {() => string} [args.deps.newObjectId]
  * @param {(element: object) => void} [args.deps.focus]
+ * @param {string} [args.deps.noneText]  said when None is picked over a saved behaviour
  * @param {(text: string) => void} [args.deps.showError]
  * @param {() => void} [args.deps.clearError]
  * @param {object} [args.gate]
@@ -972,6 +973,8 @@ export function createBehaviorForm({ elements = {}, deps = {}, gate = null, name
     if (state.saving || reported.state === 'saving') return BEHAVIOR_STATUS.saving
     const problem = fieldProblem()
     if (problem) return problem
+    // object-sections §30 — "None" isn't saved: where to take away what it has
+    if (state.template === NONE_LABEL && state.saved && deps.noneText) return state.status || deps.noneText
     return state.status || statusText()
   }
 

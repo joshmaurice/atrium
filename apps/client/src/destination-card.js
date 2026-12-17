@@ -26,13 +26,15 @@ const CHANGE_WORDS = { save: 'Save', saving: 'Saving…', refused: 'Couldn’t s
 /**
  * A card over the view (this one, and `add-card.js`'s): at an edge, clear of the
  * page's controls and of the object, as the number box is; never taller than what
- * can be seen (a phone's keyboard).
+ * can be seen (a phone's keyboard), nor than the room above `above`, where a tall
+ * one would run under the corner's buttons (a phone on its side, §30).
  * @returns {{ x: number, y: number }} the spot, to hand back next time
  */
-export function placeViewCard(card, { view, fixed, object, spot = null, pageScale }) {
+export function placeViewCard(card, { view, fixed, object, above = null, spot = null, pageScale }) {
   const k = 1 / (pageScale?.() ?? 1)             // screen px whatever the page zoom
   card.style.transform = k === 1 ? '' : `scale(${k})`
-  card.style.maxHeight = `${Math.max(120, view.h / k - 20)}px`
+  const room = above ? above.y - view.y : 0
+  card.style.maxHeight = `${Math.max(120, (room >= 200 ? Math.min(room, view.h) : view.h) / k - 20)}px`
   const inView = (r) => ({ ...r, x: r.x - view.x, y: r.y - view.y })
   const at = numberBoxSpot({
     view, box: { w: card.offsetWidth * k, h: card.offsetHeight * k },

@@ -609,7 +609,7 @@ export function createGraphImportPanel({ elements = {}, deps = {} } = {}) {
     show(elements.panel, open)
     show(elements.open, !open)
     if (!open) return
-    show(elements.source, true)
+    show(elements.source, (state.parsed?.graphs?.length ?? 0) > 0)
     renderGraphs()
     renderMapping()
 
@@ -681,6 +681,8 @@ export function createGraphImportPanel({ elements = {}, deps = {} } = {}) {
     if (elements.open) elements.open.addEventListener('click', () => open())
     if (elements.close) elements.close.addEventListener('click', () => close())
     if (elements.file) {
+      // the same file picked again (edited since, say) is a change too
+      elements.file.addEventListener('click', () => { elements.file.value = '' })
       elements.file.addEventListener('change', () => {
         const file = elements.file.files?.[0]
         if (file) chooseFile(file)

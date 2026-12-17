@@ -1,7 +1,8 @@
 # Pre-brief: object sections (round "object-sections", OS)
 
-**Draft 1.4, 2026-12-16: step 5, part 1, Add in the planet's halo (§27 to §29), is RELEASED: on DEV, MAIN and PROD
-at `9304990`. Next: part 2, a panel of its own for Behaviour (§30).** Draft 1.2: step 4, Destination (§23 to §25), released on DEV, MAIN and PROD at `224ae71`. Draft 1.0: Behaviour, step 3's other half
+**Draft 1.5, 2026-12-16: step 5, part 2, Behaviour's own card (§30, §31), is BUILT, not yet on DEV. Next: the
+operator's try on DEV, then part 3 (Details off the ring); the two share one fresh check and one release.** Draft 1.4:
+step 5, part 1, Add in the planet's halo (§27 to §29), released on DEV, MAIN and PROD at `9304990`. Draft 1.2: step 4, Destination (§23 to §25), released on DEV, MAIN and PROD at `224ae71`. Draft 1.0: Behaviour, step 3's other half
 (§18 to §21), released on DEV, MAIN and PROD at `efccd8d`. Draft 0.8: Animation, its first half (§15 to §17), released on DEV, MAIN and PROD at `1bd5672`.
 Draft 0.7: steps 1 and 2 and Add to released at
 `a52c6ab`. Draft 0.6: steps 1 (Grouping, §9) and 2 (the number box, §10) and Add to (OS-D6, §11) are built, and Claude Duet's findings fixed (§12, §13). Draft 0.3: the operator accepts OS-L1 (C), OS-L2 and the rest. Draft 0.2 (the operator's notes on 0.1: Details, the number box, snapping, scaling all three). For branch `claude/object-sections`, from
@@ -285,7 +286,8 @@ S-1 fix (`REVIEW-object-sections-duet.md`, second part): fixed, with three findi
   there and healthy.
 - **Released:** step 4, Destination (§23 to §25), at `224ae71`.
 - **Released:** step 5, part 1, Add (§27 to §29), at `9304990`.
-- **Not started:** step 5, parts 2 (a panel of its own for Behaviour) and 3 (Details off the ring).
+- **Built, not released:** step 5, part 2, Behaviour's own card (§31).
+- **Not started:** step 5, part 3 (Details off the ring).
 
 ## 15. Step 3, first half, built: Animation (OS-L4, 2026-12-15)
 *As first built. §17 changed how Play and Stop are shown: both are always there, one dimmed.*
@@ -616,3 +618,42 @@ PROD at `9304990`, all three healthy and recorded (`atrium-release-status`, abou
   select lights and cameras (§29, S-2); one list of the ids of Add's items (§29); the ring's size on a small phone (§26).
 - **Parts 2 and 3** are each tried on DEV, then share one fresh check and one release (§27).
 - **Open:** who builds part 2 (§29). Not looked into: the `c.py` note (§23).
+
+## 31. Step 5, part 2, built: Behaviour's own card (§19, §30, 2026-12-16)
+Built by Claude, which settles §29's and §30's "who builds part 2".
+- **Settings…, Add… and Import…** on the ring open a card over the view, "Behaviour", and no longer the Edit panel. It holds
+  the page's own Behaviour section and importer, moved out of the panel once (`behavior-card.js`, as `add-card.js` did): one way
+  to write, not two. It shows ONE of the two at a time, the settings or the importer ("Import a graph").
+- **Import… opens the file chooser at once**, with the importer behind it. Not when a graph is being mapped already: then that
+  is shown, as it was left. Cancel goes back to the settings if it was opened from there, and closes the card if it came
+  straight from the ring. Once saved, the card shows the settings, with the graph in them.
+- **Where it is:** as the other cards, at an edge, clear of the object and the controls, above a phone's keyboard; one at a time.
+  On a phone on its side a tall one would have run under Done, so it stops above the corner's buttons and scrolls (`above`
+  in `placeViewCard`). The Library's card doesn't have that; it wasn't looked at here.
+- **It goes** when something else is selected, a ring opens or Edit ends. ✕ and Escape close it; it stays after a Save, so that
+  you can see whether it runs, and read the log.
+- **A refusal** shows in the card, or over the view if the card has gone, not in both.
+- **For the operator to judge (Claude's choices):**
+  1. **Remove isn't in the card.** It is on the ring, where it asks first; in the panel it sat beside Save and didn't ask, and
+     Undo can't bring a behaviour back. "None" picked over a saved behaviour says where Remove is.
+  2. **Settings… starts from what is saved.** A pick not saved is forgotten when the card closes, as in Goes to…. In the panel it
+     was kept, but there it stayed in sight; here it would look like what is saved. (A half-mapped graph IS kept.)
+  3. **It stays open after Save** (above). Goes to…, Model… and Library… close.
+  4. **Enabled / Disabled keep the panel's words**, the state and not what a tap does, unlike the ring's Turn on / Turn off. An
+     imported graph starts Disabled, as before.
+- **Details** has a button, "Behaviour  Open…", in the section's place, until part 3. The classic page is unchanged: the section
+  is in the panel, with its Remove.
+- **Found and fixed on the way:**
+  - With no behaviour saved the status still said "Running". It says nothing now, and the card has no Enabled then.
+  - The same file picked again did nothing (a browser doesn't call it a change); edit the file and pick it again now works.
+  - The importer showed an empty "Graph" line before a file was chosen.
+- **Code:** `behavior-card.js` (new); `openBehaviorCard`, `placeBehaviorCard`, `tickBehaviorCard`, `showBehaviorError` (`app.js`);
+  `noneText` (`behavior-form.js`); `addCardElements` takes ids. No server or protocol change.
+- **For part 3:** the "Open…" row goes with the panel; the rest of the list is in §30.
+- **Checked:** client tests 2,281 passed, 1 skipped (`behavior-card.test.js` is new); `os6.py`, rewritten for the card, at three sizes (the file
+  chooser, Cancel both ways, a half-mapped graph kept, refusals in the card and after it closed, the Details button, the
+  classic page's importer); five of its checks were seen failing with the code broken on purpose. `os7.py`, `os8.py` and `hg.py` at
+  three sizes; `os1.py`, `os3.py`, `os4.py` (phone); `os2.py` (phone, landscape); `os5.py` (phone, desktop); `h2.py`, `s13.py` (desktop,
+  phone); `fixes.py`; scripting-4b-2 `f3.py`, `r7.py`, and `f1b.py`, `f2.py`, the same as on `9364b51`'s code (they stop at the lights
+  world, §18). With two checks running at once, one of `os8.py`'s and one of `os4.py`'s failed; alone, both scripts pass. The
+  phone's keyboard and the file chooser's files are simulated, and no real phone was tried.

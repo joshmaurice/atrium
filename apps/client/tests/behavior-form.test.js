@@ -1110,3 +1110,13 @@ test('Turn on from the ring asks about a custom graph; "no" sends nothing and sa
   s.form.turn(true)
   assert.deepEqual([asked.length, s.calls.sendField[0][2].enabled, s.form.state.status], [2, true, null])
 })
+
+test('object-sections §30 — "None" over a saved behaviour says where to take it away', () => {
+  const { form, elements, deps, node } = savedOne()
+  form.onTemplateChange(NONE_LABEL)
+  assert.notEqual(elements.status.textContent, 'on its ring', 'the classic page has its own Remove')
+  deps.noneText = 'on its ring'; form.render()
+  assert.equal(elements.status.textContent, 'on its ring')
+  form.open(node)
+  assert.notEqual(elements.status.textContent, 'on its ring', 'what is saved is shown again')
+})

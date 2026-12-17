@@ -233,14 +233,14 @@ test('Remove asks first: a tap removes nothing; the answer does, and the group t
   assert.deepEqual(w.sub().map((b) => b.dataset.id), ['behavior-add', 'behavior-import'])
 })
 
-test('Settings…, Add… and Import… close the halo and show the panel', () => {
+test('Settings…, Add… and Import… close the halo, and leave the Edit panel out of sight (§30)', () => {
   for (const [id, b] of [['behavior-settings', beh()], ['behavior-import', beh()], ['behavior-add', beh({ has: false })]]) {
     w.state.behavior = b; w.halo.openOn(w.node); step(2); w.panel = []; w.runs = []
     w.ringItem('behavior').click(); step(2)
     w.subItem(id).click()
     assert.ok(!w.halo.isOpen(), id)
     assert.equal(w.runs[0][0], id)
-    assert.deepEqual(w.panel, [[false, { showPanel: true }]], id)
+    assert.ok(w.panel.length > 0 && !w.panel.some(([open, how]) => open || how?.showPanel), id)
   }
 })
 

@@ -102,8 +102,8 @@ function glyph(it) {
 const haloItemOf = new WeakMap()
 
 /** Items that open the panel: the halo closes, and the panel is in sight again. */
-const PANELS = new Set(['details', 'about', 'behavior-add', 'behavior-settings', 'behavior-import'])
-const CLOSES = new Set([...PANELS, 'destination', 'move', 'rotate', 'scale', 'near', 'use', 'delete', 'rename'])
+const PANELS = new Set(['details', 'about'])
+const CLOSES = new Set([...PANELS, 'behavior-add', 'behavior-settings', 'behavior-import', 'destination', 'move', 'rotate', 'scale', 'near', 'use', 'delete', 'rename'])
 const REDRAWS = new Set(['duplicate', 'copy', 'group', 'ungroup', 'hide', 'show', 'go-in', 'go-out'])
 
 /**

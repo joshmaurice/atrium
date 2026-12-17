@@ -4,9 +4,9 @@
 # object-sections browser checks for Behaviour (PREBRIEF-object-sections.md OS-L3),
 # on server.mjs:
 #   HARNESS_ROOT=/tmp/ah python3 devtasks/harness/checks/object-sections/os6.py [phone|landscape|desktop]
-# Add…, Settings… and Import… (the panel, at its Behaviour section); Turn off and
-# Turn on; Remove, which asks first; a slow answer, a refusal, another owner, a
-# custom graph's question, a visitor, the keyboard.
+# Add…, Settings… and Import… (Behaviour's own card, §30; Import… asks for the file at
+# once); Turn off and Turn on; Remove, which asks first; a slow answer, a refusal,
+# another owner, a custom graph's question, a visitor, the keyboard, the classic page.
 import json, os
 _os1 = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'os1.py')
 exec(compile(open(_os1).read().split('\nwith sync_playwright()')[0], _os1, 'exec'))
@@ -15,11 +15,13 @@ VALUE = "(n) => atriumClient.som.getNodeByName(n)?.extras?.atrium?.behavior ?? n
 SUBS = """(() => [...document.querySelectorAll('.ohalo-sub .ohalo-sub-item')].map(e => ({ id: e.dataset.id, off: e.getAttribute('aria-disabled'), title: e.title, text: e.querySelector('.ohalo-label-text').textContent, cut: (() => { const t = e.querySelector('.ohalo-label-text'); return t.scrollWidth > t.clientWidth })() })))()"""
 CARD = """(() => { const c = document.querySelector('.ohalo-choices'); if (!c) return null; const r = c.getBoundingClientRect()
   return { x: r.left, y: r.top, r: r.right, b: r.bottom, title: c.querySelector('.ohalo-choices-title').textContent, labels: [...c.querySelectorAll('.ohalo-choice-name')].map(e => e.textContent), note: c.querySelector('.ohalo-card-note')?.textContent ?? '' } })()"""
-# the panel: in sight, where its Behaviour row is in it, and what has the focus
-PANEL = """(() => { const p = document.getElementById('edit-panel'), r = p.getBoundingClientRect(), b = document.getElementById('ep-behavior-row').getBoundingClientRect(), s = getComputedStyle(p)
-  const atEnd = p.scrollTop + p.clientHeight >= p.scrollHeight - 2
-  return { shown: s.display !== 'none' && s.visibility === 'visible', from: b.top - r.top, inside: b.top >= r.top - 1 && b.bottom <= r.bottom + 1, atEnd, focus: document.activeElement?.id ?? '', importer: document.getElementById('ep-import-panel').style.display !== 'none', enabled: document.getElementById('ep-behavior-enabled').textContent, template: document.getElementById('ep-behavior-template').value } })()"""
-WIDE = "(() => { const p = document.getElementById('edit-panel'), r = p.getBoundingClientRect(); return [...p.querySelectorAll('#ep-behavior-row *, #ep-behavior-params *, #ep-import-panel *')].filter(e => e.offsetWidth && e.tagName !== 'OPTION' && e.getBoundingClientRect().right > r.right).map(e => e.id || e.tagName) })()"
+# Behaviour's card: what it shows, where it is, and what has the focus
+PANEL = """(() => { const c = document.getElementById('behavior-card'), r = c.getBoundingClientRect(), p = getComputedStyle(document.getElementById('edit-panel'))
+  const seen = (id) => { const e = document.getElementById(id); return !!e && e.offsetWidth > 0 }, hit = (e) => { const q = e?.getBoundingClientRect(); return !!q && q.width > 0 && q.left < r.right && q.right > r.left && q.top < r.bottom && q.bottom > r.top }
+  return { shown: !c.hidden, view: c.dataset.view, title: document.getElementById('bc-title').textContent, focus: document.activeElement?.id ?? '', inView: r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight,
+    corner: hit(document.getElementById('halo-cluster')), old: p.display !== 'none' && p.visibility === 'visible', picker: seen('ep-behavior-template'), importer: seen('ep-import-panel'), remove: seen('ep-behavior-remove'), onOff: seen('ep-behavior-enabled'),
+    status: document.getElementById('ep-behavior-status').textContent, enabled: document.getElementById('ep-behavior-enabled').textContent, template: document.getElementById('ep-behavior-template').value } })()"""
+WIDE = "(() => { const p = document.getElementById('behavior-card'), r = p.getBoundingClientRect(); return [...p.querySelectorAll('*')].filter(e => e.offsetWidth && e.tagName !== 'OPTION' && e.getBoundingClientRect().right > r.right).map(e => e.id || e.tagName) })()"
 FITS = WIDE + '.length === 0'
 MSG = "(() => { const e = document.getElementById('halo-message'), r = e.getBoundingClientRect(); return { text: e.textContent, x: r.left, r: r.right, y: r.top } })()"
 # hold this page's behaviour sends: refuse them, or let them go late
@@ -48,8 +50,10 @@ def open_ring(pg, cdp, t):
     if pg.evaluate("([x, y]) => document.elementFromPoint(x, y)?.tagName", [t['x'], t['y']]) == 'CANVAS': open_on(pg, cdp, t)
     if (halo(pg) or {}).get('node') != t['name']:
         pg.evaluate("(n) => window.__objectHalo_.openOn(atriumClient.som.getNodeByName(n))", t['name']); time.sleep(0.4)
-def at_section(label, s, focus):
-    check(label, s['shown'] and s['inside'] and (s['from'] < 40 or s['atEnd']) and s['focus'] == focus, s)
+def at_card(label, s, view):
+    focus = {'settings': 'ep-behavior-template', 'import': 'ep-import-file'}[view]
+    check(label, s['shown'] and s['view'] == view and s['picker'] == (view == 'settings') and s['importer'] == (view == 'import') and s['focus'] == focus, s)
+    check('  and not the Edit panel; on the view, clear of the corner', not s['old'] and s['inView'] and not s['corner'], s)
 
 def lit(t, v): return {'type': t, 'value': v if isinstance(v, list) else [v]}
 # a graph that writes as soon as it loads: the one Turn on asks about
@@ -88,9 +92,10 @@ with sync_playwright() as p:
     # 2. Add…: the panel, at the section; a template saved there
     press_item(sub_item(pg, 'behavior-add')); time.sleep(0.5)
     s = pg.evaluate(PANEL)
-    at_section('Add: the panel is there, at its Behaviour section, the picker focused', s, 'ep-behavior-template')
+    at_card('Add: Behaviour\'s card, the picker focused', s, 'settings')
+    check('nothing saved: nothing is said to run, and there is no Enabled', s['status'] == '' and not s['onOff'], s)
     check('Add: the halo is closed', halo(pg) is None)
-    check('the section fits the panel, Import a graph too', pg.evaluate(FITS), pg.evaluate(WIDE))
+    check('what is in it fits, Import a graph too', pg.evaluate(FITS), pg.evaluate(WIDE))
     shot(pg, 'beh-add-panel')
     pg.select_option('#ep-behavior-template', 'select-visibility'); time.sleep(0.2)
     check('and with a template\'s settings', pg.evaluate(FITS), pg.evaluate(WIDE))
@@ -98,6 +103,21 @@ with sync_playwright() as p:
     press_item(pg.locator('#ep-behavior-save'))
     pg.wait_for_function("(n) => !!atriumClient.som.getNodeByName(n).extras.atrium.behavior", arg=crate, timeout=8000); time.sleep(0.4)
     saved = pg.evaluate(VALUE, crate)
+    s = pg.evaluate(PANEL)
+    check('saved: the card stays, and says it runs', s['shown'] and s['onOff'] and s['status'] == 'Running' and s['inView'] and not s['corner'], s)
+    check('Remove is on the ring only', not s['remove'])
+    shot(pg, 'beh-card-saved')
+    pg.evaluate("window.__hold = { mode: 'reject', ms: 150 }")
+    press_item(pg.locator('#ep-behavior-enabled')); time.sleep(0.8)
+    s = pg.evaluate(PANEL)
+    check('a refusal shows in the card, not over the view too', 'refused' in s['status'] and s['enabled'] == 'Enabled' and pg.evaluate(MSG)['text'] == '', (s, pg.evaluate(MSG)))
+    check('and is scrolled into sight', pg.evaluate("(() => { const e = document.getElementById('ep-behavior-status').getBoundingClientRect(), c = document.getElementById('behavior-card').getBoundingClientRect(); return e.top >= c.top && e.bottom <= c.bottom })()"))
+    pg.evaluate("window.__hold = { mode: 'reject', ms: 900 }")
+    press_item(pg.locator('#ep-behavior-save')); time.sleep(0.1)
+    pg.evaluate("document.querySelector('#behavior-card .dc-close').click()"); time.sleep(0.2)
+    check('closing says nothing by itself', pg.evaluate(MSG)['text'] == '', pg.evaluate(MSG)); time.sleep(1.2)
+    check('closed before the refusal came: it is said over the view', not pg.evaluate(PANEL)['shown'] and 'refused' in pg.evaluate(MSG)['text'], pg.evaluate(MSG))
+    pg.evaluate("window.__hold = null")
 
     # 3. the ring with one
     open_ring(pg, cdp, t); open_beh(pg)
@@ -156,17 +176,34 @@ with sync_playwright() as p:
     pg.evaluate("window.__hold = null")
     press_item(sub_item(pg, 'behavior-on')); wait_ids(pg, ON, 'and on again')
 
-    # 6. Settings…: the same section, this behaviour in it; an unsaved "None" there
+    # 6. Settings…: the card, from what is saved; a pick left behind; it goes with its object
     press_item(sub_item(pg, 'behavior-settings')); time.sleep(0.5)
     s = pg.evaluate(PANEL)
-    at_section('Settings: the panel at its Behaviour section', s, 'ep-behavior-template')
-    check('with this behaviour in it', s['template'] == 'select-visibility' and not s['importer'], s)
+    at_card('Settings: the card', s, 'settings')
+    check('with this behaviour in it', s['template'] == 'select-visibility', s)
     pg.select_option('#ep-behavior-template', 'None'); time.sleep(0.2)
-    open_ring(pg, cdp, t); open_beh(pg)
-    check('"None" picked and not saved: the ring says what is saved', ids(pg) == ON, pg.evaluate(SUBS))
+    check('"None" picked: it says where Remove is', 'Remove…' in pg.evaluate(PANEL)['status'], pg.evaluate(PANEL))
+    open_ring(pg, cdp, t)
+    check('a ring: the card goes', not pg.evaluate(PANEL)['shown'])
+    open_beh(pg)
+    check('the ring says what is saved', ids(pg) == ON, pg.evaluate(SUBS))
     press_item(sub_item(pg, 'behavior-off')); wait_ids(pg, OFF, 'and turns it off')
     check('it is still the same behaviour', pg.evaluate(VALUE, crate) == {**saved, 'enabled': False})
-    check('and the panel still has what was picked there (Duet\'s N-1)', pg.evaluate(PANEL)['template'] == 'None', pg.evaluate(PANEL))
+    press_item(sub_item(pg, 'behavior-settings')); time.sleep(0.5)
+    check('Settings again: what is saved, not the pick left behind', pg.evaluate(PANEL)['template'] == 'select-visibility', pg.evaluate(PANEL))
+    pg.keyboard.press('Delete'); time.sleep(0.3)
+    check('Delete in the card doesn\'t delete the object', pg.evaluate("(n) => !!atriumClient.som.getNodeByName(n)", crate))
+    pg.keyboard.press('Escape'); time.sleep(0.2)
+    check('Escape closes it, the object still selected, the focus on the view', not pg.evaluate(PANEL)['shown'] and pg.evaluate("__ep().selected?.name") == crate and pg.evaluate("document.activeElement?.tagName") == 'CANVAS', pg.evaluate("document.activeElement?.tagName"))
+    open_ring(pg, cdp, t); open_beh(pg); press_item(sub_item(pg, 'behavior-settings')); time.sleep(0.4)
+    pg.evaluate(GO, 'lamp-01'); time.sleep(0.3)
+    check('another object: the card goes', not pg.evaluate(PANEL)['shown'])
+    pg.evaluate("window.__objectHalo_.close()"); open_ring(pg, cdp, t)
+    press_item(item(pg, 'Details')); time.sleep(0.4)
+    check('Details has a button for it', pg.evaluate(PANEL)['old'] and pg.locator('#ep-behavior-open').is_visible())
+    press_item(pg.locator('#ep-behavior-open')); time.sleep(0.4)
+    at_card('which opens the card, and puts the panel away', pg.evaluate(PANEL), 'settings')
+    open_ring(pg, cdp, t); open_beh(pg)
 
     # 7. another owner
     br2, ctx2, pg2, errors2 = boot(p); connect(pg2, key)
@@ -191,20 +228,45 @@ with sync_playwright() as p:
     check('no page errors (the other owner)', not errors2, errors2)
     br2.close()
 
-    # 8. Import…: the importer open in the panel; its work is kept; a custom graph
-    press_item(sub_item(pg, 'behavior-import')); time.sleep(0.5)
+    # 8. Import…: the file chooser at once; its work is kept; a custom graph
+    FILE = {'name': 'door.gltf', 'mimeType': 'model/gltf+json', 'buffer': json.dumps(GRAPH).encode()}
+    asks = []
+    pg.on('filechooser', lambda f: asks.append(f))
+    with pg.expect_file_chooser(timeout=4000) as fc: press_item(sub_item(pg, 'behavior-import'))
+    check('Import: the file chooser opens at once', bool(fc.value)); time.sleep(0.3)
     s = pg.evaluate(PANEL)
-    at_section('Import: the panel at its Behaviour section, the file button focused', s, 'ep-import-file')
-    check('the importer is open', s['importer'], s)
+    at_card('with the importer behind it, alone in the card', s, 'import')
     check('the importer fits too', pg.evaluate(FITS), pg.evaluate(WIDE))
     shot(pg, 'beh-import')
-    pg.set_input_files('#ep-import-file', {'name': 'door.gltf', 'mimeType': 'model/gltf+json', 'buffer': json.dumps(GRAPH).encode()}); time.sleep(0.5)
+    press_item(pg.locator('#ep-import-close')); time.sleep(0.3)
+    check('Cancel, straight from the ring: the card goes', not pg.evaluate(PANEL)['shown'])
+    open_ring(pg, cdp, t); open_beh(pg); press_item(sub_item(pg, 'behavior-add')); time.sleep(0.4)
+    with pg.expect_file_chooser(timeout=4000) as fc: press_item(pg.locator('#ep-import-open'))
+    time.sleep(0.2); check('the card\'s own button does the same', pg.evaluate(PANEL)['view'] == 'import')
+    press_item(pg.locator('#ep-import-close')); time.sleep(0.3)
+    at_card('Cancel there: back to the settings', pg.evaluate(PANEL), 'settings')
+    with pg.expect_file_chooser(timeout=4000) as fc: press_item(pg.locator('#ep-import-open'))
+    fc.value.set_files(FILE); time.sleep(0.5)
     target = pg.evaluate("(n) => atriumClient.som.getNodeByName(n).extras.atrium.objectId ?? 'name:' + n", crate)
     pg.select_option('#ep-import-mapping select', target); time.sleep(0.3)
+    s = pg.evaluate(PANEL)
+    check('mapped: it fits, on the view, clear of the corner', pg.evaluate(FITS) and s['inView'] and not s['corner'], (s, pg.evaluate(WIDE)))
+    shot(pg, 'beh-mapped')
+    before = len(asks)
+    open_ring(pg, cdp, t); open_beh(pg); press_item(sub_item(pg, 'behavior-add')); time.sleep(0.4)
+    at_card('Add with a graph half mapped: the settings', pg.evaluate(PANEL), 'settings')
     open_ring(pg, cdp, t); open_beh(pg); press_item(sub_item(pg, 'behavior-import')); time.sleep(0.5)
-    check('Import again: what was mapped is still there', pg.evaluate("document.querySelector('#ep-import-mapping select')?.value") == target and not pg.evaluate("document.getElementById('ep-import-save').disabled"), pg.evaluate("document.getElementById('ep-import-status').textContent"))
+    check('Import again: what was mapped is still there, and no chooser over it', len(asks) == before and pg.evaluate("document.querySelector('#ep-import-mapping select')?.value") == target and not pg.evaluate("document.getElementById('ep-import-save').disabled"), (len(asks), before, pg.evaluate("document.getElementById('ep-import-status').textContent")))
+    pg.evaluate("window.__hold = { mode: 'reject', ms: 150 }")
+    press_item(pg.locator('#ep-import-save')); time.sleep(0.8)
+    check('a refused graph says so in the card, and can be saved again', 'refused' in pg.evaluate("document.getElementById('ep-import-status').textContent") and pg.evaluate(PANEL)['view'] == 'import' and pg.evaluate(MSG)['text'] == '', pg.evaluate(PANEL))
+    pg.evaluate("window.__hold = null")
     press_item(pg.locator('#ep-import-save'))
     pg.wait_for_function("(n) => !!atriumClient.som.getNodeByName(n).extras.atrium.behavior", arg=crate, timeout=8000); time.sleep(0.5)
+    s = pg.evaluate(PANEL)
+    at_card('saved: the settings, with the graph', s, 'settings')
+    check('called Custom graph', s['template'] == 'Custom graph' and s['onOff'], s)
+    shot(pg, 'beh-graph-saved')
     open_ring(pg, cdp, t); open_beh(pg)
     on = pg.evaluate(VALUE, crate).get('enabled') is not False
     check('a custom graph: the same four', ids(pg) == (ON if on else OFF), pg.evaluate(SUBS))
@@ -232,6 +294,23 @@ with sync_playwright() as p:
     check('a visitor has no Behaviour', bool(h) and h['mode'] == 'inspect' and not any(i.startswith('behavior') for i in h['items']), h)
     check('no page errors (visitor)', not errors3, errors3)
     br3.close(); br.close()
+
+    # 11. the classic page: the section stays in the panel
+    br4, ctx4, pg4, errors4 = boot(p, '&bars=classic'); connect(pg4, key)
+    r = pg4.evaluate("(() => ({ inPanel: ['ep-behavior-row', 'ep-import-panel', 'ep-behavior-log'].every(i => !!document.getElementById(i).closest('#edit-panel')), card: !!document.getElementById('behavior-card'), button: document.getElementById('ep-behavior-open').offsetWidth }))()")
+    check('the classic page: in the panel, no card, no button', r == {'inPanel': True, 'card': False, 'button': 0}, r)
+    pg4.evaluate("document.getElementById('edit-toggle-btn').click()"); time.sleep(0.3)
+    c = next(x for x in pg4.evaluate(FIND_JS, SKIP) if x['name'] == crate)
+    (pg4.touchscreen.tap if TOUCH else pg4.mouse.click)(c['x'], c['y']); time.sleep(0.5)
+    check('its Behaviour section is there', pg4.evaluate("document.getElementById('ep-behavior-template').value") == 'Custom graph')
+    pg4.evaluate("document.getElementById('ep-import-open').click()")
+    pg4.set_input_files('#ep-import-file', FILE); time.sleep(0.4)
+    pg4.select_option('#ep-import-mapping select', target); time.sleep(0.2)
+    pg4.evaluate("document.getElementById('ep-import-save').click()"); time.sleep(0.8)
+    r = pg4.evaluate("(() => ({ open: document.getElementById('ep-import-panel').style.display !== 'none', said: document.getElementById('ep-import-status').textContent, close: document.getElementById('ep-import-close').textContent }))()")
+    check('and its importer works as before', r['open'] and r['said'].startswith('Saved') and r['close'] == 'Close', r)
+    check('no page errors (classic)', not errors4, errors4)
+    br4.close()
 
 print('ALL PASS' if not fails else f'{len(fails)} FAIL: {fails}')
 sys.exit(1 if fails else 0)

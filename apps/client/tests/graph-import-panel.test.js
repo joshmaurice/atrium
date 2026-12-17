@@ -436,3 +436,10 @@ test('object-sections, Duet\'s S-1 — a write still out is remembered for its o
   assert.equal(panel.busy(own), false)
   assert.equal(panel.onAnswer('edit:accepted', { seq }), false)
 })
+
+test('object-sections §30 — the same file can be picked again', () => {
+  const { panel, elements } = setup({ nodes: [], selected: null })
+  panel.wire(); elements.file.value = 'C:\\fakepath\\door.gltf'
+  elements.file.dispatch('click', { target: elements.file })
+  assert.equal(elements.file.value, '', 'so that a second pick of it is a change')
+})
