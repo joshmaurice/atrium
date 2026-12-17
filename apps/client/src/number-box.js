@@ -175,6 +175,7 @@ export function createNumberBox(deps) {
      * @param {'world'|'local'} s.space
      * @param {boolean} s.disabled
      * @param {boolean} s.inGroup   the object is in a group: its numbers are measured from it
+     * @param {string} [s.warn]     something about where it is now (a pad where visitors arrive)
      */
     update(s) {
       const m = NUMBER_BOX_MODES[s.mode]
@@ -200,7 +201,7 @@ export function createNumberBox(deps) {
         setIfChanged(input, 'value', s.texts[i])
         setIfChanged(input.dataset, 'shown', s.texts[i])
       })
-      setIfChanged(note, 'textContent', m.note || (s.inGroup ? 'Measured from its group.' : ''))
+      setIfChanged(note, 'textContent', s.warn || m.note || (s.inGroup ? 'Measured from its group.' : ''))
       setIfChanged(snap.input, 'checked', s.snap)
       for (const [space, button] of Object.entries(spaces)) {
         const on = String(space === s.space)

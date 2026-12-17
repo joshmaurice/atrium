@@ -199,10 +199,8 @@ with sync_playwright() as p:
     pg.evaluate(GO, 'lamp-01'); time.sleep(0.3)
     check('another object: the card goes', not pg.evaluate(PANEL)['shown'])
     pg.evaluate("window.__objectHalo_.close()"); open_ring(pg, cdp, t)
-    press_item(item(pg, 'Details')); time.sleep(0.4)
-    check('Details has a button for it', pg.evaluate(PANEL)['old'] and pg.locator('#ep-behavior-open').is_visible())
-    press_item(pg.locator('#ep-behavior-open')); time.sleep(0.4)
-    at_card('which opens the card, and puts the panel away', pg.evaluate(PANEL), 'settings')
+    open_beh(pg); press_item(sub_item(pg, 'behavior-settings')); time.sleep(0.4)
+    check('the card says which tab runs behaviours (§33)', pg.evaluate("document.getElementById('ep-host-status').offsetWidth > 0 && document.getElementById('ep-host-status').textContent") == 'Script host: this tab (behaviours run here)', pg.evaluate("document.getElementById('ep-host-status').textContent"))
     open_ring(pg, cdp, t); open_beh(pg)
 
     # 7. another owner
@@ -297,8 +295,8 @@ with sync_playwright() as p:
 
     # 11. the classic page: the section stays in the panel
     br4, ctx4, pg4, errors4 = boot(p, '&bars=classic'); connect(pg4, key)
-    r = pg4.evaluate("(() => ({ inPanel: ['ep-behavior-row', 'ep-import-panel', 'ep-behavior-log'].every(i => !!document.getElementById(i).closest('#edit-panel')), card: !!document.getElementById('behavior-card'), button: document.getElementById('ep-behavior-open').offsetWidth }))()")
-    check('the classic page: in the panel, no card, no button', r == {'inPanel': True, 'card': False, 'button': 0}, r)
+    r = pg4.evaluate("(() => ({ inPanel: ['ep-behavior-row', 'ep-import-panel', 'ep-behavior-log'].every(i => !!document.getElementById(i).closest('#edit-panel')), card: !!document.getElementById('behavior-card'), button: document.getElementById('ep-host-status').closest('#edit-panel') ? 0 : 1 }))()")
+    check('the classic page: in the panel, the host line too, no card', r == {'inPanel': True, 'card': False, 'button': 0}, r)
     pg4.evaluate("document.getElementById('edit-toggle-btn').click()"); time.sleep(0.3)
     c = next(x for x in pg4.evaluate(FIND_JS, SKIP) if x['name'] == crate)
     (pg4.touchscreen.tap if TOUCH else pg4.mouse.click)(c['x'], c['y']); time.sleep(0.5)

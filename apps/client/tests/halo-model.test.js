@@ -8,7 +8,7 @@
 import { test, describe } from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  youItems, worldItems, chipsFor, connectionOf, planetTitle, homeReason, arcLayout, addItems,
+  youItems, worldItems, WORLD_EDIT_IDS, chipsFor, connectionOf, planetTitle, homeReason, arcLayout, addItems,
 } from '../src/halo-model.js'
 
 const ids = (items) => items.map((i) => i.id)
@@ -146,8 +146,8 @@ import { panelState } from '../src/model-animation-panel.js'
 
 describe('the object halo (§4)', () => {
   const owner = { mode: 'edit', name: 'crate', canDuplicate: true, canCopy: true, canDelete: true, canGroup: true, visible: true }
-  test('an owner: Arrange (HG3), the verbs, Details…, Delete last', () => {
-    assert.deepEqual(ids(objectItems(owner)), ['arrange', 'duplicate', 'copy', 'group', 'hide', 'details', 'delete'])
+  test('an owner: Arrange (HG3), the verbs, Delete last; no Details (§33)', () => {
+    assert.deepEqual(ids(objectItems(owner)), ['arrange', 'duplicate', 'copy', 'group', 'hide', 'delete'])
   })
   test('HG3: Arrange is a pure group holding Move, Rotate and Scale', () => {
     const arrange = objectItems(owner)[0]
@@ -159,7 +159,7 @@ describe('the object halo (§4)', () => {
   })
   test('R7: what can\'t be done is left out; a group; hidden; an action; far', () => {
     const s = { mode: 'edit', name: 'g', isGroup: true, canUngroup: true, visible: false, hasAction: true, showGoNear: true }
-    assert.deepEqual(ids(objectItems(s)), ['arrange', 'grouping', 'show', 'use', 'details', 'near'])
+    assert.deepEqual(ids(objectItems(s)), ['arrange', 'grouping', 'show', 'use', 'near'])
   })
   test('no Visible checkbox: neither Hide nor Show', () => {
     assert.ok(!ids(objectItems({ mode: 'edit', visible: null })).some((i) => i === 'hide' || i === 'show'))
@@ -174,7 +174,7 @@ describe('the object halo (§4)', () => {
     assert.equal(isGroupItem(all), true)
     assert.deepEqual(ids(all.items), ['group', 'ungroup', 'go-in', 'go-out'])
     assert.deepEqual(ids(grouping({ ...owner, canGoOut: true }).items), ['group', 'go-out'], 'a part that isn\'t a group')
-    assert.deepEqual(ids(objectItems({ ...owner, canGoOut: true })), ['arrange', 'duplicate', 'copy', 'grouping', 'hide', 'details', 'delete'], 'where Group was')
+    assert.deepEqual(ids(objectItems({ ...owner, canGoOut: true })), ['arrange', 'duplicate', 'copy', 'grouping', 'hide', 'delete'], 'where Group was')
   })
   test('OS-L2: one of them alone is on the ring itself; none, nothing', () => {
     const of = (s) => ids(objectItems(s)).filter((i) => ['grouping', 'group', 'ungroup', 'go-in', 'go-out'].includes(i))
@@ -204,7 +204,7 @@ describe('the object halo (§4)', () => {
   }
   const animation = (a) => objectItems({ ...owner, animation: a }).find((i) => i.id === 'animation')
   test('OS-L4: a model with clips has Animation, after Hide; nothing else does', () => {
-    assert.deepEqual(ids(objectItems({ ...owner, animation: anim('stopped') })), ['arrange', 'duplicate', 'copy', 'group', 'hide', 'animation', 'details', 'delete'])
+    assert.deepEqual(ids(objectItems({ ...owner, animation: anim('stopped') })), ['arrange', 'duplicate', 'copy', 'group', 'hide', 'animation', 'delete'])
     for (const none of [null, undefined, anim('loading', { clips: [] }), anim('no-clips', { clips: [] })]) {
       assert.deepEqual(ids(objectItems({ ...owner, animation: none })), ids(objectItems(owner)))
     }
@@ -247,7 +247,7 @@ describe('the object halo (§4)', () => {
   const behavior = (b) => objectItems({ ...owner, behavior: b }).find((i) => i.id === 'behavior')
   test('OS-L3: Behaviour is after Animation, in Edit only, and only where the form is open', () => {
     const s = { ...owner, animation: anim('stopped'), behavior: beh(), hasAction: true }
-    assert.deepEqual(ids(objectItems(s)), ['arrange', 'duplicate', 'copy', 'group', 'hide', 'animation', 'behavior', 'use', 'details', 'delete'])
+    assert.deepEqual(ids(objectItems(s)), ['arrange', 'duplicate', 'copy', 'group', 'hide', 'animation', 'behavior', 'use', 'delete'])
     assert.equal(behavior(null), undefined)
     assert.ok(!flatItems(objectItems({ ...s, mode: 'inspect' })).some((i) => i.id.startsWith('behavior')), 'never a visitor\'s')
   })
@@ -266,7 +266,7 @@ describe('the object halo (§4)', () => {
   })
   test('OS-L5: Destination is a plain item, on a teleporter only, in Edit only, dimmed while it can’t be changed', () => {
     const s = { ...owner, behavior: none, destination: { label: 'me / room', waiting: false } }
-    assert.deepEqual(ids(objectItems(s)), ['arrange', 'duplicate', 'copy', 'group', 'hide', 'behavior', 'destination', 'details', 'delete'])
+    assert.deepEqual(ids(objectItems(s)), ['arrange', 'duplicate', 'copy', 'group', 'hide', 'behavior', 'destination', 'delete'])
     const d = (more) => objectItems({ ...s, ...more }).find((i) => i.id === 'destination')
     assert.equal(itemLabel(d()), 'Goes to…')
     assert.match(d().title, /me \/ room/)
@@ -282,21 +282,36 @@ describe('the object halo (§4)', () => {
     assert.deepEqual(objectItems({}), [])
   })
   test('R20: an item that opens something carries "…"', () => {
-    const items = objectItems(owner)
-    assert.equal(itemLabel(items.find((i) => i.id === 'details')), 'Details…')
+    const items = objectItems({ ...owner, destination: { label: 'The commons', waiting: false } })
+    assert.equal(itemLabel(items.find((i) => i.id === 'destination')), 'Goes to…')
     assert.equal(itemLabel(flatItems(items).find((i) => i.id === 'move')), 'Move')
     assert.equal(itemLabel(items.find((i) => i.id === 'arrange')), 'Arrange', 'a group carries no "…": its mark says it holds more')
     assert.equal(itemLabel(youItems(alice)[0]), 'Account…')
   })
 })
 
+describe('the world halo while editing (§33)', () => {
+  const editing = { ...alice, editAllowed: true, editOn: true, add: { blocked: false, library: true, groups: true }, sky: { now: 'None', enabled: true } }
+  test('lights and cameras are a list, after the sky, named for what there is, in Edit only', () => {
+    const items = worldItems({ ...editing, unseen: { label: 'Lights' } })
+    assert.deepEqual(ids(items), ['here', 'edit', 'add-group', 'sky', 'unseen'])
+    assert.equal(itemLabel(items.at(-1)), 'Lights…'); assert.equal(items.at(-1).choose, true)
+    assert.ok(!ids(worldItems({ ...editing, unseen: null })).includes('unseen'), 'none: left out (R7)')
+    assert.ok(!ids(worldItems({ ...editing, editOn: false, unseen: { label: 'Lights' } })).includes('unseen'))
+  })
+  test('one list of ids: every editing item the halo has, and no other', () => {
+    const all = flatItems(worldItems({ ...editing, unseen: { label: 'Lights' } })).map((i) => i.id)
+    assert.deepEqual(all.filter((id) => !['here', 'edit', 'add-group'].includes(id)).sort(), [...WORLD_EDIT_IDS].sort())
+  })
+})
+
 describe('item halos (R27)', () => {
   test('an item\'s halo: its name and its note', () => {
     const h = itemHalo({ label: 'Duplicate', title: 'Make a copy of it here', kind: 'run' })
-    assert.deepEqual(h, { label: 'Duplicate', note: 'Make a copy of it here', items: [] })
+    assert.deepEqual(h, { label: 'Duplicate', note: 'Make a copy of it here', items: [], about: [] })
   })
   test('a sheet item says it opens more', () => {
-    assert.match(itemHalo({ label: 'Details', title: 'Its name', kind: 'sheet' }).note, /opens more/)
+    assert.match(itemHalo({ label: 'Goes to', title: 'Its destination', kind: 'sheet' }).note, /opens more/)
   })
   test('HG1: a group\'s halo is its name, its note and its items', () => {
     const g = groupItem('arrange', '◈', 'Arrange', 'Everything that places it', [{ id: 'move', label: 'Move' }, { id: 'rotate', label: 'Rotate' }])
@@ -310,6 +325,12 @@ describe('item halos (R27)', () => {
   test('an object\'s label: Rename… for someone who may edit, not for a visitor', () => {
     assert.deepEqual(ids(itemHalo({ label: 'crate' }, { isObjectLabel: true, canRename: true }).items), ['rename'])
     assert.deepEqual(itemHalo({ label: 'crate' }, { isObjectLabel: true }).items, [])
+  })
+  test('§33: an object\'s label says what is known of it; an item\'s halo never does', () => {
+    const about = ['Made by Alice, it says']
+    const h = itemHalo({ label: 'crate' }, { isObjectLabel: true, about })
+    assert.deepEqual(h.about, about); assert.notEqual(h.about, about, 'a copy')
+    assert.deepEqual(itemHalo({ label: 'Copy' }, { about }).about, [])
   })
 })
 

@@ -1,7 +1,7 @@
 # Pre-brief: object sections (round "object-sections", OS)
 
-**Draft 1.5, 2026-12-16: step 5, part 2, Behaviour's own card (§30, §31), is BUILT, not yet on DEV. Next: the
-operator's try on DEV, then part 3 (Details off the ring); the two share one fresh check and one release.** Draft 1.4:
+**Draft 1.6, 2026-12-17: step 5, part 3, Details off the ring (§33), is BUILT, not yet on DEV. Part 2, Behaviour's own
+card (§31), is accepted on DEV (§32). Next: the operator's try of part 3 on DEV, then one fresh check and one release for both.** Draft 1.4:
 step 5, part 1, Add in the planet's halo (§27 to §29), released on DEV, MAIN and PROD at `9304990`. Draft 1.2: step 4, Destination (§23 to §25), released on DEV, MAIN and PROD at `224ae71`. Draft 1.0: Behaviour, step 3's other half
 (§18 to §21), released on DEV, MAIN and PROD at `efccd8d`. Draft 0.8: Animation, its first half (§15 to §17), released on DEV, MAIN and PROD at `1bd5672`.
 Draft 0.7: steps 1 and 2 and Add to released at
@@ -286,8 +286,8 @@ S-1 fix (`REVIEW-object-sections-duet.md`, second part): fixed, with three findi
   there and healthy.
 - **Released:** step 4, Destination (§23 to §25), at `224ae71`.
 - **Released:** step 5, part 1, Add (§27 to §29), at `9304990`.
-- **Built, not released:** step 5, part 2, Behaviour's own card (§31).
-- **Not started:** step 5, part 3 (Details off the ring).
+- **On DEV, not released:** step 5, part 2, Behaviour's own card (§31, §32).
+- **Built, not released:** step 5, part 3, Details off the ring (§33).
 
 ## 15. Step 3, first half, built: Animation (OS-L4, 2026-12-15)
 *As first built. §17 changed how Play and Stop are shown: both are always there, one dimmed.*
@@ -657,3 +657,48 @@ Built by Claude, which settles §29's and §30's "who builds part 2".
   phone); `fixes.py`; scripting-4b-2 `f3.py`, `r7.py`, and `f1b.py`, `f2.py`, the same as on `9364b51`'s code (they stop at the lights
   world, §18). With two checks running at once, one of `os8.py`'s and one of `os4.py`'s failed; alone, both scripts pass. The
   phone's keyboard and the file chooser's files are simulated, and no real phone was tried.
+
+## 32. The operator on DEV: Behaviour's own card (2026-12-17)
+He deployed `0d8b8e7` on 2026-12-16 at about 23:33 PT and said at 03:51 PT: "Ok looks good". He didn't speak to §31's four
+choices one by one; they stay as built.
+
+## 33. Step 5, part 3, built: Details off the ring (OS-L6, §27, §30, 2026-12-17)
+Built by Claude. With the halos the Edit panel is never in sight: not when Edit is turned on, not from a ring. It stays in the
+page, because its controls are what the halos press. The classic page (`?bars=classic`) keeps it as it was.
+- **Where each thing went:**
+  | In the panel | Now |
+  | --- | --- |
+  | Rename's name box | a card of its own, from Rename… (`rename-card.js`) |
+  | Credit; model address, pinned or not, status; the group it is in; why it can't be renamed | the card of the ring's name |
+  | The pad where visitors arrive | that card, and Move's number box while it is true |
+  | Paste's notes | a message over the view, not in a refusal's red |
+  | The script host's line | Behaviour's card |
+  | Lights and cameras, in the Empty groups list | **Lights…** in the planet's halo, after Sky…, in Edit, if there are any |
+  | The panel opening with Edit | a message, once a page: "Hold an object to change it. To add something, open the planet." |
+- **A tap on the ring's name opens its card.** Until now only a right-click or a long press did, so without Details almost
+  nobody would have found Rename…. A pencil before the name shows it, in Edit only.
+- **Rename…:** the name selected and ready to type; Enter or Rename sends it; a refusal is said in the card with what was typed
+  kept, or over the view if it was closed first. One way to send a name (`sendRename`), for the card and the classic box.
+- **Lights…** is called Cameras… with cameras only, Unseen… with neither (a bare pad from a file, say). Choosing one selects it
+  and opens its ring. A light's name still can't be changed (the server's rule), and the card says so.
+- **A model that fails while it is selected** is said over the view; the panel's status line did that.
+- **The ids of the planet's editing items** are one list (`WORLD_EDIT_IDS`, §29).
+- **The ring's size on a small phone (§26):** by the chord rule, 11 items need 294 px with the margins, so they fit a view 320 px
+  either way. By calculation, not looked at on such a phone.
+- **For the operator to judge (Claude's choices):**
+  1. The pencil on the name, and the tap.
+  2. Lights… beside Sky…, not in Add: it adds nothing.
+  3. The message when Edit is first turned on. The grey hint line says the same, but on a phone it can hardly be read and is
+     partly under First person (seen in the pictures; not new, left as it is).
+  4. A plain click on an object shows the handles with no numbers; the numbers come with Move, Rotate or Scale on the ring. The
+     panel used to show them at once.
+- **Code:** `rename-card.js` (new); `aboutObject`, `sendRename`, `openRenameCard`, `unseenNodes`, `haloUnseen` (`app.js`); `about` in
+  `itemHalo` (`halo-model.js`). No server or protocol change.
+- **Left:** the panel's markup and its old forms stay for the classic page. `halos-2/p1.py`, a one-off from that round, still looks
+  for Details.
+- **Checked:** client tests 2,294 passed, 1 skipped (`rename-card.test.js` is new); the new `os9.py` at three sizes (all of the above, refusals
+  before and after the card closes, a world with two lights and a camera, a visitor, the classic page); three of its checks were
+  seen failing with the code broken on purpose. `os2.py`, `os6.py`, `os7.py`, `os8.py`, `hg.py` at three sizes; `os1.py`, `os3.py`, `os4.py`
+  (phone); `os5.py`, `h2.py`, `s13.py` (phone, desktop); `fixes.py`; scripting-4b-2 `f3.py`, `r7.py`, and `f1b.py`, `f2.py`, the same as before
+  (they stop at the lights world, §18). The list of lights was made cheaper after that round; `os9.py` at three sizes and `os8.py`
+  (phone) were run again on the final code. The phone's keyboard is simulated and no real phone was tried.

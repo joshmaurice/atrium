@@ -79,6 +79,7 @@ import { createHaloMessage } from './halo-message.js'   // object-sections S-2
 import { createDestinationCard, destinationCardElements } from './destination-card.js'   // object-sections OS-L5
 import { createAddCard, addCardElements } from './add-card.js'   // object-sections §22
 import { createBehaviorCard, SETTINGS, IMPORT } from './behavior-card.js'   // object-sections §30
+import { createRenameCard, renameCardElements } from './rename-card.js'   // object-sections §33
 import { wantRing, ringDecision } from './auto-ring.js'
 import { createWholeScaleHandle, proportionalScale } from './whole-scale.js'   // object-sections OS-L8
 
@@ -86,7 +87,7 @@ import { createWholeScaleHandle, proportionalScale } from './whole-scale.js'   /
 const tabStorage = (() => { try { return window.sessionStorage } catch { return null } })()
 /** reconnect RC-L4 — every connect's avatar, in the tab's one colour. */
 function avatarDescriptor() { return keepAvatarColour(buildAvatarDescriptor(), tabStorage) }
-import { homeReason } from './halo-model.js'
+import { homeReason, WORLD_EDIT_IDS } from './halo-model.js'
 import { slugFromName } from './world-names.js'
 
 // halos-1 (PREBRIEF-halos.md) — the gear and the planet replace the bars at the
@@ -955,7 +956,7 @@ function updateHintText() {
   }
 
   if (modes.edit) {
-    hudHintEl.textContent = `Edit mode · Click to select · Double-click goes into a group · Alt-click selects a part · Esc goes up · Drag to look · WASD to move${camSuffix}`
+    hudHintEl.textContent = `Edit mode · ${HALOS_ON ? 'Right-click an object to change it · ' : ''}Click to select · Double-click goes into a group · Alt-click selects a part · Esc goes up · Drag to look · WASD to move${camSuffix}`
     return
   }
 
@@ -2293,6 +2294,9 @@ let haloMessage     = null   // S-2: a refusal, where it can be seen
 let destinationCard = null   // object-sections OS-L5: where a teleporter goes (made at the end, with the halos)
 let addCard = null           // object-sections §22: holds the New model form and the Library
 let behaviorCard = null      // object-sections §30: holds the Behaviour form and the importer
+let renameCard = null        // object-sections §33: Rename…, from the card of a ring's name
+let editHowSaid = false      // §33: how to begin has been said
+let unseenItem = null        // §33: { som, item }: the planet's Lights…, or that there are none
 let activeGesture = null   // the handle drag under way (B4)
 let pressDown     = null   // { x, y, onHandle } at the last viewport mousedown
 let pendingRename = null   // { seq, node } while a rename is unanswered
@@ -2744,6 +2748,7 @@ function endEditSession() {
   structure.reset()
   undo.endSession()
   destinationCard?.reset()   // object-sections OS-L5
+  renameCard?.close()
   pendingRename = null
   // Z7 — Edit off closes the Model form too (it lives in the Edit panel).
   if (modelForm?.isOpen()) modelForm.close()
@@ -2751,7 +2756,13 @@ function endEditSession() {
   if (libraryGrid?.isOpen()) libraryGrid.close()
 }
 
-editToggleBtn.addEventListener('click', () => setEditMode(!modes.edit))
+editToggleBtn.addEventListener('click', () => {
+  setEditMode(!modes.edit)
+  // object-sections §33 — no panel opens any more: how to begin, once a page
+  if (!modes.edit || !haloMessage || editHowSaid) return
+  editHowSaid = true
+  haloMessage.show(`${touchSeen ? 'Hold' : 'Right-click'} an object to change it. To add something, open the planet.`, { note: true })
+})
 
 // ── Handles (B3) ────────────────────────────────────────────────────────
 
@@ -3180,8 +3191,10 @@ const SPAWN_NOTE = 'Near the spawn point: arriving visitors may land on this pad
 function refreshSpawnNote() {
   if (!epSpawnNote) return
   const near = Boolean(selected) && padNearSpawn(selected, worldPosition)
+  const changed = epSpawnNote.textContent !== (near ? SPAWN_NOTE : '')
   epSpawnNote.textContent = near ? SPAWN_NOTE : ''
   epSpawnNote.style.display = near ? '' : 'none'
+  if (changed) { refreshNumberBox(); if (!gizmo?.dragging) placeNumberBox() }   // §33: Move's box says it
 }
 
 /** An ancestor walk: is `node` at or below `root`? (Z7, the som:set rule) */
@@ -3446,35 +3459,61 @@ if (epVisible) {
 
 epName.addEventListener('keydown', onEditFieldKey)
 epName.addEventListener('change', () => {
-  if (!selected) return
+  if (!selected || epName.value === selected.name) return
   const node = selected
-  const value = epName.value
-  if (value === node.name) return
+  const { seq, error } = sendRename(node, epName.value)
+  if (error) showEditError(error)
+  if (seq == null) epName.value = node.name
+})
+
+/** A new name for an object: the one way to send one. `{}`: not just now (Y4). */
+function sendRename(node, value) {
   // Y4 — the dispatch path: while an undo or a redo is in flight or a
-  // structural request is pending, the field goes back to the node's name
-  if (editDispatchBlocked()) {
-    epName.value = node.name
-    return
-  }
+  // structural request is pending, the name stays as it is
+  if (editDispatchBlocked() || pendingRename) return {}
   // Instant check against the D3 rules; the server still decides.
   const check = client.som?.checkNewName(value, node)
-  if (check && !check.ok) {
-    showEditError(check.message)
-    epName.value = node.name
-    return
-  }
+  if (check && !check.ok) return { error: check.message }
   try {
     const seq = client.renameNode(node.name, value)
     pendingRename = { seq, node }
     // Y1 — recorded only when the answer arrives AND the rename applied (U15)
     undo.registerRename(seq, { node, from: node.name, to: value })
     clearEditError()
+    refreshNameField()
+    return { seq }
   } catch (err) {
-    showEditError(err.message)
-    epName.value = node.name
+    return { error: err.message }
   }
-  refreshNameField()
-})
+}
+
+/** Rename…: its card, on the selection (object-sections §33). */
+function openRenameCard(node) {
+  if (!renameCard || node !== selected || epName.disabled) { showEditError('Not possible just now. Try again in a moment.'); return }
+  clearEditError()
+  numberBoxWanted = false   // one box over the view at a time
+  syncNumberBox()
+  renameCard.show(node)
+}
+
+/** The card's place, worked out again; not under someone's typing. */
+function placeRenameCard({ viewChanged = false } = {}) {
+  if (!renameCard?.isOpen() || (renameCard.typing && !viewChanged)) return
+  renameCard.place(boxSurroundings())
+}
+
+/** What the card of a ring's name says of the object: the Edit panel's read-only lines (§33). */
+function aboutObject(node) {
+  if (!node || node !== selected) return []
+  const model = node.extras?.atrium?.model
+  return [
+    nameFieldProblem(node),
+    node.parent ? `In ${shownText(breadcrumbText(node.parent))}` : '',
+    ...creditLines(node.extras?.atrium),
+    ...(model ? [`Model: ${shownText(model.url)} (${[epModelPinned.textContent, epModelStatus.textContent].filter(Boolean).join(', ')})`] : []),
+    epSpawnNote.textContent,
+  ].filter(Boolean)
+}
 
 function showEditError(text) {
   epError.textContent = text || ''
@@ -3528,6 +3567,7 @@ function refreshNumberBox(values = null) {
     inGroup: !!selected.parent,
     snap: snapBoxFor(gizmo.mode).checked,
     space: gizmo.space,
+    warn: gizmo.mode === 'translate' ? epSpawnNote?.textContent ?? '' : '',
     disabled: fieldsDisabled({
       renaming: !!pendingRename && pendingRename.node === selected,
       blocked: editDispatchBlocked(),
@@ -3686,9 +3726,33 @@ function haloSky() {
   return { now: epSky.value === SKY_CUSTOM ? 'one that isn’t in the list' : epSky.selectedOptions[0]?.textContent ?? 'None', enabled: !epSky.disabled }
 }
 
-/** The lists: shapes, empty groups, skies. */
+/** §33 — what a tap in the view can't select, empty groups aside (they are in Add): lights, cameras. */
+function unseenNodes() {
+  return client.som ? bareNodes(client.som, groupRules()).map((e) => e.node).filter((n) => !isEmptyGroup(n)) : []
+}
+
+/** The planet's item for them, named for what there is; null outside Edit, or with none. */
+function haloUnseen() {
+  if (!modes.edit || !client.som) return null
+  // asked on every som:set of the selection: worked out again only when what is in the world changes
+  if (unseenItem?.som !== client.som) {
+    const all = unseenNodes()
+    const label = all.some((n) => n.light) ? 'Lights' : all.some((n) => n.camera) ? 'Cameras' : 'Unseen'
+    unseenItem = { som: client.som, item: all.length ? { label } : null }
+  }
+  return unseenItem.item
+}
+
+/** A choice that is an object: its name, and the group it is in. */
+const nodeChoice = (node) => ({ value: node, label: shownText(node.name), path: node.parent ? shownText(breadcrumbText(node.parent)) : '' })
+
+/** The lists: shapes, empty groups, skies, lights and cameras. */
 function addChoices(id) {
   if (!modes.edit) return { note: 'Turn on Edit first.', choices: [] }
+  if (id === 'unseen') {
+    const choices = unseenNodes().map(nodeChoice)
+    return { note: choices.length ? '' : 'There are none any more.', choices }
+  }
   if (id === 'add-shape') return { note: '', choices: epPaletteBtns.map((b) => ({ value: b.dataset.kind, label: b.textContent })) }
   if (id === 'sky') {
     const again = epSkyRetry && epSkyRetry.style.display !== 'none' ? [{ value: SKY_AGAIN, label: 'Try this sky again' }] : []
@@ -3703,7 +3767,7 @@ function addChoices(id) {
     note: 'Nothing shows in the view for an empty group. To put an object in one, use Grouping, then Add to, on the object’s ring.',
     choices: [
       { value: NEW_EMPTY_GROUP, label: 'New empty group', out: true },
-      ...empty.map(({ node }) => ({ value: node, label: shownText(node.name), path: node.parent ? shownText(breadcrumbText(node.parent)) : '' })),
+      ...empty.map(({ node }) => nodeChoice(node)),
     ],
   }
 }
@@ -3715,6 +3779,12 @@ function addRun(id, choice) {
     if (choice === SKY_AGAIN) skyPicker.retry()
     else if (epSky.disabled) showEditError('Not possible just now. Try again in a moment.')
     else skyPicker.change(choice)
+    return
+  }
+  if (id === 'unseen') {
+    if (client.som?.getNodeByName(choice?.name) !== choice || !isBareNode(choice)) { showEditError('That is gone. Open the list again.'); return }
+    selectForEdit(choice)
+    ringWhenThere(choice.name)
     return
   }
   if (id === 'add-empty' && choice !== NEW_EMPTY_GROUP) {   // one that is already here: it is only selected
@@ -3783,6 +3853,7 @@ function openAddTeleporter() {
 /** An add card shows: the panel and the number box make way, as for a ring. */
 function addCardOpened() {
   behaviorCard?.close()
+  renameCard?.close()
   addSelected = selected
   ringWanted = null
   numberBoxWanted = false
@@ -3821,7 +3892,7 @@ function tickAdd() {
   const what = ringDecision(w, {
     now: performance.now(), editing: modes.edit, selected: selected?.name ?? null,
     shown: !!selectedObj && (isBareNode(selected) || !!haloSphere(selectedObj)),   // not a model still on its way
-    busy: halos.isOpen() || objectHalo.isOpen() || addCard.isOpen() || destinationCard.isOpen() || behaviorCard.isOpen(),
+    busy: halos.isOpen() || objectHalo.isOpen() || addCard.isOpen() || destinationCard.isOpen() || behaviorCard.isOpen() || renameCard.isOpen(),
     typing: !!document.activeElement?.closest?.('input, textarea, select, [contenteditable]:not([contenteditable="false"])'),
     pressing: pressing.size > 0,
   })
@@ -3840,7 +3911,7 @@ function selectAddedWithRing(name) {
 
 /** S-3 — once a frame: when the camera comes to rest after moving, the box (or the card) may be over the object. */
 function tickNumberBox() {
-  if (!numberBox?.open && !destinationCard?.isOpen() && !addCard?.isOpen() && !behaviorCard?.isOpen()) return
+  if (!numberBox?.open && !destinationCard?.isOpen() && !addCard?.isOpen() && !behaviorCard?.isOpen() && !renameCard?.isOpen()) return
   const now = stage.camera.matrixWorld.elements, eye = numberBoxEye
   if (!eye.at || now.some((v, i) => Math.abs(v - eye.at[i]) > 1e-4)) {
     numberBoxEye = { at: [...now], still: 0, moved: true }
@@ -3850,6 +3921,7 @@ function tickNumberBox() {
     placeDestinationCard()
     placeAddCard()
     placeBehaviorCard()
+    placeRenameCard()
   }
 }
 
@@ -3899,6 +3971,7 @@ client.on('edit:accepted', ({ seq, applied, landed }) => {
   }
   if (pendingRename && seq === pendingRename.seq) {
     pendingRename = null
+    renameCard?.onAnswer(seq, 'accepted')
     refreshNameField()
   }
 })
@@ -3909,7 +3982,7 @@ client.on('edit:rejected', ({ seq, code, message }) => {
   if (pendingRename && seq === pendingRename.seq) {
     const typed = !pendingRename.direction     // an undo's rename brings its own message
     pendingRename = null
-    if (typed) showEditError(`Couldn’t rename: ${message || code}`)
+    if (typed && !renameCard?.onAnswer(seq, 'rejected', message || code)) showEditError(`Couldn’t rename: ${message || code}`)
     refreshNameField()
   }
 })
@@ -3919,6 +3992,7 @@ client.on('edit:unknown', ({ seq }) => {
   if (undo.onUnknown(seq)) refreshEditActions()
   if (pendingRename && seq === pendingRename.seq) {
     pendingRename = null
+    renameCard?.onAnswer(seq, 'unknown')
     refreshNameField()
   }
 })
@@ -4632,15 +4706,15 @@ client.on('som:reparent', ({ nodeName }) => {
     refreshEditPanel()
   }
   if (inspected) renderInspectPanel()
-  emptyKey = null
+  emptyKey = unseenItem = null
   refreshEditActions()
 })
 // harness c5: another tab's add, remove or rename refreshes the Empty groups at
 // once (its own refreshEditActions only follows this tab's answers)
-for (const ev of ['som:add', 'som:remove', 'som:rename']) client.on(ev, () => { structureStamp += 1; emptyKey = null; refreshEmptyGroups() })
+for (const ev of ['som:add', 'som:remove', 'som:rename']) client.on(ev, () => { structureStamp += 1; emptyKey = unseenItem = null; refreshEmptyGroups() })
 // a set that can change bareness (a mesh, a model, a node's extras) refreshes the list
 client.on('som:set', ({ path }) => {
-  if (typeof path === 'string' && (path === 'extras' || path.startsWith('extras.atrium.model') || path === 'mesh')) { emptyKey = null; refreshEmptyGroups() }
+  if (typeof path === 'string' && (path === 'extras' || path.startsWith('extras.atrium.model') || path === 'mesh')) { emptyKey = unseenItem = null; refreshEmptyGroups() }
 })
 
 const STRUCTURE_VERB = { add: 'add', duplicate: 'duplicate', delete: 'delete' }
@@ -4689,7 +4763,10 @@ function onStructureAnswer(seq, status, message) {
     }
     const error = pasteAnswerError(status, message)
     if (error) showEditError(error)
-    else if (modes.edit) selectAdded(request.name)
+    else if (modes.edit) {
+      selectAdded(request.name)
+      if (epPasteNotes.textContent) haloMessage?.show(epPasteNotes.textContent, { note: true })   // §33: the panel's line is out of sight
+    }
     refreshEditActions()
     return
   }
@@ -5106,7 +5183,7 @@ function toggleFirstPerson() {
 function touchHint() {
   if (nav.mode === 'ORBIT') return 'Drag to orbit · Pinch to zoom'
   const walk = avatar.localNode ? 'Drag to look · Stick to walk' : 'Drag to look'
-  if (modes.edit)    return `Edit mode · Tap to select · Double-tap goes into a group · ${walk}`
+  if (modes.edit)    return `Edit mode · ${HALOS_ON ? 'Hold an object to change it · ' : ''}Tap to select · Double-tap goes into a group · ${walk}`
   if (modes.inspect) return `Inspect mode · Tap to select · Double-tap goes into a group · ${walk}`
   return avatar.localNode && client.connected ? `${walk} · 👤 first person` : walk   // N-1: the button is a connected avatar's
 }
@@ -5548,6 +5625,7 @@ function tick(now) {
   tickDestinationCard()
   tickAdd()
   tickBehaviorCard()
+  renameCard?.sync(modes.edit ? selected : null, { blocked: editDispatchBlocked() })
   // Teleporter trigger update (T4): feed avatar position every frame
   if (avatarReady && avatar.localNode) {
     trigger.update(avatar.localNode.translation ?? [0, 0, 0])
@@ -5805,7 +5883,12 @@ const modelBridge = createModelBridge({
   listViews: (node) => (node?._node && docView?.listViews ? docView.listViews(node._node) : []),
   worldBaseUrl: () => client.worldBaseUrl ?? null,
   nextFrame: (fn) => requestAnimationFrame(fn),
-  onStatus: (node, status) => { modelStatuses.set(node, status); if (node === selected) refreshModelRow() },
+  onStatus: (node, status) => {
+    modelStatuses.set(node, status)
+    if (node !== selected) return
+    refreshModelRow()
+    if (modes.edit && status.status === MODEL_STATUS.failed) haloMessage?.show(`Its model couldn’t be shown: ${statusText(status)}`)   // §33
+  },
   // scripting-4a Z5 — the animation layer's three lifecycle events. Each carries
   // the INSTANCE object, never just its name, so a late event for a replaced
   // instance under the same name cannot touch the replacement.
@@ -6440,6 +6523,7 @@ function haloState() {
     inspectOn: modes.inspect === true,
     add: haloAdd(),   // object-sections §22
     sky: haloSky(),
+    unseen: haloUnseen(),   // object-sections §33
     inOwnWorld: !!chosen,
     inOwnWorldPublic: chosen?.visibility === 'public',
     atHome: !!(client.connected && homeUrl && currentWorldUrl && trim(currentWorldUrl) === trim(homeUrl)),
@@ -6662,7 +6746,7 @@ function haloCanAddTo() {
  * left out. `value` is the group's node, or null for the top level.
  */
 function haloChoices(id, node) {
-  if (id === 'add-shape' || id === 'add-empty' || id === 'sky') return addChoices(id)   // §22: the planet's halo
+  if (WORLD_EDIT_IDS.has(id)) return addChoices(id)   // §22: the planet's halo
   if (id === 'choose-clip') {
     // OS-L4 — the panel's own list, and which one it shows; a clip id is text
     const a = node === selected ? animationControls?.offered() : null
@@ -6761,8 +6845,8 @@ function haloGoNear(node) {
 /** §4 — every verb is the page's own (R6). `point` is in view px, or null. */
 function haloRun(id, node, point, choice) {
   const press = (el) => { if (haloUsable(el)) el.click() }
+  if (WORLD_EDIT_IDS.has(id)) { addRun(id, choice); return }   // §22
   switch (id) {
-    case 'add-shape': case 'add-teleporter': case 'add-model': case 'add-library': case 'add-empty': case 'sky': return addRun(id, choice)   // §22
     case 'move': case 'rotate': case 'scale': {
       handlesHeld = false
       numberBoxWanted = true   // object-sections OS-D5
@@ -6860,24 +6944,23 @@ function haloRun(id, node, point, choice) {
       return
     }
     case 'near': return haloGoNear(node)
-    case 'details': case 'about': return
-    case 'rename': {
-      requestAnimationFrame(() => { epName?.focus(); epName?.select?.() })
-      return
-    }
+    case 'about': return
+    case 'rename': return openRenameCard(node)
   }
 }
 
 /**
- * R16 — while a ring is open, and after it until Details… (or About…) asks for
- * it or the mode ends, the panel is out of sight (on a phone it would cover the
- * view). It stays in the document, so its buttons keep working.
+ * R16 — while a ring is open, and after it until About… asks for it or the mode
+ * ends, Inspect's panel is out of sight (on a phone it would cover the view).
+ * object-sections §33 — the Edit panel always is, with the halos: everything in it
+ * has another home. It stays in the document: its controls are what the halos press.
  */
 var haloHiddenPanels = new Set()   // var: setEditMode may run before this line
 function haloOpenChange(open, { showPanel = false } = {}) {
   if (open) {
     destinationCard?.close()   // OS-L5 — one thing over the view at a time
     behaviorCard?.close()
+    renameCard?.close()
     modelGate.closeCurrent()   // §22 — the add card with it
     addCard?.sync()
     hideHaloPanels()
@@ -6889,12 +6972,16 @@ function hideHaloPanels() {
   for (const p of [editPanel, inspectPanel]) if (p) { p.style.visibility = 'hidden'; haloHiddenPanels.add(p) }
 }
 function haloShowPanels() {
-  for (const p of haloHiddenPanels) p.style.visibility = ''
-  haloHiddenPanels.clear()
+  for (const p of [...haloHiddenPanels]) {
+    if (HALOS_ON && p === editPanel) continue
+    p.style.visibility = ''
+    haloHiddenPanels.delete(p)
+  }
   syncNumberBox()   // object-sections OS-L7 — the panel has the same numbers
 }
 
 if (HALOS_ON) {
+  hideHaloPanels(); haloShowPanels()   // §33: the Edit panel is never in sight
   halos = createHaloView({
     viewport: viewportEl,
     getState: haloState,
@@ -6963,12 +7050,22 @@ if (HALOS_ON) {
   })
   // its height follows what it says (a checked model, the tiles' pictures)
   if (typeof ResizeObserver === 'function') new ResizeObserver(() => placeAddCard({ viewChanged: true })).observe(document.querySelector('#add-card .ac-body'))
-  // object-sections §30 — Behaviour, out of the Edit panel; a button there opens it
+  // object-sections §33 — Rename…
+  renameCard = createRenameCard({
+    elements: renameCardElements(viewportEl),
+    deps: {
+      pageScale,
+      focusBack: () => canvas.focus?.({ preventScroll: true }),
+      onResize: () => placeRenameCard({ viewChanged: true }),
+      send: (node, name) => (modes.edit && node === selected ? sendRename(node, name) : {}),
+    },
+  })
+  // object-sections §30 — Behaviour, out of the Edit panel
   behaviorCard = createBehaviorCard({
     elements: addCardElements(viewportEl, { id: 'behavior-card', titleId: 'bc-title' }),
     section: [
       epBehaviorRow, epImportPanel, epBehaviorParams, epBehaviorHint, epBehaviorActions, epBehaviorStatus,
-      epBehaviorLines, epBehaviorNotes, epBehaviorNote, epBehaviorLog,
+      epBehaviorLines, epBehaviorNotes, epBehaviorNote, epHostStatus, epBehaviorLog,
     ],
     focus: { [SETTINGS]: epBehaviorTemplate, [IMPORT]: epImportFile },
     deps: {
@@ -6982,9 +7079,6 @@ if (HALOS_ON) {
   epImportClose.classList.remove('ep-danger')
   epImportClose.addEventListener('click', () => behaviorCard.importCancelled())   // after the importer's own
   epImportOpen.addEventListener('click', () => openBehaviorCard(IMPORT))
-  const behaviorOpen = document.getElementById('ep-behavior-open')
-  behaviorOpen.parentElement.style.display = ''
-  behaviorOpen.addEventListener('click', () => openBehaviorCard())
   if (typeof ResizeObserver === 'function') new ResizeObserver(() => placeBehaviorCard({ viewChanged: true })).observe(document.querySelector('#behavior-card .ac-body'))
   // a press on the view is yours: a ring doesn't open under it
   canvas.addEventListener('pointerdown', () => { ringWanted = null }, true)
@@ -6998,6 +7092,7 @@ if (HALOS_ON) {
     placeDestinationCard({ viewChanged: true })
     placeAddCard({ viewChanged: true })
     placeBehaviorCard({ viewChanged: true })
+    placeRenameCard({ viewChanged: true })
   }
   window.addEventListener('resize', viewChanged)
   for (const type of ['resize', 'scroll']) window.visualViewport?.addEventListener(type, viewChanged)
@@ -7032,6 +7127,7 @@ if (HALOS_ON) {
     clickSlop: CLICK_SLOP_PX,
     setOutlineHidden: (hidden) => { outlineThick?.setHidden(hidden); inspectOutlineThick?.setHidden(hidden) },
     canRename: () => !!epName && !epName.disabled,
+    aboutFor: aboutObject,
     onOpenChange: haloOpenChange,
     // §13.2 — the object's own shape stays bright; the outline over the dimming
     spotlight: createHaloSpotlight({ THREE, renderer }),

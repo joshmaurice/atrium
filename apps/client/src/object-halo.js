@@ -101,8 +101,8 @@ function glyph(it) {
 /** Each halo button's item (HG1: a group button opens its ring, however it's asked). */
 const haloItemOf = new WeakMap()
 
-/** Items that open the panel: the halo closes, and the panel is in sight again. */
-const PANELS = new Set(['details', 'about'])
+/** Items that open a panel: the halo closes, and the panel is in sight again (Inspect's; the Edit panel has gone, §33). */
+const PANELS = new Set(['about'])
 const CLOSES = new Set([...PANELS, 'behavior-add', 'behavior-settings', 'behavior-import', 'destination', 'move', 'rotate', 'scale', 'near', 'use', 'delete', 'rename'])
 const REDRAWS = new Set(['duplicate', 'copy', 'group', 'ungroup', 'hide', 'show', 'go-in', 'go-out'])
 
@@ -132,6 +132,7 @@ const REDRAWS = new Set(['duplicate', 'copy', 'group', 'ungroup', 'hide', 'show'
  * @param {number} deps.clickSlop
  * @param {(hidden: boolean) => void} deps.setOutlineHidden
  * @param {() => boolean} deps.canRename
+ * @param {(node: object) => string[]} [deps.aboutFor]   what its name's card says of it, in Edit (§33)
  * @param {(open: boolean) => void} deps.onOpenChange   the panels and the handles follow the ring
  * @param {{ draw: (camera: object, object: object, overlays: object[]) => boolean }} [deps.spotlight]  §13.2
  * @param {() => object[]} [deps.spotlightOverlays]  drawn over the dimming (the outline)
@@ -145,6 +146,9 @@ export function createObjectHalo(deps) {
   const ring = el('div', { id: 'ohalo-ring', hidden: '', role: 'group' })
   const label = el('button', { id: 'ohalo-label', class: 'ohalo-label', type: 'button' })
   ring.append(label)
+  // §33 — a tap on the name opens its card (Rename…, the credit, the model); until
+  // Details went, only a right-click or a long press did
+  label.addEventListener('click', (e) => { e.stopPropagation(); if (press.canClick(performance.now())) openCardFor(label) })
   const hint = el('div', { id: 'ohalo-hint', hidden: '' })
   const cards = el('div', { id: 'ohalo-cards' })
   viewportEl.append(scrim, ring, hint)
@@ -382,6 +386,7 @@ export function createObjectHalo(deps) {
     label.title = s.name || node.name || ''
     label.dataset.label = label.textContent
     label.dataset.kind = 'label'
+    if (mode === 'edit') label.dataset.edit = ''; else delete label.dataset.edit
     items = itemsNow(s).map((it) => {
       const b = itemButton(it)
       b.addEventListener('click', onItemClick)
@@ -826,11 +831,16 @@ export function createObjectHalo(deps) {
       kind: target.dataset.kind || 'run',
     }
     if (isObjectLabel) item.title = ''
-    const h = itemHalo(item, { isObjectLabel, canRename: isObjectLabel && mode === 'edit' && deps.canRename() })
+    const h = itemHalo(item, { isObjectLabel, canRename: isObjectLabel && mode === 'edit' && deps.canRename(), about: isObjectLabel && mode === 'edit' ? deps.aboutFor?.(node) : [] })
     const card = el('div', { class: 'ohalo-card', role: 'dialog', 'aria-label': h.label })
     const name = el('button', { class: 'ohalo-label ohalo-card-label', type: 'button', 'data-label': h.label, 'data-kind': 'label', title: h.label }, h.label)
     card.append(name)
     if (h.note) card.append(el('div', { class: 'ohalo-card-note' }, h.note))
+    if (h.about.length) {
+      const about = el('div', { class: 'ohalo-card-about' })
+      for (const line of h.about) about.append(el('div', {}, line))
+      card.append(about)
+    }
     for (const it of h.items) {
       const b = el('button', { class: 'ohalo-item ohalo-card-item', type: 'button', title: it.title, 'data-id': it.id, 'data-kind': it.kind, 'data-label': it.label, 'aria-label': itemLabel(it) })
       b.append(glyph(it), el('span', { class: 'ohalo-label-text' }, itemLabel(it)))
@@ -841,7 +851,6 @@ export function createObjectHalo(deps) {
         const n = node
         close({ keep: true })
         deps.run(it.id, n, null)
-        deps.onOpenChange(false, { showPanel: true })
       })
       card.append(b)
     }
@@ -849,7 +858,7 @@ export function createObjectHalo(deps) {
     const cardLevel = pushLevel(card, target)
     placeCard(card, target)
     ;(card.querySelector('.ohalo-card-item') ?? name).focus({ preventScroll: true })
-    setRecord(cardLevel, { depth: stack.length, label: h.label, note: h.note, items: h.items.map((i) => i.id) })
+    setRecord(cardLevel, { depth: stack.length, label: h.label, note: h.note, items: h.items.map((i) => i.id), about: h.about })
   }
 
   /**

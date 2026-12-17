@@ -80,6 +80,12 @@ export function homeReason(s) {
 }
 
 /**
+ * The ids of the world halo's items for editing: Add's, the sky, and what can't be
+ * tapped. One list, for the app (§29): what they do, and what those that are lists hold.
+ */
+export const WORLD_EDIT_IDS = new Set(['add-shape', 'add-teleporter', 'add-model', 'add-library', 'add-empty', 'sky', 'unseen'])
+
+/**
  * object-sections §22 — Add: what you can put in the world you're editing. A
  * group in the world's halo, with Shape… and Group… (lists), Teleporter…, Model…
  * and Library… (a card each). All are dimmed while another add, a delete or an
@@ -126,6 +132,8 @@ export function worldItems(s) {
   if (bool(s?.editOn)) {
     items.push(...addItems(s.add ?? null))
     if (s.sky) items.push({ id: 'sky', icon: '🌅', kind: 'sheet', choose: true, enabled: bool(s.sky.enabled), label: 'Sky', heading: 'Sky', title: `The sky every visitor sees. Now: ${s.sky.now}` })
+    // §33 — lights and cameras: nothing is drawn for them, so a tap can't select one
+    if (s.unseen) items.push({ id: 'unseen', icon: '💡', kind: 'sheet', choose: true, enabled: true, label: s.unseen.label, heading: 'Not shown in the view', title: 'Select a light, a camera, or something else you can’t tap in the view' })
   }
   if (bool(s?.signedIn) && bool(s?.inOwnWorld)) {
     items.push({
@@ -373,7 +381,6 @@ export function objectItems(s) {
     items.push(...behaviorItems(s.behavior))
     items.push(...destinationItems(s.destination))
     if (bool(s.hasAction)) add('use', '☝', 'Use', 'Do what it does when tapped')
-    add('details', '☰', 'Details', 'Its name, numbers, model, animation and behaviour', 'sheet')
     if (bool(s.showGoNear)) add('near', '➜', 'Go near', 'Move yourself close to it')
     if (bool(s.canDelete)) add('delete', '✕', 'Delete', 'Delete it from this world')
   } else if (s?.mode === 'inspect') {
@@ -401,12 +408,13 @@ export function itemLabel(item) {
 /**
  * R27 — the small default halo of any halo item, or of a ring's label: the
  * name as the label, the item's note, and (for an object's label, to someone
- * who may edit) Rename…. Same shape as every halo, so a later round can give
+ * who may edit) Rename… and what is known of it (`about`, §33: the app's lines).
+ * Same shape as every halo, so a later round can give
  * an item a full ring of its own.
  * @param {{ label?: string, title?: string, kind?: string }} item
- * @param {{ isObjectLabel?: boolean, canRename?: boolean }} [ctx]
+ * @param {{ isObjectLabel?: boolean, canRename?: boolean, about?: string[] }} [ctx]
  */
-export function itemHalo(item, { isObjectLabel = false, canRename = false } = {}) {
+export function itemHalo(item, { isObjectLabel = false, canRename = false, about = [] } = {}) {
   const label = String(item?.label ?? '')
   const note = isObjectLabel
     ? (canRename ? 'This object\'s name. You can rename it.' : 'This object\'s name.')
@@ -414,7 +422,7 @@ export function itemHalo(item, { isObjectLabel = false, canRename = false } = {}
   // HG1 — an item's halo holds its items: a group's always; any item's that has some
   const items = Array.isArray(item?.items) ? [...item.items] : []
   if (isObjectLabel && canRename) items.push({ id: 'rename', icon: '✎', label: 'Rename', title: 'Give it a new name', kind: 'sheet', enabled: true })
-  return { label, note, items }
+  return { label, note, items, about: isObjectLabel ? [...about] : [] }
 }
 
 /**

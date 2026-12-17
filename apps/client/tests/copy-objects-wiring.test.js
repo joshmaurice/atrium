@@ -271,7 +271,7 @@ describe('K6 — app.js\'s paste branch', () => {
     assert.match(branch, /status === 'rejected' && !request\.retried && modes\.edit && \/already in use\/\.test\(message \?\? ''\)/)
     // subtree-add T6: the root's name is kept when still free (a part's name was taken)
     assert.match(branch, /const name = isNameFree\(request\.name\) \? request\.name : copyName\(request\.baseName, isNameFree\) if \(name && retryPaste\(request, name\)\)/)
-    assert.match(branch, /const error = pasteAnswerError\(status, message\) if \(error\) showEditError\(error\) else if \(modes\.edit\) selectAdded\(request\.name\)/)
+    assert.match(branch, /const error = pasteAnswerError\(status, message\) if \(error\) showEditError\(error\) else if \(modes\.edit\) \{ selectAdded\(request\.name\)/)
     assert.match(branch, /refreshEditActions\(\) return \}\s*$/)
     const retry = flatten(body('retryPaste'))
     // subtree-add T6 (S4) — the names only, re-chosen for every member

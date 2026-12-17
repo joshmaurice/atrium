@@ -148,7 +148,7 @@ with sync_playwright() as p:
     check('R16: the Edit panel is out of sight', pg.evaluate("getComputedStyle(document.getElementById('edit-panel')).visibility") == 'hidden')
     gm = ring_geom(pg)
     check('R17: items 54 px, apart, on screen', bool(gm) and abs(gm['w'] - 54) < 2 and gm['minGap'] >= 54 and gm['onScreen'], gm)
-    check('R20: Details… carries the mark', pg.evaluate("(() => { const b = document.querySelector('#ohalo-ring .ohalo-item[data-id=details]'); return !!b && !!b.querySelector('.ohalo-opens') && b.textContent.includes('Details…') })()"))
+    check('object-sections §33: no Details on the ring; the label has the pencil', 'details' not in h['items'] and '✎' in pg.evaluate("getComputedStyle(document.getElementById('ohalo-label'), '::before').content"), h)
     check('R25: the label is the name, on screen', pg.evaluate("(() => { const l = document.getElementById('ohalo-label'); const r = l.getBoundingClientRect(); return l.textContent === arguments[0] || (r.top >= 0 && r.bottom <= innerHeight) })()".replace('arguments[0]', repr(t['name']))))
     print('   items:', h and h['items'])
     shot(pg, 'open')

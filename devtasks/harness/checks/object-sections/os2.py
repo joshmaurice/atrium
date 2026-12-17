@@ -161,12 +161,10 @@ with sync_playwright() as p:
         tap_outside(pg, cdp)
     else: print('  (no second object in view: check 7 skipped)')
 
-    # 8. Details has the same numbers: the box steps aside; Edit off ends it
+    # 8. Edit off ends it
     t = [x for x in pg.evaluate(FIND_JS, SKIP)][0]
     choose(pg, cdp, t, 'move')
     check('the box is back', pg.evaluate(BOX) is not None)
-    open_on(pg, cdp, t); press_item(item(pg, 'Details')); time.sleep(0.5)
-    check('OS-L7: not beside the Edit panel', pg.evaluate(BOX) is None and pg.evaluate("getComputedStyle(document.getElementById('edit-panel')).visibility") == 'visible')
     pg.evaluate("document.getElementById('edit-toggle-btn').click()"); time.sleep(0.4)
     check('Edit off: no box', pg.evaluate(BOX) is None)
     check('no page errors', not errors, errors)

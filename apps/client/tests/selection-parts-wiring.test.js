@@ -301,7 +301,7 @@ describe('T14 and T15: the breadcrumb, Escape, Inspect', () => {
     assert.match(code, /client\.on\('som:rename', \(\) => \{\s*if \(inspected\) renderInspectPanel\(\)/)
   })
   test('the hint line names the double-click and Escape going up', () => {
-    assert.match(code, /Edit mode · Click to select · Double-click goes into a group · Alt-click selects a part · Esc goes up/)
+    assert.match(code, /Edit mode · \$\{HALOS_ON \? 'Right-click an object to change it · ' : ''\}Click to select · Double-click goes into a group · Alt-click selects a part · Esc goes up/)
   })
 })
 

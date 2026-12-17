@@ -5,7 +5,8 @@
  * halo-message.js — why something from a ring didn't happen (object-sections,
  * Duet's S-2). The Edit panel's error line is out of sight while a ring is in
  * use, so the reason shows here, over everything, for a few seconds. It takes no
- * taps. The text can hold names from a world: it is text, never markup.
+ * taps. `note`: something to know, not a refusal. The text can hold names from a
+ * world: it is text, never markup.
  */
 
 export const HALO_MESSAGE_MS = 6000
@@ -24,8 +25,9 @@ export function createHaloMessage({ parent, view, pageScale }) {
   let timer = 0
   const clear = () => { clearTimeout(timer); el.textContent = '' }
   return {
-    show(text) {
+    show(text, { note = false } = {}) {
       clearTimeout(timer)
+      el.classList.toggle('halo-note-message', note)
       const v = view(), k = 1 / pageScale()
       el.style.left = `${v.x + v.w / 2}px`
       el.style.top = `${v.y + 12 * k}px`

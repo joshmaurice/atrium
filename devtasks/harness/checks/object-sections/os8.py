@@ -56,7 +56,7 @@ with sync_playwright() as p:
     planet(pg)
     check('not editing: no Add, no Sky', not {'add-group', 'sky'} & {i['id'] for i in pg.evaluate(ARC)}, pg.evaluate(ARC))
     press_item(arc_item(pg, 'edit')); time.sleep(0.4)
-    check('Edit on, the panel as before', pg.evaluate('__ep().modes.edit') and pg.evaluate(PANEL))
+    check('Edit on, and no Edit panel (§33)', pg.evaluate('__ep().modes.edit') and not pg.evaluate(PANEL))
     planet(pg); a = pg.evaluate(ARC)
     check('editing: Add and Sky after Edit', [i['id'] for i in a][:4] == ['here', 'edit', 'add-group', 'sky'], a)
     check('Add carries the group mark, the others don’t', [i['marks'] for i in a][:4] == [0, 0, 8, 0], a)
@@ -278,8 +278,8 @@ with sync_playwright() as p:
     open_add(pg); pg.evaluate("document.getElementById('edit-toggle-btn').click()"); time.sleep(0.4)
     check('Edit off with Add open: its ring goes, the arc without Add', pg.evaluate(SUB) == [] and 'add-group' not in [i['id'] for i in pg.evaluate(ARC) or []], pg.evaluate(ARC))
     pg.keyboard.press('Escape'); time.sleep(0.2)
-    planet(pg); press_item(arc_item(pg, 'edit')); time.sleep(0.3); check('Edit again: the panel is back', pg.evaluate(PANEL))
-    # the panel's own buttons, until step 5's last part: the same cards
+    planet(pg); press_item(arc_item(pg, 'edit')); time.sleep(0.3); check('Edit again: still no panel', not pg.evaluate(PANEL))
+    # the panel's own buttons, out of sight (§33), still go to the same cards
     pg.evaluate("document.getElementById('ep-library').click()"); time.sleep(0.4)
     check('the panel’s Library opens the same card', (pg.evaluate(ADD) or {}).get('title') == 'Library')
     pg.evaluate("document.getElementById('ep-teleporter').click()"); time.sleep(0.4)
