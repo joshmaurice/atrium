@@ -43,7 +43,7 @@ import { setIfChanged } from './dom-write.js'
  * @param {(id: string) => HTMLElement|null} [deps.byId]
  */
 export function createHaloView(deps) {
-  const { viewport, getState, onHome, onDone, canPaste, onPaste, onOpenSheet, onRename, onClose, onArcDrawn, onGroupItem, onOpenOver } = deps
+  const { viewport, getState, onHome, onDone, canPaste, onPaste, onOpenSheet, onRename, onOpen, onClose, onArcDrawn, onGroupItem, onOpenOver } = deps
   const $ = deps.byId ?? ((id) => document.getElementById(id))
 
   // ── The corner: notices, chips, then the planet and the gear ─────────────
@@ -220,6 +220,7 @@ export function createHaloView(deps) {
       close({ focusIcon: true }); return      // and on the halo itself, it closes (R2)
     }
     close()
+    onOpen?.()   // object-sections §35 — nothing else stays over the view
     open = which
     if (document.pointerLockElement) document.exitPointerLock()   // R3
     const btn = buttonOf(which)

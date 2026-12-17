@@ -64,7 +64,7 @@ test('T6 (the fresh-agent code check\u2019s S-2): the Inspect name, both Copy no
   assert.match(code, /ipName\.textContent = `\$\{node\.name\}\$\{partsText\(parts\)\}`/)
   assert.match(code, /`Copied “\$\{inspected\.name\}”\$\{partsText\(descriptorPartsSummary\(result\.snapshot\.descriptor\)\)\}\. Paste it in a world you can edit\.`/)
   assert.match(code, /epPasteNotes\.textContent = `Copied “\$\{selected\.name\}”\$\{partsText\(descriptorPartsSummary\(result\.snapshot\.descriptor\)\)\}\.`/)
-  assert.match(code, /const pastedLine = prepared\.parts\.parts > 0 \? \[`Pasted “\$\{name\}”\$\{partsText\(prepared\.parts\)\}\.`\] : \[\]\s*epPasteNotes\.textContent = \[\.\.\.pastedLine, \.\.\.prepared\.notes\]\.join\('\\n'\)/)
+  assert.match(code, /const pastedLine = prepared\.parts\.parts > 0 \? \[`Pasted “\$\{shownText\(name, 80\)\}”\$\{partsText\(prepared\.parts\)\}\.`\] : \[\]\s*epPasteNotes\.textContent = \[\.\.\.pastedLine, \.\.\.prepared\.notes\]\.join\('\\n'\)/)
 })
 
 test('SA-L4 (a): Delete asks only when it can’t be undone (the capture fails, or, since grouping GR-L5 (a), its re-add would pass a GR4 bound), and then with the count', () => {

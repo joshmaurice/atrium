@@ -79,7 +79,7 @@ import { createHaloMessage } from './halo-message.js'   // object-sections S-2
 import { createDestinationCard, destinationCardElements } from './destination-card.js'   // object-sections OS-L5
 import { createAddCard, addCardElements } from './add-card.js'   // object-sections §22
 import { createBehaviorCard, SETTINGS, IMPORT } from './behavior-card.js'   // object-sections §30
-import { createRenameCard, renameCardElements } from './rename-card.js'   // object-sections §33
+import { createRenameCard, renameCardElements, RENAME_NO_ANSWER } from './rename-card.js'   // object-sections §33
 import { wantRing, ringDecision } from './auto-ring.js'
 import { createWholeScaleHandle, proportionalScale } from './whole-scale.js'   // object-sections OS-L8
 
@@ -2063,6 +2063,9 @@ document.addEventListener('keydown', (e) => {
       if (!destinationCard.waiting) destinationCard.close()
       return
     }
+    // §35 (Duet's S-1) — the focus is outside them: inside, the key is theirs
+    if (behaviorCard?.isOpen()) { behaviorCard.close(); return }
+    if (renameCard?.isOpen()) { renameCard.close(); return }
     // Z2 — the Library grid, before the forms: it is the panel's last-opened
     // section and the only one with no text field to swallow the key.
     if (libraryGrid?.isOpen()) {
@@ -3506,11 +3509,13 @@ function placeRenameCard({ viewChanged = false } = {}) {
 function aboutObject(node) {
   if (!node || node !== selected) return []
   const model = node.extras?.atrium?.model
+  const clips = model ? animationControls?.offered() : null
   return [
     nameFieldProblem(node),
     node.parent ? `In ${shownText(breadcrumbText(node.parent))}` : '',
     ...creditLines(node.extras?.atrium),
     ...(model ? [`Model: ${shownText(model.url)} (${[epModelPinned.textContent, epModelStatus.textContent].filter(Boolean).join(', ')})`] : []),
+    clips?.state === 'clip-missing' ? shownText(clips.text, 200) : '',
     epSpawnNote.textContent,
   ].filter(Boolean)
 }
@@ -3969,33 +3974,30 @@ client.on('edit:accepted', ({ seq, applied, landed }) => {
     // Z7 — an undo or a redo of a transform moves its pads too.
     refreshSpawnNote()
   }
-  if (pendingRename && seq === pendingRename.seq) {
-    pendingRename = null
-    renameCard?.onAnswer(seq, 'accepted')
-    refreshNameField()
-  }
+  renameAnswered(seq, 'accepted')
 })
 
 client.on('edit:rejected', ({ seq, code, message }) => {
   editTracker.rejected(seq, { code, message })
   if (undo.onRejected(seq, { code, message })) refreshEditActions()
-  if (pendingRename && seq === pendingRename.seq) {
-    const typed = !pendingRename.direction     // an undo's rename brings its own message
-    pendingRename = null
-    if (typed && !renameCard?.onAnswer(seq, 'rejected', message || code)) showEditError(`Couldn’t rename: ${message || code}`)
-    refreshNameField()
-  }
+  renameAnswered(seq, 'rejected', message || code)
 })
 
 client.on('edit:unknown', ({ seq }) => {
   editTracker.unknown(seq)
   if (undo.onUnknown(seq)) refreshEditActions()
-  if (pendingRename && seq === pendingRename.seq) {
-    pendingRename = null
-    renameCard?.onAnswer(seq, 'unknown')
-    refreshNameField()
-  }
+  renameAnswered(seq, 'unknown')
 })
+
+/** A rename's answer, said once: in its card, or over the view if that has closed. */
+function renameAnswered(seq, status, message = '') {
+  if (!pendingRename || seq !== pendingRename.seq) return
+  const typed = !pendingRename.direction     // an undo's rename brings its own message
+  pendingRename = null
+  const said = renameCard?.onAnswer(seq, status, message)
+  if (typed && !said && status !== 'accepted') showEditError(status === 'rejected' ? `Couldn’t rename: ${message}` : RENAME_NO_ANSWER)
+  refreshNameField()
+}
 
 // The three.js object is renamed before som:rename fires (G4); attach again.
 client.on('som:rename', () => {
@@ -4344,7 +4346,7 @@ epPaste?.addEventListener('click', () => {
   undo.registerAdd(seq, { name, duplicate: false })
   clearEditError()
   // subtree-add T6 — the paste note summarises a group after its name
-  const pastedLine = prepared.parts.parts > 0 ? [`Pasted “${name}”${partsText(prepared.parts)}.`] : []
+  const pastedLine = prepared.parts.parts > 0 ? [`Pasted “${shownText(name, 80)}”${partsText(prepared.parts)}.`] : []
   epPasteNotes.textContent = [...pastedLine, ...prepared.notes].join('\n')
   refreshEditActions()
 })
@@ -4765,7 +4767,7 @@ function onStructureAnswer(seq, status, message) {
     if (error) showEditError(error)
     else if (modes.edit) {
       selectAdded(request.name)
-      if (epPasteNotes.textContent) haloMessage?.show(epPasteNotes.textContent, { note: true })   // §33: the panel's line is out of sight
+      if (epPasteNotes.textContent) haloMessage?.show(epPasteNotes.textContent, { note: true, keep: true })   // §33: the panel's line is out of sight
     }
     refreshEditActions()
     return
@@ -5488,6 +5490,7 @@ behaviorForm = createBehaviorForm({
     clipStatus: (node) => clipStatusForNode(node),
     noneText: HALOS_ON ? 'To take its behaviour away, use Remove… on its ring.' : null,
     showError: (text) => showBehaviorError(text, SETTINGS),
+    onCut: (node) => sayBehaviorCut(node),
     clearError: () => clearEditError(),
     document,
     createElement: (tag) => document.createElement(tag),
@@ -5530,6 +5533,7 @@ importPanel = createGraphImportPanel({
     },
     newObjectId,
     showError: (text) => showBehaviorError(text, IMPORT),
+    onCut: (node) => sayBehaviorCut(node),
     clearError: () => clearEditError(),
     document,
     createElement: (tag) => document.createElement(tag),
@@ -5565,6 +5569,11 @@ runner = createBehaviorRunner({
 })
 
 /** F9 — the row renders on selection, and again on `som:set` of the leaf. */
+/** A Save of two or three writes was left before its last, the behaviour itself (Duet's N-8). */
+function sayBehaviorCut(node) {
+  showEditError(`The behaviour of “${shownText(node?.name ?? 'it', 80)}” wasn’t saved: it was left too soon. Save it again.`)
+}
+
 function refreshBehaviorRow({ reread = false } = {}) {
   if (!behaviorForm) return
   if (!selected) {
@@ -5625,7 +5634,7 @@ function tick(now) {
   tickDestinationCard()
   tickAdd()
   tickBehaviorCard()
-  renameCard?.sync(modes.edit ? selected : null, { blocked: editDispatchBlocked() })
+  renameCard?.sync(modes.edit ? selected : null, { blocked: editDispatchBlocked() || !!pendingRename })
   // Teleporter trigger update (T4): feed avatar position every frame
   if (avatarReady && avatar.localNode) {
     trigger.update(avatar.localNode.translation ?? [0, 0, 0])
@@ -6696,9 +6705,9 @@ function openBehaviorCard(view = SETTINGS) {
   // It starts from what is saved, not from a pick left behind when it was last closed
   if (view === SETTINGS && !b.waiting && !behaviorCard.isOpen()) behaviorForm.open(selected)
   const fresh = !importPanel.openState
-  if (view === IMPORT && fresh) importPanel.open()
+  if (view === IMPORT && fresh) importPanel.open({ fresh: true })
   behaviorCard.show(selected, view)
-  if (view === IMPORT && (fresh || !importPanel.state.parsed)) epImportFile.click()
+  if (view === IMPORT && !importPanel.state.parsed) epImportFile.click()
 }
 
 /** The card's place, worked out again; not under someone's typing. */
@@ -6958,15 +6967,19 @@ function haloRun(id, node, point, choice) {
 var haloHiddenPanels = new Set()   // var: setEditMode may run before this line
 function haloOpenChange(open, { showPanel = false } = {}) {
   if (open) {
-    destinationCard?.close()   // OS-L5 — one thing over the view at a time
-    behaviorCard?.close()
-    renameCard?.close()
-    modelGate.closeCurrent()   // §22 — the add card with it
-    addCard?.sync()
+    closeViewCards()
     hideHaloPanels()
     return
   }
   if (showPanel) haloShowPanels()
+}
+/** OS-L5 — one thing over the view at a time: a ring, or a corner's halo (Duet's N-3), and no card. */
+function closeViewCards() {
+  destinationCard?.close()
+  behaviorCard?.close()
+  renameCard?.close()
+  modelGate.closeCurrent()   // §22 — the add card with it
+  addCard?.sync()
 }
 function hideHaloPanels() {
   for (const p of [editPanel, inspectPanel]) if (p) { p.style.visibility = 'hidden'; haloHiddenPanels.add(p) }
@@ -6992,6 +7005,7 @@ if (HALOS_ON) {
     onOpenSheet: (id) => { if (id === 'worlds' || id === 'visibility') refreshWorldsFromElsewhere() },
     onRename: renameWorld,
     // object-sections §22 — Add and the sky open over the arc, by the object halo's own code
+    onOpen: () => closeViewCards(),
     onClose: () => objectHalo?.cornerClosed(),
     onArcDrawn: (arc) => objectHalo?.cornerDrawn(arc),
     onGroupItem: (button, item) => objectHalo?.setItem(button, item),

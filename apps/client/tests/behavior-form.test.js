@@ -1120,3 +1120,18 @@ test('object-sections §30 — "None" over a saved behaviour says where to take 
   form.open(node)
   assert.notEqual(elements.status.textContent, 'on its ring', 'what is saved is shown again')
 })
+
+test('object-sections §35, Duet\'s N-8 — a Save left before its last write is said, once', () => {
+  const start = () => {
+    const node = makeNode({ name: 'crate' }), other = makeNode({ name: 'other', id: OTHER }), cut = []
+    const s = setup({ nodes: [node, other], selected: node })
+    s.deps.onCut = (n) => cut.push(n.name)
+    s.form.open(node); s.form.onTemplateChange('select-visibility'); s.form.save()
+    return { ...s, node, other, cut }
+  }
+  const away = start(); away.setSelected(away.other); away.form.open(away.other); away.accept(1); assert.deepEqual(away.cut, ['crate'])
+  const none = start(); none.setSelected(null); none.accept(1); assert.deepEqual(none.cut, ['crate'], 'nothing selected')
+  const off = start(); off.form.close(); off.accept(1); assert.deepEqual(off.cut, ['crate'], 'Edit off')
+  const stayed = start(); stayed.accept(1); stayed.accept(2); assert.deepEqual(stayed.cut, [])
+  const late = start(); late.accept(1); late.setSelected(late.other); late.form.open(late.other); late.accept(2); assert.deepEqual(late.cut, [], 'its last write had gone')
+})

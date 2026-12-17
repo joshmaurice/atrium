@@ -301,3 +301,15 @@ test('the list: the current clip has the focus and says so, without moving the p
   assert.deepEqual([w.runs[0][0], w.runs[0][3]], ['choose-clip', 'Run'])
   assert.equal(w.halo.depth, 1, 'back in Animation')
 })
+
+test('§35 — the press that opened a name\'s card does not open it again when it lifts', async () => {
+  const label = document.getElementById('ohalo-label'), cards = () => document.body.all('.ohalo-card').length
+  label.fire('click'); assert.equal(cards(), 1, 'a tap opens it')
+  w.halo.closeCards()
+  document.fire('pointerdown', { pointerType: 'touch', pointerId: 1, isPrimary: true, clientX: 0, clientY: 0, target: label })
+  await new Promise((r) => setTimeout(r, 600))
+  assert.equal(cards(), 1, 'a long press opens it')
+  label.fire('click'); assert.equal(cards(), 1, 'and its own click, with the finger down, does nothing')
+  document.fire('pointerup', { pointerType: 'touch', pointerId: 1 })
+  label.fire('click'); assert.equal(cards(), 1, 'nor just after')
+})

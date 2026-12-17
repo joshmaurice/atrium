@@ -443,3 +443,22 @@ test('object-sections §30 — the same file can be picked again', () => {
   elements.file.dispatch('click', { target: elements.file })
   assert.equal(elements.file.value, '', 'so that a second pick of it is a change')
 })
+
+test('object-sections §35, Duet\'s N-7 — a fresh opening forgets the last file; another keeps it', () => {
+  const own = { name: 'Cube', extras: { atrium: { objectId: OWN } } }
+  const { panel } = setup({ nodes: [own], selected: own })
+  panel.open(); panel.chooseSource(bytesOf(sourceDocument()), 'asset.gltf'); panel.close()
+  panel.open(); assert.ok(panel.state.parsed); panel.close()
+  panel.open({ fresh: true }); assert.deepEqual([panel.state.parsed, panel.state.fileName, panel.state.conversion], [null, '', null])
+})
+
+test('object-sections §35, Duet\'s N-8 — an import left before its last write is said; one that had sent it isn\'t', () => {
+  for (const [own, cut] of [[{ name: 'Cube', extras: { atrium: {} } }, ['Cube']], [{ name: 'Cube', extras: { atrium: { objectId: OWN } } }, []]]) {
+    const target = { name: 'Pass', extras: { atrium: { objectId: TGT } } }, said = []
+    const { panel, deps } = setup({ nodes: [own, target], selected: own })
+    deps.onCut = (n) => said.push(n.name)
+    panel.open(); panel.chooseSource(bytesOf(sourceDocument()), 'asset.gltf'); panel.setTarget('node', 5, TGT)
+    const seq = panel.save(); panel.close(); panel.onAnswer('edit:accepted', { seq })
+    assert.deepEqual(said, cut)
+  }
+})

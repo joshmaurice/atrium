@@ -32,6 +32,9 @@ HOLD = """() => { const P = WebSocket.prototype, send = P.send; window.__held = 
       if (h.mode === 'gate') { (h.queue ??= []).push(() => send.call(this, d)); return }   // until the check lets go
       setTimeout(() => send.call(this, d), h.ms); return }
     return send.call(this, d) } }"""
+# the write that gives an object its id, half a second late
+HOLD_IDS = """() => { const P = WebSocket.prototype, send = P.send; P.send = function (d) { let m = null; try { m = JSON.parse(d) } catch {}
+    if (m?.type === 'send' && /objectId/.test(m.field ?? '')) { setTimeout(() => send.call(this, d), 500); return } return send.call(this, d) } }"""
 ON = ['behavior-off', 'behavior-settings', 'behavior-import', 'behavior-remove']
 OFF = ['behavior-on'] + ON[1:]
 NONE = ['behavior-add', 'behavior-import']
@@ -265,6 +268,20 @@ with sync_playwright() as p:
     at_card('saved: the settings, with the graph', s, 'settings')
     check('called Custom graph', s['template'] == 'Custom graph' and s['onOff'], s)
     shot(pg, 'beh-graph-saved')
+    # Claude Duet's N-7 and N-8 (§35): the last file isn't offered again; a Save left too soon is said
+    other = next(x['name'] for x in pg.evaluate(FIND_JS, SKIP) if x['name'] != crate) if len(pg.evaluate(FIND_JS, SKIP)) > 1 else 'lamp-01'
+    pg.evaluate("(n) => window.__objectHalo_.openOn(atriumClient.som.getNodeByName(n))", other); time.sleep(0.4); open_beh(pg)
+    with pg.expect_file_chooser(timeout=4000) as fc: press_item(sub_item(pg, 'behavior-import'))
+    time.sleep(0.3); st = pg.evaluate("({ said: document.getElementById('ep-import-status').textContent, name: document.getElementById('ep-import-file-name').textContent, rows: document.querySelectorAll('#ep-import-mapping select').length })")
+    check('N-7: Import… on another object, cancelled: not the earlier file', st['name'] == '' and st['rows'] == 0 and 'Choose a graph file' in st['said'], st)
+    press_item(pg.locator('#ep-import-close')); time.sleep(0.3)
+    pg.evaluate("atriumClient.addNode({ name: 'fresh', translation: [0, 0.2, -2], extras: { atrium: {} } })"); time.sleep(0.5)
+    pg.evaluate(HOLD_IDS)
+    pg.evaluate("(n) => window.__objectHalo_.openOn(atriumClient.som.getNodeByName(n))", 'fresh'); time.sleep(0.4); open_beh(pg); press_item(sub_item(pg, 'behavior-add')); time.sleep(0.3)
+    pg.select_option('#ep-behavior-template', 'select-visibility'); press_item(pg.locator('#ep-behavior-save')); time.sleep(0.1)
+    pg.evaluate(GO, crate); time.sleep(0.9)
+    check('N-8: a Save left for another object before its last write is said', 'wasn’t saved' in pg.evaluate(MSG)['text'] and 'fresh' in pg.evaluate(MSG)['text'] and pg.evaluate(VALUE, 'fresh') is None, (pg.evaluate(MSG), pg.evaluate(VALUE, 'fresh')))
+    pg.evaluate("atriumClient.removeNode('fresh')"); time.sleep(0.3)
     open_ring(pg, cdp, t); open_beh(pg)
     on = pg.evaluate(VALUE, crate).get('enabled') is not False
     check('a custom graph: the same four', ids(pg) == (ON if on else OFF), pg.evaluate(SUBS))

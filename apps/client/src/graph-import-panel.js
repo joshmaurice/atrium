@@ -100,6 +100,8 @@ export function createGraphImportPanel({ elements = {}, deps = {} } = {}) {
   const out = new Map()
   const sent = (seq) => { if (seq !== undefined && seq !== null) out.set(seq, state.node); return seq }
   const busy = (node) => Boolean(node) && [...out.values()].includes(node)
+  /** The seqs with more of their Save to come: left before that, it wasn't saved (Duet's N-8). */
+  const midway = new Set()
 
   const show = (element, visible) => { if (element) element.style.display = visible ? '' : 'none' }
   const text = (element, value) => { if (element) element.textContent = value ?? '' }
@@ -465,6 +467,7 @@ export function createGraphImportPanel({ elements = {}, deps = {} } = {}) {
       }
       state.ownId = id ?? null
       state.pending = { seq, stage: 1 }
+      midway.add(seq)
       state.saving = true
       render()
       return seq
@@ -480,6 +483,7 @@ export function createGraphImportPanel({ elements = {}, deps = {} } = {}) {
       }
       state.given.set(target, id ?? null)
       state.pending = { seq, stage: 'target', node: target }
+      midway.add(seq)
       state.saving = true
       render()
       return seq
@@ -509,8 +513,13 @@ export function createGraphImportPanel({ elements = {}, deps = {} } = {}) {
   /** F9's answers, the same three kinds the form resolves. */
   function onAnswer(kind, message = {}) {
     const pending = state.pending
+    const node = out.get(message.seq)
     const ours = out.delete(message.seq)
-    if (!pending || pending.seq !== message.seq) return ours
+    const more = midway.delete(message.seq)
+    if (!pending || pending.seq !== message.seq) {
+      if (more) deps.onCut?.(node)
+      return ours
+    }
     state.pending = null
     if (kind !== 'edit:accepted') {
       // small-fixes — a refused id is not the node's: forget it, so a second
@@ -653,7 +662,14 @@ export function createGraphImportPanel({ elements = {}, deps = {} } = {}) {
   // Open / close / wire
   // -------------------------------------------------------------------------
 
-  function open() {
+  /** `fresh`: without the file of the last time, for a new pick (Duet's N-7). */
+  function open({ fresh = false } = {}) {
+    if (fresh) {
+      state.parsed = null
+      state.references = null
+      state.animations = []
+      state.fileName = ''
+    }
     state.open = true
     state.node = deps.selected?.() ?? null
     state.ownId = state.node?.extras?.atrium?.objectId ?? null

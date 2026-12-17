@@ -1,7 +1,7 @@
 # Pre-brief: object sections (round "object-sections", OS)
 
-**Draft 1.7, 2026-12-17: step 5, parts 2 (Behaviour's own card, §31) and 3 (Details off the ring, §33), are on DEV at `7f27a6f` and
-tried by the operator (§32, §34). Next: Claude Duet's fresh check of both (`OUTSIDE-REVIEW-PROMPT-object-sections-panel.md`), then MAIN and PROD.** Draft 1.4:
+**Draft 1.8, 2026-12-17: Claude Duet's fresh check of step 5, parts 2 and 3, has no must-fix; its findings are fixed (§35), not yet
+on DEV. Next: the operator's try of the fixes on DEV, then MAIN and PROD.** Draft 1.4:
 step 5, part 1, Add in the planet's halo (§27 to §29), released on DEV, MAIN and PROD at `9304990`. Draft 1.2: step 4, Destination (§23 to §25), released on DEV, MAIN and PROD at `224ae71`. Draft 1.0: Behaviour, step 3's other half
 (§18 to §21), released on DEV, MAIN and PROD at `efccd8d`. Draft 0.8: Animation, its first half (§15 to §17), released on DEV, MAIN and PROD at `1bd5672`.
 Draft 0.7: steps 1 and 2 and Add to released at
@@ -711,3 +711,30 @@ He tried `7f27a6f` (05:13 PT): renaming works, and the name's card shows the sou
   page adds one. Only a world file made elsewhere has them, such as `tests/fixtures/space-lights.gltf`. So it rests on `os9.py`, which
   uses that file. In his worlds the item should not be there at all.
 - **Not spoken to:** Paste's note, the message when Edit is turned on, the keyboard over the Rename card.
+
+## 35. Claude Duet's fresh check of parts 2 and 3, and what was done (2026-12-17)
+`REVIEW-object-sections-panel-duet.md`, of `7f27a6f`: "Fit to go on", no must-fix, 2 should-fix, 8 nits. Each was checked against the
+code first. Duet ran the client tests and breaks of its own, not the browser checks.
+- **S-1 was real, fixed:** Escape with the focus outside Behaviour's or Rename's card went up a level, or deselected. It only closes
+  the card now. Unlike Goes to…, it closes it with an answer out too, as ✕ does; a refusal is then said over the view.
+- **S-2 was right, fixed with tests, not by moving code:** `panel-wiring.test.js` runs `app.js`'s own functions with stand-ins, as
+  `destination-wiring.test.js` does. All ten of Duet's breaks are caught by the client tests now, and so is a break of S-1, N-2,
+  N-3, N-5, N-7 and N-8 (N-1, N-4 and N-6 weren't broken on purpose). (Some of the ten were caught by `os6.py` and `os9.py` before; Duet couldn't run those.)
+- **N-1 fixed:** a rename with no answer is said over the view if its card has closed. The three answers go through one function
+  (`renameAnswered`). The classic page says it too, where it was silent.
+- **N-2 fixed:** the Rename button waits while any rename is out.
+- **N-3 fixed:** a corner's halo closes whatever card is open, as a ring does (`closeViewCards`); Goes to…, Model… and Library… too,
+  which is new for them.
+- **N-4 fixed.** **N-5 fixed for Paste's note:** it stays its few seconds whatever is done next. A refusal, or a model that fails,
+  still takes its place: that matters more. The message about how to begin goes as soon as you do something.
+- **N-6 fixed:** a saved clip that isn't in the model is said in the name's card.
+- **N-7 fixed:** Import… from a ring starts without the last file. A graph half mapped on the same object is still kept.
+- **N-8, partly as Duet had it:** closing the card doesn't stop an import; it goes on, and is saved. Selecting something else, or
+  leaving Edit, between the first write and the last does stop it, and did so silently. The Behaviour form had the same, since the
+  line that said "Save cancelled" went with the panel. **Fixed for both:** "The behaviour of “X” wasn’t saved: it was left too soon."
+  Not done: saying that a Save whose card was closed went through. Nothing else does that either.
+- **Cost:** Duet measured the Lights… list at 0.6 ms for 10,000 nodes, and it is remembered.
+- **Checked:** client tests 2,313 passed, 1 skipped (`panel-wiring.test.js` and `halo-message.test.js` are new). `os6.py` and `os9.py`, with S-1, N-3,
+  N-5, N-7 and N-8 added, and `os7.py`, `os8.py`, `hg.py`, at three sizes; `os1.py` to `os5.py` (phone); `h2.py`, `s13.py` (phone, desktop);
+  `fixes.py`; scripting-4b-2 `f3.py`, `r7.py`. With two checks running at once, one timing check in `os7.py` (phone) and one in `os8.py`
+  (desktop) failed; alone, both scripts pass. No real phone was tried.

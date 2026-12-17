@@ -207,6 +207,7 @@ export function clipStatusKey(info) {
  * @param {(element: object) => void} [args.deps.focus]
  * @param {string} [args.deps.noneText]  said when None is picked over a saved behaviour
  * @param {(text: string) => void} [args.deps.showError]
+ * @param {(node: object) => void} [args.deps.onCut]  its Save was left before the last write
  * @param {() => void} [args.deps.clearError]
  * @param {object} [args.gate]
  * @param {string} [args.name]
@@ -464,6 +465,8 @@ export function createBehaviorForm({ elements = {}, deps = {}, gate = null, name
    */
   const out = new Map()
   const sent = (seq, node) => { if (seq !== undefined && seq !== null) out.set(seq, node); return seq }
+  /** The seqs with more of their Save to come: left before that, it wasn't saved (Duet's N-8). */
+  const midway = new Set()
   /** A write for the object shown now is out: this form's, or the importer's. */
   const busy = () => Boolean(state.saving || (state.node && ([...out.values()].includes(state.node) || deps.writeOut?.(state.node))))
 
@@ -590,7 +593,7 @@ export function createBehaviorForm({ elements = {}, deps = {}, gate = null, name
 
   function dispatchStage(snapshot) {
     if (state.generation !== snapshot.generation) return
-    if (!aliveAsRecorded(snapshot)) { cancelSequence(); return }
+    if (!aliveAsRecorded(snapshot)) { cancelSequence(); deps.onCut?.(snapshot.node); return }
 
     // Stage 1 — the behaviour node's own id, if it has none yet.
     if (!snapshot.nodeId) {
@@ -607,6 +610,7 @@ export function createBehaviorForm({ elements = {}, deps = {}, gate = null, name
       // stage 2 must not give the same node a second id.
       if (snapshot.target === snapshot.node) snapshot.targetOwnId = id
       state.pending = { seq, stage: 1, generation: snapshot.generation }
+      midway.add(seq)
       render()
       return
     }
@@ -623,6 +627,7 @@ export function createBehaviorForm({ elements = {}, deps = {}, gate = null, name
       }
       snapshot.targetOwnId = id
       state.pending = { seq, stage: 2, generation: snapshot.generation }
+      midway.add(seq)
       render()
       return
     }
@@ -799,8 +804,10 @@ export function createBehaviorForm({ elements = {}, deps = {}, gate = null, name
     const pending = state.pending
     const node = out.get(message.seq) ?? null
     out.delete(message.seq)
+    const more = midway.delete(message.seq)
     if (!pending || pending.seq !== message.seq) {
       if (!node) return false
+      if (more) deps.onCut?.(node)
       render()   // an earlier write of this form's: what it held off can be used again
       return true
     }
@@ -819,6 +826,7 @@ export function createBehaviorForm({ elements = {}, deps = {}, gate = null, name
         return true
       }
       cancelSequence()
+      if (more) deps.onCut?.(node)
       return true
     }
     if (kind !== 'edit:accepted') {

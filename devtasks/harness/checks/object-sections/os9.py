@@ -93,6 +93,18 @@ with sync_playwright() as p:
     pg.evaluate('window.__names = null')
     rename_card(pg, crate); pg.evaluate("window.__objectHalo_.openOn(atriumClient.som.getNodeByName('lamp-01'))"); time.sleep(0.4)
     check('another ring: the card goes', pg.evaluate(RC) is None)
+    # Claude Duet's S-1 and N-3 (§35): Escape with the focus outside the card; a corner's halo
+    ring_open(pg, 'lamp-shade'); label_card(pg); press_item(pg.locator('.ohalo-card [data-id=rename]')); time.sleep(0.3)
+    pg.evaluate("document.activeElement.blur()"); pg.keyboard.press('Escape'); time.sleep(0.3)
+    check('S-1: Escape outside the Rename card only closes it', pg.evaluate(RC) is None and pg.evaluate(SELN) == 'lamp-shade', pg.evaluate(SELN))
+    pg.evaluate("window.__objectHalo_.openOn(atriumClient.som.getNodeByName('lamp-shade'))"); time.sleep(0.4)
+    press_item(item(pg, 'Behaviour')); time.sleep(0.3); press_item(sub_item(pg, 'behavior-add')); time.sleep(0.4)
+    BC = "!document.getElementById('behavior-card').hidden"; was = pg.evaluate(BC)
+    pg.evaluate("document.activeElement.blur()"); pg.keyboard.press('Escape'); time.sleep(0.3)
+    check('S-1: and Behaviour’s', was and not pg.evaluate(BC) and pg.evaluate(SELN) == 'lamp-shade', (was, pg.evaluate(SELN)))
+    pg.evaluate("document.activeElement.blur()"); pg.keyboard.press('Escape'); time.sleep(0.3)
+    check('with none open Escape goes up, as before', pg.evaluate(SELN) == 'lamp-01', pg.evaluate(SELN))
+    rename_card(pg, crate); planet(pg); check('N-3: the planet’s halo: the card goes', pg.evaluate(RC) is None and pg.evaluate(ARC) is not None); pg.evaluate('window.__halos.close()')
     if TOUCH:
         rename_card(pg, crate); hh = 420 if SIZE == 'phone' else 190
         pg.evaluate("(h) => { Object.defineProperty(visualViewport, 'height', { value: h, configurable: true }); visualViewport.dispatchEvent(new Event('resize')) }", hh); time.sleep(0.3)
@@ -124,6 +136,7 @@ with sync_playwright() as p:
     ring_open(pg, 'lamp-01'); press_item(item(pg, 'Copy')); time.sleep(0.4); pg.evaluate('window.__objectHalo_.close()')
     pg.evaluate("document.getElementById('ep-paste').click()"); time.sleep(0.9)
     m = pg.evaluate(SAID); check('Paste says what came with it, not as a refusal', 'Pasted' in m['text'] and m['note'], m); shot(pg, 'paste-note')
+    ring_open(pg, crate); check('N-5: and it stays while you go on', 'Pasted' in pg.evaluate(SAID)['text'], pg.evaluate(SAID)); pg.evaluate('window.__objectHalo_.close()')
     check('no page errors', not errors, errors); br.close()
 
     # 6. lights and cameras
