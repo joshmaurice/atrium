@@ -247,10 +247,11 @@ with sync_playwright() as p:
         check('an object could be selected to copy', False, 'no selection')
     shot(pg, 'edit-chips')
     press(pg, '#halo-done'); time.sleep(0.6)
-    check('Done turns Edit off; Undo, Redo and Done hide', not shown(pg, '#edit-panel') and not shown(pg, '#ep-undo') and not shown(pg, '#halo-done'))
+    check('Done turns Edit off and hides; Undo and Redo stay (edit-mode EM5)', not shown(pg, '#edit-panel') and shown(pg, '#ep-undo') and shown(pg, '#ep-redo') and not shown(pg, '#halo-done'))
     check('the clipboard chip stays (it survives Edit off)', shown(pg, '#halo-clip'))
-    press(pg, '#halo-clip'); time.sleep(0.4)
-    check('out of Edit, a tap says how to paste instead', shown(pg, '.halo-tip'))
+    n3 = pg.evaluate("window.atriumClient.som.nodes.length"); press(pg, '#halo-clip'); time.sleep(1.2)
+    check('out of Edit, a tap pastes too (edit-mode EM7)', pg.evaluate("window.atriumClient.som.nodes.length") == n3 + 1 and shown(pg, '#halo-done'))
+    press(pg, '#halo-done')
 
     # ── 6. Home (HL-L10) ─────────────────────────────────────────────────────
     open_halo(pg, 'you')

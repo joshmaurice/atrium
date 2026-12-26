@@ -187,3 +187,14 @@ describe('edit-keys: isTextEntryField', () => {
     assert.equal(isTextEntryField(undefined), false)
   })
 })
+
+describe('edit-mode EM5: Undo and Redo outside Edit', () => {
+  const OUT = { editOn: false, undoOn: true }
+  test('the undo keys run while there is something to undo; Delete and Duplicate stay Edit’s', () => {
+    assert.deepEqual(editKeyAction(ev({ key: 'z', ctrlKey: true }), OUT), { action: 'undo', run: true })
+    assert.deepEqual(editKeyAction(ev({ key: 'y', ctrlKey: true }), OUT), { action: 'redo', run: true })
+    assert.equal(editKeyAction(ev({ key: 'Delete' }), OUT), null)
+    assert.equal(editKeyAction(ev({ key: 'd', ctrlKey: true }), OUT), null)
+    assert.equal(editKeyAction(ev({ key: 'z', ctrlKey: true }), { editOn: false, undoOn: false }), null)
+  })
+})

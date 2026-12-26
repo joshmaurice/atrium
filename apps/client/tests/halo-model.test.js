@@ -533,3 +533,15 @@ describe('halo-small — Commons, and the bubbles in an empty home', () => {
     for (const s of [{ homeEmpty: false }, { atHome: false }, { editOn: true }, { clipboardName: 'crate' }]) assert.deepEqual(hintsFor({ ...home, ...s }), none)
   })
 })
+
+describe('edit-mode: Edit that came on by itself', () => {
+  const edit = (s) => worldItems({ connection: 'connected', editAllowed: true, ...s }).find((i) => i.id === 'edit')
+  test('EM4: the Edit item isn’t pressed, and says that a press keeps it', () => {
+    assert.deepEqual([edit({ editOn: true, editAuto: true }).pressed, edit({ editOn: true, editAuto: true }).title], [false, 'Keep Edit on until Done'])
+    assert.deepEqual([edit({ editOn: true }).pressed, edit({ editOn: true }).title], [true, 'Stop editing'])
+  })
+  test('EM5: Undo and Redo stay without Done; the bubbles make way', () => {
+    assert.deepEqual(chipsFor({ undoable: true }), { undo: true, redo: true, done: null, clipboard: null })
+    assert.deepEqual(hintsFor({ homeEmpty: true, atHome: true, commons: true, editAllowed: true, undoable: true }), { you: null, world: null })
+  })
+})

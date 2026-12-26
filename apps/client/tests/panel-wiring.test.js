@@ -178,3 +178,44 @@ test('Escape outside them closes Behaviour’s or Rename’s card, before it tou
   const [behavior, rename, edit] = ['if (behaviorCard?.isOpen()) { behaviorCard.close(); return }', 'if (renameCard?.isOpen()) { renameCard.close(); return }', 'if (modes.edit && !e.target.closest'].map((t) => keys.indexOf(t))
   assert.ok(behavior > 0 && rename > 0 && behavior < edit && rename < edit)
 })
+
+describe('edit-mode: Edit that came on by itself ends by itself', () => {
+  function app(over = {}) {
+    const log = { off: [], picked: [] }, shut = () => ({ isOpen: () => false })
+    const env = {
+      modes: { edit: true }, editAuto: true, selected: null, selectRetry: false, pendingRename: null,
+      destinationCard: shut(), addCard: shut(), behaviorCard: shut(), renameCard: shut(), modelForm: shut(), libraryGrid: shut(), teleporterForm: shut(),
+      haloBehavior: () => null, editDispatchBlocked: () => false,
+      selectForEdit: (n) => { log.picked.push(n); env.selected = n }, setEditMode: (on, o) => log.off.push([on, o]), ...over,
+    }
+    return { env, log, ...run(['tapAwayHeld', 'tapAway', 'tickAutoEdit'], env) }
+  }
+  const open = { isOpen: () => true }
+  test('EM1: with nothing selected, open or awaited, and what was said stays', () => {
+    const a = app(); a.tickAutoEdit(); assert.deepEqual(a.log.off, [[false, { keepMessage: true }]])
+  })
+  test('EM1: not when asked for, nor while anything holds it', () => {
+    for (const held of [{ editAuto: false }, { modes: { edit: false } }, { selected: {} }, { selectRetry: true }, { pendingRename: {} }, { editDispatchBlocked: () => true },
+      { haloBehavior: () => ({ waiting: true }) }, ...['destinationCard', 'addCard', 'behaviorCard', 'renameCard', 'modelForm', 'libraryGrid', 'teleporterForm'].map((k) => ({ [k]: open }))]) {
+      const a = app(held); a.tickAutoEdit(); assert.deepEqual(a.log.off, [], Object.keys(held)[0])
+    }
+  })
+  test('EM3: a tap away lets go, but never of an open card or a Save', () => {
+    const a = app({ selected: {} }); a.tapAway(); a.tickAutoEdit(); assert.deepEqual([a.log.picked, a.log.off.length], [[null], 1])
+    for (const held of [{ behaviorCard: open }, { renameCard: open }, { haloBehavior: () => ({ waiting: true }) }]) {
+      const b = app({ selected: {}, ...held }); b.tapAway(); assert.deepEqual(b.log.picked, [])
+    }
+  })
+  test('EM5: outside Edit, only where you may edit, with something to do; the classic page as before', () => {
+    const env = { modes: { edit: false }, HALOS_ON: true, canEditNow: () => true, undo: { undoCount: 1, redoCount: 0, inFlight: () => false } }
+    const { undoShown } = run(['changeAllowed', 'undoShown'], env)
+    assert.equal(undoShown(), true); env.canEditNow = () => false; assert.equal(undoShown(), false)
+    env.canEditNow = () => true; env.HALOS_ON = false; assert.equal(undoShown(), false)
+    env.HALOS_ON = true; env.undo.undoCount = 0; assert.equal(undoShown(), false); env.undo.redoCount = 1; assert.equal(undoShown(), true)
+  })
+  test('EM6: a sky is chosen without Edit', () => {
+    const log = []
+    const env = { modes: { edit: false }, canEditNow: () => true, setEditMode: () => log.push('edit'), skyAsked: false, SKY_AGAIN: Symbol('again'), epSky: { disabled: false }, skyPicker: { refresh() {}, change: (v) => log.push(v) }, showEditError: (t) => log.push(t) }
+    run(['canAddHere', 'addRun'], env).addRun('sky', 'dusk'); assert.deepEqual([log, env.skyAsked], [['dusk'], true])
+  })
+})

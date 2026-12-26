@@ -104,6 +104,9 @@ var halos = null
 var objectHalo = null
 // R16 — the handles wait until Move, Rotate or Scale is picked from a ring
 var handlesHeld = false
+// edit-mode EM1 (PREBRIEF-edit-auto-off.md) — Edit came on by itself (a hold, or something added), so it ends by itself
+var editAuto = false
+var skyAsked = false   // edit-mode EM6 — a sky was chosen here: what the picker says is shown, Edit on or not
 // R26 — the bolder outlines, drawn from the BoxHelpers' own measure
 var outlineThick = null
 var inspectOutlineThick = null
@@ -2053,6 +2056,14 @@ function showTeleportFailurePanel(msg, { showGoBack = true } = {}) {
 
 // One capability gate for Edit mode (A1: canEdit replaces canPlaceTeleporters,
 // which stays on the wire for one release).
+/** edit-mode EM5 — Undo, Redo and the sky need the right to edit, not Edit mode (the classic page: as before). */
+function changeAllowed() { return modes.edit || (HALOS_ON && canEditNow() === true) }
+
+/** EM5 — Undo and Redo show outside Edit too, once there is something for them to do. */
+function undoShown() {
+  return changeAllowed() && (undo.undoCount > 0 || undo.redoCount > 0 || undo.inFlight())
+}
+
 function canEditNow() {
   return client.canEdit && avatarReady && client.connected
 }
@@ -2484,7 +2495,7 @@ const undo = createEditUndo({
     hold.hold(node)
     compositeHold = true
   },
-  isEditOn: () => modes.edit,
+  isEditOn: () => changeAllowed(),
   isDragging: () => !!activeGesture || !!gizmo?.dragging,
   isRenamePending: () => !!pendingRename,
   hasPendingSend: () => editTracker.pendingCount > 0,
@@ -2686,13 +2697,18 @@ function refreshHostStatus() {
   })
 }
 
-function setEditMode(on) {
+/**
+ * `auto` (EM1): nobody asked for Edit, so `tickAutoEdit` ends it. `keepMessage`: what
+ * was just said (a refused add, say) outlives the Edit it was said in.
+ */
+function setEditMode(on, { auto = false, keepMessage = false } = {}) {
   if (on) {
     if (!canEditNow() || modes.edit) return
     refreshHostStatus()
     // copy-objects K4 — Inspect and Edit are exclusive.
     if (modes.inspect) setInspectMode(false)
     modes.setEdit(true)
+    editAuto = auto
     handlesHeld = false   // halos-2 R16 — Edit by its own toggle is unchanged
     if (document.pointerLockElement) document.exitPointerLock()
     ensureGizmo()
@@ -2730,6 +2746,7 @@ function setEditMode(on) {
     // one-at-a-time rule and the S1 evidence, and a request answered while
     // Edit mode is off is handled as usual. Only the session end resets it.
     modes.setEdit(false)
+    editAuto = false
     syncGizmoEnabled()
     editPanel.style.display = 'none'
     editToggleBtn.classList.remove('active')
@@ -2737,10 +2754,37 @@ function setEditMode(on) {
     numberBoxWanted = false   // object-sections OS-D5
     haloShowPanels()   // halos-2 R16 — the panel is back for the next Edit
   }
-  clearEditError()
+  if (!keepMessage) clearEditError()
   refreshEditPanel()
   updateEditControls()
   updateHintText()
+}
+
+/** EM4 — the Edit button while Edit is on by itself: it stays, until Done. */
+function keepEdit() {
+  editAuto = false
+  handlesHeld = false
+  syncGizmoEnabled()
+  refreshHalos()
+}
+
+/** EM3 — a card is open, or a Save is out: a tap away must not lose it. */
+function tapAwayHeld() {
+  return !!(destinationCard?.isOpen() || addCard?.isOpen() || behaviorCard?.isOpen() || renameCard?.isOpen() ||
+    pendingRename || haloBehavior(selected)?.waiting)
+}
+
+/** EM2 — while Edit is on by itself, a tap off the selected object only lets go of it. */
+function tapAway() {
+  if (!tapAwayHeld()) selectForEdit(null)
+}
+
+/** EM1 — once a frame: Edit that came on by itself ends when nothing is selected, open or awaited. */
+function tickAutoEdit() {
+  if (!modes.edit || !editAuto) return
+  if (selected || selectRetry || tapAwayHeld() || editDispatchBlocked() ||
+      modelForm?.isOpen() || libraryGrid?.isOpen() || teleporterForm?.isOpen()) return
+  setEditMode(false, { keepMessage: true })
 }
 
 // Connection lifecycle and world reloads (B1): Edit mode off, and every
@@ -2760,6 +2804,8 @@ function endEditSession() {
   hold.clear()
   structure.reset()
   undo.endSession()
+  skyAsked = false
+  refreshHalos()   // EM5 — Undo and Redo go with their history
   destinationCard?.reset()   // object-sections OS-L5
   renameCard?.close()
   pendingRename = null
@@ -2770,7 +2816,8 @@ function endEditSession() {
 }
 
 editToggleBtn.addEventListener('click', () => {
-  setEditMode(!modes.edit)
+  if (modes.edit && editAuto) keepEdit()
+  else setEditMode(!modes.edit)
   // object-sections §33 — no panel opens any more: how to begin, once a page
   if (!modes.edit || !haloMessage || editHowSaid) return
   editHowSaid = true
@@ -3158,9 +3205,14 @@ viewportEl.addEventListener('click', (e) => {
   if (fromHandle?.drag) return
   const forced = fromHandle?.forced === true && !down?.onHandle
   if (!forced && !isSelectClick(down, { x: e.clientX, y: e.clientY }, { gestureEnded: !!down?.onHandle })) return
+  const { node, refused } = pickEditTarget(e, { current: selected }) ?? { node: null, refused: null }
+  // edit-mode EM2 — Edit that came on by itself is about the one object
+  if (editAuto && !(node && selected && topLevelAncestor(node) === topLevelAncestor(selected))) {
+    if (!fromHandle) tapAway()
+    return
+  }
   // halos-2 R16 — an Edit-mode click is today's selection: handles and all
   if (handlesHeld) { handlesHeld = false; syncGizmoEnabled() }
-  const { node, refused } = pickEditTarget(e, { current: selected }) ?? { node: null, refused: null }
   // SP-L10 — a click that began on a handle changes the selection only within
   // the selected object's top-level object (drilling and siblings); a press
   // over the floor or the sky behind a handle changes nothing.
@@ -3792,14 +3844,17 @@ function addChoices(id) {
 
 /** One of Add's items, or a choice from one of its lists. */
 function addRun(id, choice) {
-  if (!modes.edit) setEditMode(true)   // halo-small A — as holding an object does (`haloSelect`)
-  if (!modes.edit) return
-  if (id === 'sky') {
+  if (id === 'sky') {   // edit-mode EM6 — a sky is chosen, not edited: no Edit mode
+    if (!canAddHere()) return
+    skyAsked = true
+    skyPicker.refresh()
     if (choice === SKY_AGAIN) skyPicker.retry()
     else if (epSky.disabled) showEditError('Not possible just now. Try again in a moment.')
     else skyPicker.change(choice)
     return
   }
+  if (!modes.edit) setEditMode(true, { auto: true })   // halo-small A — as holding an object does (`haloSelect`)
+  if (!modes.edit) return
   if (id === 'unseen') {
     if (client.som?.getNodeByName(choice?.name) !== choice || !isBareNode(choice)) { showEditError('That is gone. Open the list again.'); return }
     selectForEdit(choice)
@@ -4206,7 +4261,7 @@ epRedo.addEventListener('click', () => { undo.run('redo'); refreshEditActions() 
 // must never reach navigation (KeyD strafes) or open the bookmark dialog.
 // A repeat is taken but not run, so holding the key makes one change.
 document.addEventListener('keydown', (e) => {
-  const result = editKeyAction(keyEventFor(e), { editOn: modes.edit })
+  const result = editKeyAction(keyEventFor(e), { editOn: modes.edit, undoOn: undoShown() })
   if (!result) return
   e.preventDefault()
   e.stopImmediatePropagation()
@@ -4895,10 +4950,13 @@ function selectAdded(name) {
 
 // Select a node, retrying once on the next frame when DocumentView has not
 // built its object yet (J6). An undo's or a redo's re-add uses this too (R5).
+let selectRetry = false   // EM1 — holds Edit on until the next frame's try
 function selectAddedNode(node) {
   selectForEdit(node)
   if (selected === node) return
+  selectRetry = true
   requestAnimationFrame(() => {
+    selectRetry = false
     if (modes.edit && !selected && client.som?.getNodeByName(node.name) === node) selectForEdit(node)
   })
 }
@@ -5650,6 +5708,7 @@ function tick(now) {
   tickAdd()
   tickBehaviorCard()
   renameCard?.sync(modes.edit ? selected : null, { blocked: editDispatchBlocked() || !!pendingRename })
+  tickAutoEdit()
   // Teleporter trigger update (T4): feed avatar position every frame
   if (avatarReady && avatar.localNode) {
     trigger.update(avatar.localNode.translation ?? [0, 0, 0])
@@ -6486,7 +6545,7 @@ function renderSkySelect({ value, options, custom, enabled }) {
   }
   if (epSky.value !== value) epSky.value = value
   if (epSky.disabled !== !enabled) epSky.disabled = !enabled
-  // with Edit off the select stays disabled, but the planet's Sky follows the wait
+  // the planet's Sky follows the wait
   const waits = skyPicker?.waiting != null
   if (waits !== skyWaited) { skyWaited = waits; refreshHalos() }
 }
@@ -6494,7 +6553,7 @@ function renderSkySelect({ value, options, custom, enabled }) {
 function renderSkyStatus(text) {
   if (!epSkyStatus) return
   // object-sections §22 — chosen from the planet's halo, with the panel out of sight
-  if (text && text !== epSkyStatus.textContent && modes.edit && haloHiddenPanels?.has(editPanel)) haloMessage?.show(text)
+  if (text && text !== epSkyStatus.textContent && (modes.edit || skyAsked) && haloHiddenPanels?.has(editPanel)) haloMessage?.show(text)
   epSkyStatus.style.display = text ? '' : 'none'
   epSkyStatus.textContent = text ?? ''
 }
@@ -6508,7 +6567,7 @@ skyPicker = createSkyPicker({
   deps: {
     som: () => client.som,
     catalog: () => libraryCatalog,
-    canEdit: () => modes.edit,
+    canEdit: () => changeAllowed(),
     worldBaseUrl: () => client.worldBaseUrl ?? null,
     pageOrigin: () => window.location.origin,
     storedUrl: (path, worldBaseUrl, pageOrigin) => storedUrl(path, worldBaseUrl, pageOrigin),
@@ -6579,6 +6638,8 @@ function haloState() {
     editAllowed: canEditNow() === true,
     inspectAllowed: canInspectNow() === true,
     editOn: modes.edit === true,
+    editAuto: modes.edit === true && editAuto,
+    undoable: undoShown(),
     inspectOn: modes.inspect === true,
     add: haloAdd(),   // object-sections §22
     sky: haloSky(),
@@ -6702,7 +6763,7 @@ function goCommons() {
 /** R16 — select with the panel's own rules; Edit's handles wait for a mode. */
 function haloSelect(node) {
   if (canEditNow()) {
-    setEditMode(true)
+    setEditMode(true, { auto: true })
     if (!modes.edit) return null
     handlesHeld = true
     selectForEdit(node)
@@ -7078,8 +7139,12 @@ if (HALOS_ON) {
     onHome: goHome,
     onCommons: goCommons,
     onDone: (kind) => { if (kind === 'edit') setEditMode(false); else setInspectMode(false) },
-    canPaste: () => !!epPaste && !epPaste.disabled && modes.edit,
-    onPaste: () => epPaste?.click(),
+    // edit-mode EM7 — as adding does: Paste turns Edit on by itself
+    canPaste: () => !!epPaste && !!clipboard && canAddHere() && !editDispatchBlocked(),
+    onPaste: () => {
+      if (!modes.edit) setEditMode(true, { auto: true })
+      epPaste?.click()
+    },
     onOpenSheet: (id) => { if (id === 'worlds' || id === 'visibility') refreshWorldsFromElsewhere() },
     onRename: renameWorld,
     // object-sections §22 — Add and the sky open over the arc, by the object halo's own code
@@ -7221,6 +7286,7 @@ if (HALOS_ON) {
     canRename: () => !!epName && !epName.disabled,
     aboutFor: aboutObject,
     onOpenChange: haloOpenChange,
+    onTapAway: () => { if (modes.edit && editAuto) tapAway() },   // edit-mode EM2
     // §13.2 — the object's own shape stays bright; the outline over the dimming
     spotlight: createHaloSpotlight({ THREE, renderer }),
     spotlightOverlays: () => [outlineThick?.lines, inspectOutlineThick?.lines].filter(Boolean),

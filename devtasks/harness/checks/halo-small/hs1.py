@@ -110,7 +110,7 @@ with sync_playwright() as p:
     press(pg, '#halo-planet'); arc(pg, 'sky'); k = pg.locator('.ohalo-choice:not([aria-current])')
     if k.count():
         (k.first.tap if TOUCH else k.first.click)(); time.sleep(1.5)
-        check('a sky is set the same way', pg.evaluate(EDIT) and bool(pg.evaluate("atriumClient.som.extras.atrium.background?.texture"))); press(pg, '#halo-done')
+        check('a sky is set, and Edit stays off (edit-mode EM6)', not pg.evaluate(EDIT) and bool(pg.evaluate("atriumClient.som.extras.atrium.background?.texture")))
     else: print('    (no skies on this server)')
 
     # C — to the commons, and home

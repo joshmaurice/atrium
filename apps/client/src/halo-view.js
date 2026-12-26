@@ -464,7 +464,7 @@ export function createHaloView(deps) {
     if (!tip) tip = el('div', { class: 'halo-tip', role: 'status' })
     // N3 — in Edit, Paste's own title says why it can't run now
     const s = getState()
-    const why = s.editOn ? ($('ep-paste')?.title || 'Paste can’t run right now.') : 'Turn on Edit in a world you can change to paste this.'
+    const why = s.editOn || s.editAllowed ? 'Paste can’t run right now. Try again in a moment.' : 'Go to a world you can change to paste this.'
     tip.textContent = why
     notices.append(tip)
     clearTimeout(clipChip._t)

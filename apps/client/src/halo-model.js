@@ -34,6 +34,8 @@ export const CONNECTION_STATES = Object.freeze(['off', 'connecting', 'connected'
  * @property {boolean} editAllowed     Edit is offered in this world (`canEditNow()`)
  * @property {boolean} inspectAllowed  Inspect is offered (`canInspectNow()`)
  * @property {boolean} editOn          Edit mode is on
+ * @property {boolean} [editAuto]      it came on by itself, and ends by itself
+ * @property {boolean} [undoable]      there is something to undo or redo
  * @property {boolean} inspectOn       Inspect mode is on
  * @property {boolean} inOwnWorld      the tab is in one of the user's saved worlds (small-fixes R13)
  * @property {boolean} [inOwnWorldPublic] that world is public
@@ -94,7 +96,7 @@ export function commonsReason(s) {
  * @returns {{ you: string|null, world: string|null }}
  */
 export function hintsFor(s) {
-  const on = bool(s?.homeEmpty) && bool(s?.atHome) && !bool(s?.editOn) && !s?.clipboardName
+  const on = bool(s?.homeEmpty) && bool(s?.atHome) && !bool(s?.editOn) && !bool(s?.undoable) && !s?.clipboardName
   return {
     you: on && bool(s?.commons) ? 'Visit the commons from here' : null,
     world: on && bool(s?.editAllowed) ? 'Add something from here' : null,
@@ -152,8 +154,8 @@ export function worldItems(s) {
   // Edit or Inspect is a verb: one tap turns the mode on, the same item (or
   // Done) turns it off (the operator at DEV, 2026-12-11). `pressed` shows it.
   if (bool(s?.editAllowed)) {
-    const on = bool(s?.editOn)
-    items.push({ id: 'edit', icon: '✏️', kind: 'run', enabled: true, pressed: on, label: 'Edit', title: on ? 'Stop editing' : 'Edit this world' })
+    const on = bool(s?.editOn) && !bool(s?.editAuto)   // on by itself: a press makes it stay
+    items.push({ id: 'edit', icon: '✏️', kind: 'run', enabled: true, pressed: on, label: 'Edit', title: on ? 'Stop editing' : bool(s?.editOn) ? 'Keep Edit on until Done' : 'Edit this world' })
   } else if (bool(s?.inspectAllowed)) {
     const on = bool(s?.inspectOn)
     items.push({ id: 'edit', icon: '🔍', kind: 'run', enabled: true, pressed: on, label: 'Inspect', title: on ? 'Stop inspecting' : 'Look at and copy what is in this world' })
@@ -187,8 +189,8 @@ export function chipsFor(s) {
   const inspectOn = bool(s?.inspectOn)
   const name = typeof s?.clipboardName === 'string' && s.clipboardName !== '' ? s.clipboardName : null
   return {
-    undo: editOn,
-    redo: editOn,
+    undo: editOn || bool(s?.undoable),
+    redo: editOn || bool(s?.undoable),
     done: editOn || inspectOn ? (editOn ? 'edit' : 'inspect') : null,
     clipboard: name,
   }

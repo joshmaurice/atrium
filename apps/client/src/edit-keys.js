@@ -52,12 +52,13 @@ export function isTextEntryField(target) {
  *   field it sits inside).
  * @param {object} opts
  * @param {boolean} opts.editOn — Edit mode is on
+ * @param {boolean} [opts.undoOn] — Undo and Redo are offered outside it (edit-mode EM5)
  * @returns {{ action: 'undo'|'redo'|'delete'|'duplicate', run: boolean } | null}
  *   null when the key is not an Edit-mode shortcut; otherwise the action and
  *   whether it may run (`false` for a repeated delete or duplicate).
  */
-export function editKeyAction(e, { editOn = false } = {}) {
-  if (!editOn) return null
+export function editKeyAction(e, { editOn = false, undoOn = false } = {}) {
+  if (!editOn && !undoOn) return null
   if (isTextEntryField(e?.target)) return null
 
   const key    = e?.key ?? ''
@@ -68,10 +69,10 @@ export function editKeyAction(e, { editOn = false } = {}) {
   const repeat = !!e?.repeat
 
   // Delete and Duplicate auto-repeat: recognised, consumed, not run.
-  if ((key === 'Delete' || key === 'Backspace') && !accel && !alt) {
+  if (editOn && (key === 'Delete' || key === 'Backspace') && !accel && !alt) {
     return { action: 'delete', run: !repeat }
   }
-  if (accel && !alt && !shift && lower === 'd') {
+  if (editOn && accel && !alt && !shift && lower === 'd') {
     return { action: 'duplicate', run: !repeat }
   }
   // Undo and redo keep their old behaviour: each repeat runs.
