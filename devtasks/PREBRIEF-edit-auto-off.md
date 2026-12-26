@@ -26,3 +26,6 @@
 Client: 2,391 pass, 1 skipped (8 new: `panel-wiring`, `halo-model`, `edit-keys`). In a browser: `harness/checks/edit-mode/em1.py` (`phone`, `desktop`), the same server as
 `halo-small/hs1.py`, which is changed for EM6; `halos-1/h1.py` is changed for EM5 and EM7. All pass on `phone`, as does
 `object-sections/os1.py phone`. **Not tried:** a real phone; `os2.py` to `os9.py`.
+
+**State, 2026-12-26:** `70615be` is on DEV; the operator tried it: "Looks right". Next: Claude Duet's fresh check (`OUTSIDE-REVIEW-PROMPT-edit-auto-off.md`), its fixes, then MAIN and
+PROD. MAIN and PROD still run `b0b1271`.
