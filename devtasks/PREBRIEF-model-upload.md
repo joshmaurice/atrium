@@ -109,3 +109,10 @@ Uploading skies, avatars or images; FBX and OBJ; Draco, meshopt and KTX2 (still 
 - **Checks:** `model-files.test.js`, `model-upload.test.js`, and `checks/model-upload/mu1.py` on the real server in three sizes. Its screenshots showed
   the browser's own file control beside ours (the page's input styles beat `hidden`), and an error said twice; both fixed.
 - **Not checked:** a real phone's file picker; a 25 MB file through DEV's Caddy; write access on PROD; Claude Duet's fresh check.
+
+### 9.1 The operator's try on DEV (`8327930`, 2026-12-25)
+- A Khronos `.glb` went up and shows.
+- A CGTrader dog was refused as 42.7 MB. That is the size of its page's `.blend`, so he probably chose that one: it should have been refused by its
+  kind. Fixed: the kind is checked before the size. (Not yet on DEV.)
+- **For part 3:** that dog's glTF download is 33.6 MB, with about 423,000 vertices and only about 9 MB of textures. Smaller textures alone may not bring such a model
+  under 25 MB; packing its shapes more tightly would be needed too.

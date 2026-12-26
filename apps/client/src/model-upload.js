@@ -23,7 +23,7 @@ const no = (message) => ({ ok: false, message })
 export const UPLOAD_TEXT = Object.freeze({
   zip: 'Zip files can’t be opened yet. If there is a .glb inside, unzip it and choose that.',
   gltf: 'A .gltf keeps its shapes and textures in other files. Choose a .glb, which holds everything.',
-  kind: 'Atrium can’t use this kind of file. Choose a .glb.',
+  kind: 'Atrium can’t use this kind of file. Look for a .glb (or “glTF binary”) among the model’s downloads.',
   damaged: 'This .glb is damaged, or isn’t finished downloading.',
   parts: 'This .glb needs other files that aren’t in it, so it can’t be uploaded.',
   unreadable: 'The file couldn’t be read.',
@@ -51,11 +51,14 @@ export async function readModelFile(file, { limitBytes = MODEL_LIMITS.modelBytes
   const ext = /\.([a-z0-9]+)$/i.exec(name)?.[1].toLowerCase() ?? ''
   if (ext === 'zip') return no(UPLOAD_TEXT.zip)
   if (ext === 'gltf') return no(UPLOAD_TEXT.gltf)
+  // What it is comes before how big it is: a smaller .blend would be no use either.
+  let start
+  try { start = new Uint8Array(await file.slice(0, 4).arrayBuffer()) } catch { return no(UPLOAD_TEXT.unreadable) }
+  if (sniffFormat(start) !== 'glb') return no(ext === 'glb' ? UPLOAD_TEXT.damaged : UPLOAD_TEXT.kind)
   if (file.size > limitBytes) return no(`This file is ${megabytes(file.size)} MB. The most a model can be is ${megabytes(limitBytes).replace('.0', '')} MB.`)
 
   let bytes
   try { bytes = new Uint8Array(await file.arrayBuffer()) } catch { return no(UPLOAD_TEXT.unreadable) }
-  if (sniffFormat(bytes) !== 'glb') return no(ext === 'glb' ? UPLOAD_TEXT.damaged : UPLOAD_TEXT.kind)
   const json = glbJson(bytes)
   if (!json) return no(UPLOAD_TEXT.damaged)
   const outside = [...(json.buffers ?? []), ...(json.images ?? [])].some((e) => typeof e?.uri === 'string' && !e.uri.startsWith('data:'))
