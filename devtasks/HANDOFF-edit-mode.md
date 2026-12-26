@@ -47,7 +47,7 @@ associated with edit mode". He said "Ok" to making it the next round.
 ## 3. Open, not part of it
 - **A web link that opens a world** (Duet's N-1): a copied `wss://` address can't be tapped, only pasted into Go to. Suggested to him, for sharing and for his video; he hasn't answered.
 - **Backups:** he believes the hosting company backs up the whole server about once a day. Not confirmed. Atrium's own copies are on the same disk as the originals.
-- **Not tried:** the copy button in Safari or Firefox, or with a screen reader. He has used it on his own phone.
+- **Not tried:** the copy button in Safari or Firefox, or with a screen reader. He said DEV "looks fine", without saying which browser.
 - The lists of bigger rounds are in `HANDOFF-object-sections.md` §2.
 
 ## 4. What this session learned
