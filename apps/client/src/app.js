@@ -6168,7 +6168,6 @@ const storedFiles = createStoredFiles({
   elements: { toggle: document.getElementById('model-stored-btn'), box: document.getElementById('model-stored') },
   deps: {
     use: (file) => modelForm.chooseStored(file),
-    usedHere: (file) => (client.som?.nodes ?? []).some((n) => n?.extras?.atrium?.model?.url === file.url),
   },
 })
 

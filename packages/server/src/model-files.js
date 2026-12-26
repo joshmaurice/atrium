@@ -88,10 +88,11 @@ export function glbHeaderOk(head, total) {
  * @param {object} args
  * @param {{ database: import('better-sqlite3').Database }} args.db
  * @param {string} args.dir
+ * @param {(worldId: string) => object|null} [args.getWorldHost]  an open world, which may be ahead of its saved copy
  * @param {Partial<typeof MODEL_FILE_LIMITS>} [args.limits]
  * @param {(line: string) => void} [args.log]
  */
-export function createModelFiles({ db, dir, limits: given = {}, log = (line) => console.error(line) }) {
+export function createModelFiles({ db, dir, getWorldHost = () => null, limits: given = {}, log = (line) => console.error(line) }) {
   const limits = { ...MODEL_FILE_LIMITS, ...given }
   const { database } = db
   const pending = new Map()   // userId → { bytes, count }
@@ -114,7 +115,7 @@ export function createModelFiles({ db, dir, limits: given = {}, log = (line) => 
     mine: database.prepare('SELECT 1 FROM model_files WHERE user_id = ? AND sha256 = ?'),
     anyone: database.prepare('SELECT 1 FROM model_files WHERE sha256 = ?'),
     insert: database.prepare('INSERT INTO model_files (user_id, sha256, name, bytes, created_at) VALUES (?, ?, ?, ?, ?)'),
-    uses: database.prepare('SELECT owner_user_id AS owner, name, slug FROM worlds WHERE instr(document, ?) > 0 ORDER BY name'),
+    worlds: database.prepare('SELECT id, owner_user_id AS owner, name, slug, instr(document, ?) > 0 AS saved FROM worlds ORDER BY name'),
     remove: database.prepare('DELETE FROM model_files WHERE user_id = ? AND sha256 = ?'),
     list: database.prepare('SELECT sha256, name, bytes, created_at FROM model_files WHERE user_id = ? ORDER BY created_at DESC, sha256'),
   }
@@ -242,14 +243,18 @@ export function createModelFiles({ db, dir, limits: given = {}, log = (line) => 
       }
     },
     /**
-     * Where a file is used, as the worlds were last saved: the asker's own by
-     * name, everyone else's only counted. Null if it isn't the asker's.
+     * Where a file is used: the asker's own worlds by id and name, everyone else's
+     * only counted. An open world answers for itself. Null if the file isn't the asker's.
      */
     uses(userId, sha256) {
       if (!q.mine.get(userId, sha256)) return null
-      const rows = q.uses.all(`/api/models/${sha256}.glb`)
+      const url = `/api/models/${sha256}.glb`
+      const rows = q.worlds.all(JSON.stringify(url)).filter((r) => {
+        const som = getWorldHost(r.id)?.world.som
+        return som ? som.nodes.some((n) => n.extras?.atrium?.model?.url === url) : r.saved === 1
+      })
       return {
-        worlds: rows.filter((r) => r.owner === userId).map((r) => r.name || r.slug),
+        worlds: rows.filter((r) => r.owner === userId).map((r) => ({ id: r.id, name: r.name || r.slug })),
         others: rows.filter((r) => r.owner !== userId).length,
       }
     },

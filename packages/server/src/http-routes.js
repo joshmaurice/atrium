@@ -124,7 +124,7 @@ export function createRequestHandler(opts = {}) {
   // `world`, `sessionsRef` and `defaultHostRef` stay accepted for backward
   // compatibility (existing callers and tests pass them), but creating a
   // world no longer reads the live world, so nothing here uses them any more.
-  const { db, auth, world: legacyWorld, sessionsRef, defaultHostRef, getWorldHost, getRootWorldId, closeAuthSessions, modelFiles } = opts
+  const { db, auth, world: legacyWorld, sessionsRef, defaultHostRef, getWorldHost, getRootWorldId, closeAuthSessions, modelFiles, removeModel } = opts
 
   /**
    * Get the correct live world for a specific worldId (D4 fix).
@@ -897,7 +897,7 @@ export function createRequestHandler(opts = {}) {
     }
 
     if (url.pathname === '/api/models' || url.pathname.startsWith('/api/models/')) {
-      if (await handleModelFiles(req, res, url, { db, modelFiles, uploadLimiter })) return
+      if (await handleModelFiles(req, res, url, { db, modelFiles, removeModel, uploadLimiter })) return
     }
 
     // Catch-all: unknown paths
@@ -938,7 +938,7 @@ async function refuseUpload(req, res, status, error, maxDrain) {
 }
 
 /** The `/api/models` routes. False when the path or the method is none of theirs. */
-async function handleModelFiles(req, res, url, { db, modelFiles, uploadLimiter }) {
+async function handleModelFiles(req, res, url, { db, modelFiles, removeModel, uploadLimiter }) {
   const { method } = req
   const reading = method === 'GET' || method === 'HEAD'
 
@@ -973,8 +973,20 @@ async function handleModelFiles(req, res, url, { db, modelFiles, uploadLimiter }
     if (method === 'DELETE' && !isOriginAllowed(req)) { sendJSON(res, 403, { error: 'Cross-origin request denied' }); return true }
     const userId = resolveUserIdFromCookie(req, db)
     if (!userId) { sendJSON(res, 401, { error: 'Not authenticated' }); return true }
-    const answer = own.uses ? modelFiles.uses(userId, own.sha256) : modelFiles.remove(userId, own.sha256) && { message: 'Deleted' }
-    sendJSON(res, answer ? 200 : 404, answer || { error: 'Model not found' })
+    const uses = modelFiles.uses(userId, own.sha256)
+    if (!uses) { sendJSON(res, 404, { error: 'Model not found' }); return true }
+    if (own.uses) { sendJSON(res, 200, { worlds: uses.worlds.map((w) => w.name), others: uses.others }); return true }
+    // Its objects first, in the owner's own worlds; the file only when they are all gone.
+    for (const world of uses.worlds) {
+      let gone = false
+      try { gone = await removeModel(world.id, `/api/models/${own.sha256}.glb`) } catch (error) { console.error(`[models] ${error.message}`) }
+      if (!gone) {
+        sendJSON(res, 500, { error: `It couldn’t be deleted from ${world.name}, so the file is still here. Try again.` })
+        return true
+      }
+    }
+    modelFiles.remove(userId, own.sha256)
+    sendJSON(res, 200, { message: 'Deleted' })
     return true
   }
 

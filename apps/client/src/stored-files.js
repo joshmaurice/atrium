@@ -5,7 +5,7 @@
  * stored-files.js — "Your files" on the Model card (model-upload MU-D3): what this
  * account has uploaded, to add again or to delete.
  *
- * Delete asks first, in the row, and says which worlds still show the file. Names
+ * Delete asks first, in the row, and says which worlds the objects made from it will go from too. Names
  * are other people's text as far as this page knows: `textContent` only.
  */
 
@@ -22,14 +22,16 @@ async function ask(path, { method = 'GET', fetchFn }) {
   } catch { return { ok: false, message: 'The server didn’t answer. Try again.' } }
 }
 
-/** What Delete asks. `here`: the world on screen shows it. */
-export function deleteQuestion({ worlds = [], others = 0 } = {}, here = false) {
-  const places = worlds.length > 3 ? [...worlds.slice(0, 2), `${worlds.length - 2} more of your worlds`] : [...worlds]
-  if (here && worlds.length === 0) places.push('this world')
-  if (others > 0) places.push(others === 1 ? 'someone else’s world' : `${others} other people’s worlds`)
-  if (places.length === 0) return 'Delete this file? No world uses it.'
-  const list = places.length === 1 ? places[0] : `${places.slice(0, -1).join(', ')} and ${places.at(-1)}`
-  return `Still used in ${list}. It will stop showing there. Delete it?`
+/** What Delete asks. Objects in one's own worlds go with the file; other people's worlds aren't touched. */
+export function deleteQuestion({ worlds = [], others = 0 } = {}) {
+  const places = worlds.length > 3 ? [...worlds.slice(0, 2), `${worlds.length - 2} more of your worlds`] : worlds
+  const said = []
+  if (places.length > 0) {
+    said.push(`Still used in ${places.length === 1 ? places[0] : `${places.slice(0, -1).join(', ')} and ${places.at(-1)}`}. It will be deleted from there.`)
+  }
+  if (others > 0) said.push(`${others === 1 ? 'Someone else’s world uses' : `${others} other people’s worlds use`} it too. It will stop showing there.`)
+  if (said.length === 0) said.push('No world uses this file.')
+  return `${said.join(' ')} Delete it? This can’t be undone.`
 }
 
 /**
@@ -37,7 +39,6 @@ export function deleteQuestion({ worlds = [], others = 0 } = {}, here = false) {
  * @param {{ toggle: object, box: object }} args.elements
  * @param {object} args.deps
  * @param {(file: object) => void} args.deps.use          "Add" on a row
- * @param {(file: object) => boolean} [args.deps.usedHere]
  * @param {(tag: string) => object} [args.deps.createElement]
  * @param {typeof fetch} [args.deps.fetchFn]
  */
@@ -107,7 +108,7 @@ export function createStoredFiles({ elements, deps }) {
     const got = await ask(`${MODELS_PATH}/${file.sha256}/uses`, { fetchFn })
     if (mine !== turn) return
     state.asking = got.ok
-      ? { sha256: file.sha256, question: deleteQuestion(got.body, deps.usedHere?.(file) === true), ready: true }
+      ? { sha256: file.sha256, question: deleteQuestion(got.body), ready: true }
       : { sha256: file.sha256, question: got.message, ready: false }
     render()
   }

@@ -587,6 +587,28 @@ export function attachSessionHandlers({
     }
   }
 
+  /**
+   * model-upload §10.1 — the server's own removal: every object `test(node)` picks,
+   * told to everyone as any removal is, and saved. The caller has checked whose
+   * world this is. Avatars and externally loaded nodes stay, as in 'remove'.
+   * @returns {number} how many went
+   */
+  function removeWhere(test) {
+    const liveAvatars = liveAvatarNames(sessions.values())
+    let gone = 0
+    for (const node of [...world.som.nodes]) {
+      const name = node.name
+      if (world.som.getNodeByName(name) !== node) continue   // went with one before it
+      if (!test(node) || world.externalNodeNames.has(name)) continue
+      if (liveAvatars.has(name) || subtreeHasLiveAvatar(node, liveAvatars)) continue
+      if (!world.removeNode(node).ok) continue
+      broadcast({ type: 'remove', seq: nextSeq(), node: name })
+      gone += 1
+    }
+    if (gone > 0 && typeof onSaveableMutation === 'function' && worldOwnerUserId !== null) onSaveableMutation()
+    return gone
+  }
+
   function broadcastExcept(excludeSession, message) {
     const raw = JSON.stringify(message)
     for (const [, s] of sessions) {
@@ -1883,6 +1905,7 @@ export function attachSessionHandlers({
     clearInterval(keepaliveTimer)
   }, evictNonOwners: doEvictNonOwners,
      closeAuthSessionSockets: doCloseAuthSessionSockets,
+     removeWhere,
      getPreHelloSocketCount: () => preHelloSockets.size }
 }
 

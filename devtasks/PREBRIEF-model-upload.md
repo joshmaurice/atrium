@@ -1,8 +1,8 @@
 # Pre-brief: model upload (round "model-upload", MU)
 
-**Draft 0.3, 2026-12-25. Part 1 (`.glb`) is on DEV (`8327930`) and the operator has uploaded one. Part 2 (§10: zips, smaller models,
-Your files with Delete) is built, not yet on DEV. He agreed the order: zips and shrinking, then Your files.
-Next: his try on DEV; Claude Duet's fresh check; a backup for the uploaded files; then MAIN and PROD.**
+**Draft 0.4, 2026-12-25. Parts 1 and 2 are on DEV; the operator tried zips, glTF files and large ones being made smaller, on phone and laptop, and they
+work. §10.1 (Delete takes the objects too) is built, not yet on DEV. Next: his try of it; Claude Duet's fresh check; a backup for the uploaded
+files; then MAIN and PROD.**
 Branch `claude/model-upload`, from `claude/object-sections` at `b92e33c` (code the same as
 DEV, MAIN and PROD at `bfce00b`). Facts below were read in the code at that commit, except where marked.
 
@@ -130,6 +130,15 @@ Uploading skies, avatars or images; FBX and OBJ; Draco, meshopt and KTX2 (still 
 - **Known:** glTF-Transform drops extensions it doesn't know when it rewrites a model. Draco, meshopt and KTX2 are still refused, in a zip too.
   Undo of a removed object whose file has since been deleted brings back an object that can't show.
 - **Checks:** `mu1.py` and `mu2.py` in three sizes; `model-upload.test.js`, `stored-files.test.js`, `model-files.test.js`.
+
+### 10.1 Delete takes the objects too (the operator, 2026-12-25)
+He couldn't think of a reason to delete a file and keep its objects, which would only show a placeholder. **This changes MU-D3.** Delete now removes every object
+made from the file from all his worlds, then the file. His words for the question: "It will be deleted from there."
+- **Open worlds** change live for everyone in them (`removeWhere`, `session.js`). **Closed ones** are opened for it through the join's own in-flight guard
+  (`removeModel`, `world-registry.js`), saved and closed. The file goes only once every saved world no longer names it; else it is kept, and the world is named.
+- **Other people's worlds aren't touched:** a file copied there stops showing, and the question says so.
+- **It can't be undone,** and the question says that too. An object that uses the file by a full `https://` address is left alone.
+- **Checks:** `model-files-worlds.test.js` (open, closed, being opened at that moment, one that can't be opened), and `mu2.py`.
 
 ## 11. For later, not this round (the operator, 2026-12-25)
 Two small things he noticed on DEV. Good candidates for a small-fixes round.

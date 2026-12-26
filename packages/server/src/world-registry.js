@@ -697,6 +697,44 @@ export function createWorldRegistry(opts = {}) {
     return hosts.get(worldId) || null
   }
 
+  /**
+   * model-upload §10.1 — take every object showing `url` out of a world, open or
+   * not, and see it saved. A closed world is opened for it through the same
+   * in-flight guard a join uses, so there is never a second copy of a world; it is
+   * torn down again as usual. Tried again if the world was closing meanwhile.
+   *
+   * @returns {Promise<boolean>}  true once the saved world no longer names it
+   */
+  async function removeModel(worldId, url) {
+    const read = () => db.database.prepare('SELECT id, owner_user_id, document, instr(document, ?) > 0 AS names FROM worlds WHERE id = ?').get(JSON.stringify(url), worldId)
+    for (let tries = 0; tries < 3; tries += 1) {
+      const row = read()
+      if (!row) return true   // the world itself is gone
+      let host = hosts.get(worldId)
+      if (!host) {
+        if (!row.names && !pendingCreations.has(worldId)) return true
+        if (!pendingCreations.has(worldId)) {
+          const creating = registerWorldFromDocument(row)
+          pendingCreations.set(worldId, creating)
+          const done = () => { if (pendingCreations.get(worldId) === creating) pendingCreations.delete(worldId) }
+          creating.then(done, done)
+        }
+        try { await pendingCreations.get(worldId) } catch (err) {
+          console.error(`[world-registry] Could not open a world to take a model out: ${err.message}`)
+          return false
+        }
+        host = hosts.get(worldId)
+        if (!host) continue
+      }
+      host.removeWhere((node) => node.extras?.atrium?.model?.url === url)
+      await coordinator.flushWorld(worldId, host)
+      if (host.sessions.size === 0 && host.getPreHelloSocketCount() === 0) scheduleTeardown(worldId)
+      const after = read()
+      if (!after || !after.names) return true
+    }
+    return false
+  }
+
   function getDefaultHost() {
     return hosts.get(getRootWorldId()) || null
   }
@@ -731,6 +769,7 @@ export function createWorldRegistry(opts = {}) {
     registerWorld,
     registerWorldFromDocument,
     getWorldHost,
+    removeModel,
     getDefaultHost,
     getRootWorldId,
     setRootWorldId,

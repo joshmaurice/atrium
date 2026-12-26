@@ -18,7 +18,7 @@ const settle = () => new Promise((r) => setTimeout(r, 5))
 const A = { sha256: 'a'.repeat(64), name: 'Fox.glb', bytes: 1048576, url: '/api/models/a.glb' }
 const B = { sha256: 'b'.repeat(64), name: '<b>Man</b>.glb', bytes: 2097152, url: '/api/models/b.glb' }
 
-function harness({ answers = {}, usedHere = () => false } = {}) {
+function harness({ answers = {} } = {}) {
   let files = [A, B]
   const calls = [], used = [], toggle = el(), box = el()
   const reply = (status, body) => ({ ok: status < 400, status, json: async () => body })
@@ -30,7 +30,7 @@ function harness({ answers = {}, usedHere = () => false } = {}) {
     if (path.endsWith('/uses')) return reply(200, { worlds: ['Shed'], others: 0 })
     return reply(200, { files, usedBytes: files.reduce((n, f) => n + f.bytes, 0), limitBytes: 262144000 })
   }
-  const list = createStoredFiles({ elements: { toggle, box }, deps: { createElement: el, fetchFn, use: (f) => used.push(f), usedHere } })
+  const list = createStoredFiles({ elements: { toggle, box }, deps: { createElement: el, fetchFn, use: (f) => used.push(f) } })
   list.sync({ shown: true, busy: false })
   return { list, toggle, box, calls, used, reply, text: () => all(box).map((e) => e.textContent).filter(Boolean).join('|'),
     button: (cls, i = 0) => all(box).filter((e) => e.className === cls)[i] }
@@ -80,9 +80,9 @@ test('the card closing shuts it, and a late answer opens nothing; busy turns its
   assert.equal(h.button('sf-use').disabled, true)
 })
 
-test('deleteQuestion', () => {
-  assert.match(deleteQuestion({ worlds: [], others: 0 }), /No world uses it/)
-  assert.match(deleteQuestion({ worlds: [], others: 0 }, true), /in this world\./)
-  assert.match(deleteQuestion({ worlds: ['A', 'B'], others: 1 }), /in A, B and someone else’s world\./)
-  assert.match(deleteQuestion({ worlds: ['A', 'B', 'C', 'D'], others: 2 }), /in A, B, 2 more of your worlds and 2 other people’s worlds\./)
+test('deleteQuestion: deleted from one’s own worlds, only stops showing in others’', () => {
+  assert.equal(deleteQuestion({ worlds: ['Shed'], others: 0 }), 'Still used in Shed. It will be deleted from there. Delete it? This can’t be undone.')
+  assert.match(deleteQuestion({ worlds: [], others: 0 }), /^No world uses this file\. Delete it\?/)
+  assert.match(deleteQuestion({ worlds: ['A', 'B'], others: 1 }), /in A and B\. It will be deleted from there\. Someone else’s world uses it too\. It will stop showing there\./)
+  assert.match(deleteQuestion({ worlds: ['A', 'B', 'C', 'D'], others: 2 }), /in A, B and 2 more of your worlds\..*2 other people’s worlds use it too/)
 })

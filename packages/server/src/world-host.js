@@ -48,7 +48,7 @@ export function createWorldHost(opts = {}) {
   const wss = new WebSocketServer({ noServer: true, maxPayload: MAX_PAYLOAD_BYTES })
 
   // Wire up the session handlers for this host's wss
-  const { closeKeepalive, evictNonOwners, getPreHelloSocketCount, closeAuthSessionSockets } = attachSessionHandlers({
+  const { closeKeepalive, evictNonOwners, getPreHelloSocketCount, closeAuthSessionSockets, removeWhere } = attachSessionHandlers({
     wss,
     world,
     db,
@@ -108,6 +108,7 @@ export function createWorldHost(opts = {}) {
     evictNonOwners,
     getPreHelloSocketCount,
     closeAuthSessionSockets,
+    removeWhere,
     close,
   }
 }
