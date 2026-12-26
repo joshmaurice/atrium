@@ -1,7 +1,7 @@
 # Pre-brief: model upload (round "model-upload", MU)
 
-**Draft 0.5, 2026-12-25. Claude Duet's fresh check (pinned to `f5f4d24`): one must-fix, six should-fix, ten nits. All are dealt with (§12), not
-yet on DEV. The backup is written and tried in a scratch folder, not installed (§13). Next: DEV, the operator's try, the backup, then MAIN and PROD.**
+**RELEASED 2026-12-26: DEV, MAIN and PROD all run `febd43a`. The operator tried it on DEV and on ewwb.dev (a zipped glTF, still there after a
+reload), and the hourly backup is installed (§13). What comes next is in `HANDOFF-model-upload.md`.**
 Branch `claude/model-upload`, from `claude/object-sections` at `b92e33c` (code the same as
 DEV, MAIN and PROD at `bfce00b`). Facts below were read in the code at that commit, except where marked.
 
