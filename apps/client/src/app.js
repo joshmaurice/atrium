@@ -38,6 +38,7 @@ import { quatToEulerDeg, eulerDegToQuat } from './rotation-degrees.js'
 // module's exports that appears in app.js to be in its import list (V2).
 import { palettePlacement, paletteName, teleporterName, copyName, modelName, firstFreeName } from './edit-palette.js'
 import { createModelForm, createFormGate, middleTruncate } from './model-form.js'
+import { readModelFile, uploadModelFile, uploadProblem } from './model-upload.js'
 import { newObjectId } from '@atrium/client/object-id'
 import { createTeleporterForm } from './teleporter-form.js'
 import { createLibraryGrid, libraryAnswerError, libraryTilesKey } from './library-grid.js'
@@ -5867,6 +5868,9 @@ const modelFormEls = {
   error: document.getElementById('model-form-error'),
   save: document.getElementById('model-save-btn'),
   cancel: document.getElementById('model-form-cancel'),
+  choose: document.getElementById('model-file-btn'),
+  fileInput: document.getElementById('model-file-input'),
+  fileName: document.getElementById('model-file-name'),
 }
 
 const epModelRow = document.getElementById('ep-model-row')
@@ -5881,6 +5885,16 @@ const epModelStatus = document.getElementById('ep-model-status')
 
 // A11 — the diagnostic pointer listeners, once per SOM node.
 const diagnosticListeners = createDiagnosticListeners()
+
+// model-upload — the Model form's file, `{ url, bytes }`, while its Check is held.
+// It is loaded under the address it will have, from its own bytes: nothing is
+// downloaded, so the world's download ledger isn't charged.
+let chosenModel = null
+function fetchModelOrChosen(args) {
+  if (!chosenModel || args.url !== chosenModel.url) return fetchModel(args)
+  const { bytes } = chosenModel
+  return fetchModel({ ...args, ledger: null, fetchFn: async () => new Response(bytes) })
+}
 
 /**
  * Z5/A9 — the bridge. Its hosts come from DocumentView's own view objects
@@ -5906,7 +5920,7 @@ const modelBridge = createModelBridge({
   onInstanceDisposing: (event) => modelAnimations?.onInstanceDisposing(event),
   // V3 — the bridge has NO default fetcher (it throws without one): this is the
   // real loader, the same one Check runs, so a placed model renders.
-  hooks: { fetchModel: (args) => fetchModel(args) },
+  hooks: { fetchModel: (args) => fetchModelOrChosen(args) },
 })
 
 /**
@@ -6086,6 +6100,7 @@ function endCheck() {
   // touched.
   checkController?.abort('check-ended')
   checkController = null
+  chosenModel = null
   releaseHeldCheck()
 }
 
@@ -6104,7 +6119,8 @@ function holdCheckedTemplate({ url, worldBaseUrl, entry, key }) {
 
 /** Z7/L9 — Check: the client's spec rules first (in the form), then the real
  *  loader through the bridge's one load entry point. */
-async function checkModelNow({ url, worldBaseUrl }) {
+async function checkModelNow({ url, worldBaseUrl, bytes = null }) {
+  chosenModel = bytes ? { url, bytes } : null
   // S3 — the generation this check belongs to. If the form has moved on by the
   // time it answers (an edited URL, Cancel, a close, a world change), the result
   // is not held and not reported: the entry goes straight back to the cache.
@@ -6150,6 +6166,9 @@ modelForm = createModelForm({
   words: HALOS_ON ? { save: 'Add', saving: 'Adding…', noAnswer: ADD_NO_ANSWER } : undefined,
   deps: {
     checkModel: checkModelNow,
+    readFile: (file) => readModelFile(file),
+    uploadFile: (file, opts) => uploadModelFile(file, opts),
+    uploadProblem: () => uploadProblem({ worldBaseUrl: client.worldBaseUrl ?? null, pageOrigin: window.location.origin, signedIn: currentUser !== null }),
     worldBaseUrl: () => client.worldBaseUrl ?? null,
     placement: () => {
       const origin = avatar.localNode?.translation ?? [0, 0, 0]

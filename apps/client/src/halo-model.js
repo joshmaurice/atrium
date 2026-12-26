@@ -102,7 +102,7 @@ export function addItems(a) {
     ...groupItem('add-group', '➕', 'Add', 'Put something new in this world, in front of you', [
       item('add-shape', 'shape', '◆', 'Shape', 'A cube, a sphere, and so on', { choose: true, heading: 'Add a shape' }),
       item('add-teleporter', 'destination', '⚑', 'Teleporter', 'A pad that takes people to another world'),
-      item('add-model', 'model', '⬡', 'Model', 'A 3D model, by its address'),
+      item('add-model', 'model', '⬡', 'Model', 'A 3D model, from a file or by its address'),
       ...(bool(a.library) ? [item('add-library', 'library', '▦', 'Library', 'A ready-made model from Atrium’s library')] : []),
       ...(bool(a.groups) ? [item('add-empty', 'grouping', '❖', 'Group', 'Make an empty group, or find one that is already here', { choose: true, heading: 'Empty groups' })] : []),
     ]),

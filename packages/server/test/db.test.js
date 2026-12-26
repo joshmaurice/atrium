@@ -37,7 +37,7 @@ describe('migrations', () => {
     const path = join(dir, 'fresh.db')
     const { database, close } = createDb(path)
 
-    // Expect all four tables plus the tracking table
+    // Expect all five tables plus the tracking table
     const tables = database.prepare(
       "SELECT name FROM sqlite_master WHERE type='table' ORDER BY name"
     ).all().map(r => r.name)
@@ -46,8 +46,9 @@ describe('migrations', () => {
     assert.ok(tables.includes('auth_sessions'))
     assert.ok(tables.includes('worlds'))
     assert.ok(tables.includes('preferences'))
+    assert.ok(tables.includes('model_files'))
     assert.ok(tables.includes('schema_migrations'))
-    assert.equal(tables.length, 5)
+    assert.equal(tables.length, 6)
 
     close()
   })
@@ -65,7 +66,7 @@ describe('migrations', () => {
       'SELECT version, description FROM schema_migrations ORDER BY version'
     ).all()
 
-    assert.equal(versions.length, 4)
+    assert.equal(versions.length, 5)
     assert.equal(versions[0].version, 1)
     assert.equal(versions[1].version, 2)
     assert.equal(versions[1].description, 'Make password_hash NOT NULL in users table')
@@ -73,6 +74,7 @@ describe('migrations', () => {
     assert.equal(versions[2].description, 'Add CHECK constraint to worlds.visibility for Phase-1 private-only')
     assert.equal(versions[3].version, 4)
     assert.equal(versions[3].description, 'Relax worlds.visibility CHECK to allow public \u2014 Phase 2 visibility toggle')
+    assert.equal(versions[4].version, 5)
 
     // No error = idempotent
     db2.close()

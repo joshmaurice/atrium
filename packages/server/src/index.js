@@ -10,6 +10,7 @@ import { acquireLock, legacyLockExists, legacyLockPathFor } from './server-lock.
 import { createWorldRegistry } from './world-registry.js'
 import * as auth from './auth.js'
 import { setupCommons } from './commons.js'
+import { createModelFiles, modelFilesDir } from './model-files.js'
 
 // ---------------------------------------------------------------------------
 // Port extraction from a WebSocket URL
@@ -109,6 +110,7 @@ const defaultHostRef = { current: null }
 const httpServer = createServer(createRequestHandler({
   db,
   auth,
+  modelFiles: createModelFiles({ db, dir: modelFilesDir(dbPath) }),
   defaultHostRef,
   getWorldHost: (id) => registry.getWorldHost(id),
   getRootWorldId: () => registry.getRootWorldId(),

@@ -51,7 +51,9 @@ test('V3: the bridge app.js builds is given the real fetcher', () => {
   assert.match(deps, /\bhooks\s*:\s*\{/, 'the deps carry a hooks object')
   const hooks = deps.slice(deps.indexOf('hooks'))
   assert.match(hooks, /\bfetchModel\s*:\s*\([^)]*\)\s*=>/, 'hooks.fetchModel is a function')
-  assert.match(hooks, /=>\s*fetchModel\s*\(/, 'and it calls the imported fetcher')
+  assert.match(hooks, /=>\s*fetchModelOrChosen\s*\(/, 'through the one wrapper (model-upload)')
+  assert.match(source, /function fetchModelOrChosen\(args\) \{\s*if \(!chosenModel \|\| args\.url !== chosenModel\.url\) return fetchModel\(args\)/,
+    'which calls the imported fetcher for everything but the chosen file')
   assert.match(source, /import\s*\{[^}]*\bfetchModel\b[^}]*\}\s*from\s*'@atrium\/client\/model-fetch'/,
     'fetchModel comes from @atrium/client/model-fetch')
 })

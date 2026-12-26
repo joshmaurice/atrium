@@ -164,6 +164,25 @@ const MIGRATIONS = [
 
       ALTER TABLE worlds_new RENAME TO worlds;
     `
+  },
+  {
+    version: 5,
+    description: 'Create model_files — uploaded models, by owner',
+    sql: `
+      -- Whose each file in models/ is (model-files.js). One file on disk may
+      -- have a row for each account that uploaded it.
+      CREATE TABLE IF NOT EXISTS model_files (
+        user_id    TEXT NOT NULL,
+        sha256     TEXT NOT NULL,
+        name       TEXT NOT NULL,
+        bytes      INTEGER NOT NULL,
+        created_at TEXT NOT NULL,                       -- ISO 8601 UTC
+        PRIMARY KEY (user_id, sha256),
+        FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+      );
+
+      CREATE INDEX IF NOT EXISTS idx_model_files_sha256 ON model_files (sha256);
+    `
   }
 ]
 

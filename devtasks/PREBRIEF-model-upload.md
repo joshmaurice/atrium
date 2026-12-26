@@ -1,6 +1,7 @@
 # Pre-brief: model upload (round "model-upload", MU)
 
-**Draft 0.1, 2026-12-25. Nothing is built. Waiting for the operator's decisions (§4).**
+**Draft 0.2, 2026-12-25. The operator accepted all five recommendations (§4). Part 1 (`.glb`) is built, not yet on DEV (§9).
+Next: his try of part 1 on DEV; then part 2, Your files and `.zip`.**
 Branch `claude/model-upload`, from `claude/object-sections` at `b92e33c` (code the same as
 DEV, MAIN and PROD at `bfce00b`). Facts below were read in the code at that commit, except where marked.
 
@@ -53,7 +54,7 @@ The address is the file's hash, so `sha256` is always stored and the Pin box isn
 ### 3.4 Only on this server's own worlds
 The sign-in cookie belongs to the page's host. In a world on another server, Choose a file… is disabled and says why.
 
-## 4. Decisions for the operator
+## 4. Decisions: the operator accepted every recommendation (2026-12-25)
 **MU-D1. Which files?** (a) `.glb` only. **(b) `.glb`, and a `.zip` holding a `.gltf` with its textures.** Many sites give the
 zip. The browser unpacks it and makes one `.glb` with glTF-Transform, already loaded by the page, so the server only ever
 stores `.glb`. Built as part 2, after `.glb` works on DEV. *Recommended: (b).* FBX, OBJ and Blender files are refused with
@@ -95,3 +96,16 @@ Browser: choose, Check, Add, reload, and a second visitor sees it.
 
 ## 8. Not in this round
 Uploading skies, avatars or images; FBX and OBJ; Draco, meshopt and KTX2 (still refused); sharing files between accounts; the commons button.
+
+## 9. Part 1 as built
+- **Server:** `model-files.js` (storage, limits), `/api/models` in `http-routes.js`, migration 5. Also a limit of two uploads at once and 30 a
+  minute for one account, and 2 GB always left free on the disk. If the folder can't be made, uploads are off and the server runs on.
+- **Page:** `model-upload.js` (reading, refusing, sending) and `model-form.js` (`chooseFile`, `sendThenAdd`).
+- **Before sending,** the page asks for the account's list: a file already there isn't sent again, and a full account is told before 25 MB goes up.
+  The server alone can't know a file until it has arrived, so without that a repeat could be refused when space is nearly gone.
+- **No `accept` on the file picker:** phones can grey out a `.glb` whose type they don't know. A wrong choice is refused in words instead.
+- **If Add is cancelled after the file has arrived** the file stays in the account's space. Until part 2 there is no way to delete one.
+- **Rollback:** `bfce00b`'s `db.js` opens a database at migration 5 (tried). Under the old release uploaded models fail to load, and come back with the new one.
+- **Checks:** `model-files.test.js`, `model-upload.test.js`, and `checks/model-upload/mu1.py` on the real server in three sizes. Its screenshots showed
+  the browser's own file control beside ours (the page's input styles beat `hidden`), and an error said twice; both fixed.
+- **Not checked:** a real phone's file picker; a 25 MB file through DEV's Caddy; write access on PROD; Claude Duet's fresh check.

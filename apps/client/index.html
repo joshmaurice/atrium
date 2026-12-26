@@ -1218,6 +1218,12 @@
     <div id="model-form" style="display:none">
       <div class="ep-title" style="margin-bottom:6px">New model</div>
       <input id="model-url-input" type="text" placeholder="https://host/model.glb or /models/model.glb" style="width:100%;background:#222;border:1px solid #444;color:#e2e8f0;padding:4px 8px;border-radius:4px;margin-bottom:6px" spellcheck="false" autocomplete="off" />
+      <!-- model-upload — a file from this device, in the address's place (no `accept`: phones grey out a .glb they don't know) -->
+      <div id="model-file-row" style="display:flex;gap:6px;align-items:center;margin-bottom:6px">
+        <button id="model-file-btn" type="button" style="flex:none">Choose a file…</button>
+        <span id="model-file-name" style="font-size:11px;color:#e2e8f0;overflow-wrap:anywhere;display:none"></span>
+        <input type="file" id="model-file-input" aria-label="Model file" tabindex="-1" style="display:none" />
+      </div>
       <div id="model-privacy" style="color:#94a3b8;font-size:11px;margin-bottom:6px"></div>
       <div style="display:flex;gap:6px;align-items:center;margin-bottom:6px">
         <button id="model-check-btn">Check</button>

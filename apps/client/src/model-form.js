@@ -30,6 +30,14 @@ export const URL_DISPLAY_CHARS = 44
 /** The privacy note (L12) — kept here so both the page and its test use one copy. */
 export const PRIVACY_NOTE = "Visitors' browsers download this file from its host, which sees their IP addresses."
 
+/** model-upload §3.1 — what takes the privacy note's place for a file. */
+export const FILE_NOTE = 'Upload only what you may share. Anyone who has the file’s address can download it.'
+
+/** A file's name without its extension, `Model` if there is none. */
+export function modelNameFromFile(name) {
+  return String(name ?? '').replace(/\.[^.]*$/, '').trim() || DEFAULT_MODEL_NAME
+}
+
 /**
  * The name a URL suggests: its file name without the extension, `Model` if
  * there is none (Z7). The caller makes it free and cuts it to the name rules.
@@ -114,7 +122,8 @@ export function createFormGate() {
  * The Model form (Z7).
  *
  * @param {object} args
- * @param {object} args.elements  `{ form, url, privacy, check, status, pinRow, pin, error, save, cancel }`
+ * @param {object} args.elements  `{ form, url, privacy, check, status, pinRow, pin, error, save, cancel }`,
+ *   and for a file `{ choose, fileInput, fileName }` (model-upload)
  * @param {object} [args.deps]
  * @param {(args: {url: string, worldBaseUrl: string|null}) => Promise<object>} [args.deps.checkModel]
  * @param {() => string|null} [args.deps.worldBaseUrl]
@@ -130,6 +139,9 @@ export function createFormGate() {
  *   waiting for the server (an undo, a redo, a pending structural request): Save
  *   is offered only then, as the teleporter form and the Library grid do
  *   (grouping, the code check's finding 1). Absent: allowed.
+ * @param {() => string|null} [args.deps.uploadProblem]  why no file can be uploaded here, or null
+ * @param {(file: File) => Promise<object>} [args.deps.readFile]      `readModelFile`
+ * @param {(file: object, opts: object) => Promise<object>} [args.deps.uploadFile]  `uploadModelFile`
  * @param {object} [args.gate]     `createFormGate()`'s object
  * @param {string} [args.name]     this form's name in the gate
  * @param {{ save: string, saving: string, noAnswer: string }} [args.words]  its button's (object-sections §22: "Add")
@@ -150,6 +162,10 @@ export function createModelForm({ elements, deps = {}, gate = null, name = 'mode
     // arrives afterwards is ignored (round 5 let a late `old.glb` result land
     // on `new.glb` — Save stayed enabled for a URL that had never been checked).
     generation: 0,
+    // model-upload — a file in the address's place: `readModelFile`'s result, and
+    // `sent` once the server has it. Nothing is sent before Save.
+    file: null,
+    uploading: null,   // { controller, fraction } while it is on its way
   }
 
   const show = (element, visible) => { if (element) element.style.display = visible ? '' : 'none' }
@@ -176,7 +192,7 @@ export function createModelForm({ elements, deps = {}, gate = null, name = 'mode
   /** Everything the elements show is decided here, once. */
   function render() {
     show(elements.form, state.open)
-    if (elements.privacy) text(elements.privacy, PRIVACY_NOTE)
+    if (elements.privacy) text(elements.privacy, state.file ? FILE_NOTE : PRIVACY_NOTE)
     show(elements.error, Boolean(state.error))
     text(elements.error, state.error ?? '')
     // Z2 — the box always shows the form's URL. Nothing wrote it before, so a
@@ -184,8 +200,15 @@ export function createModelForm({ elements, deps = {}, gate = null, name = 'mode
     // while the form's state was empty.
     if (elements.url && !urlHasFocus()) elements.url.value = state.url
 
-    const status = state.checking ? 'Checking…'
-      : state.error ? state.error
+    const noUpload = deps.uploadProblem?.() ?? null
+    if (elements.choose) {
+      elements.choose.disabled = !state.open || state.saving || Boolean(state.uploading) || noUpload !== null
+    }
+    show(elements.fileName, Boolean(state.file || noUpload))
+    text(elements.fileName, state.file ? state.file.name : noUpload ?? '')
+
+    const status = state.uploading ? `Uploading… ${Math.floor(state.uploading.fraction * 100)}%`
+      : state.checking ? 'Checking…'
         : state.result ? checkSummary(state.result)
           : state.problem ? problemText(state.problem)
             : ''
@@ -193,21 +216,22 @@ export function createModelForm({ elements, deps = {}, gate = null, name = 'mode
     text(elements.status, status)
 
     // The pin box shows only after a `.glb` has checked out (L9/Z7).
-    const canPin = Boolean(state.result) && state.result.kind === 'glb'
+    const canPin = Boolean(state.result) && state.result.kind === 'glb' && !state.file   // a file is always pinned
     show(elements.pinRow, canPin)
     if (elements.pin) {
       elements.pin.checked = canPin ? state.pinned : false
       elements.pin.disabled = !canPin
     }
 
+    show(elements.check, !state.file)   // choosing a file checks it
     if (elements.check) elements.check.disabled = !state.open || state.checking || state.saving
     if (elements.save) {
       elements.save.disabled = !canSave()
       elements.save.textContent = state.saving ? words.saving : words.save
-      elements.save.title = state.open && !state.saving && !dispatchAllowed() ? 'Wait for the edit in progress to finish' : ''
+      elements.save.title = state.open && !state.saving && !state.uploading && !dispatchAllowed() ? 'Wait for the edit in progress to finish' : ''
     }
     if (elements.cancel) elements.cancel.disabled = Boolean(state.saving)
-    if (elements.url) elements.url.disabled = Boolean(state.saving)
+    if (elements.url) elements.url.disabled = Boolean(state.saving || state.uploading)
   }
 
   function dispatchAllowed() {
@@ -215,12 +239,13 @@ export function createModelForm({ elements, deps = {}, gate = null, name = 'mode
   }
 
   function canSave() {
-    return state.open && Boolean(state.result) && !state.checking && !state.saving && dispatchAllowed()
+    return state.open && Boolean(state.result) && !state.checking && !state.saving && !state.uploading && dispatchAllowed()
   }
 
   /** The spec Check holds: what Save stores and what the cache is seeded with. */
   function specForSave() {
     if (!state.result) return null
+    if (state.file) return { url: state.file.url, bounds: state.result.bounds, sha256: state.file.sha256 }
     return {
       url: state.url,
       bounds: state.result.bounds,
@@ -228,8 +253,42 @@ export function createModelForm({ elements, deps = {}, gate = null, name = 'mode
     }
   }
 
+  /** The file goes, and its upload with it. */
+  function dropFile() {
+    const upload = state.uploading
+    state.uploading = null
+    state.file = null
+    upload?.controller.abort()
+  }
+
+  /**
+   * model-upload — a file was chosen: it takes the address's place, is read here,
+   * and goes through the same Check. A second choice, an address typed, or the
+   * form closing leaves a late answer with nothing to change (the generation).
+   */
+  async function chooseFile(chosen) {
+    if (!chosen || !state.open || state.saving || state.uploading) return false
+    if (elements.url) elements.url.value = ''
+    onUrlInput('')
+    const generation = state.generation
+    state.checking = true
+    render()
+    let read
+    try { read = await deps.readFile(chosen) } catch { read = { ok: false, message: 'The file couldn’t be read.' } }
+    if (state.generation !== generation) return false
+    state.checking = false
+    if (!read.ok) {
+      state.error = read.message
+      render()
+      return false
+    }
+    state.file = { ...read, sent: false }
+    return check()
+  }
+
   function onUrlInput(value) {
     state.url = value ?? ''
+    dropFile()
     // S3/Z5 — editing the URL ends a Check that is in flight: this Check no
     // longer owns `checking` (the generation moved), so nothing else would ever
     // clear it.
@@ -246,6 +305,7 @@ export function createModelForm({ elements, deps = {}, gate = null, name = 'mode
   }
 
   function urlProblem() {
+    if (state.file) return null
     const url = state.url.trim()
     if (!url) return { reason: 'bad-spec', message: 'Enter a model URL' }
     const problem = modelUrlProblem(url)
@@ -280,8 +340,9 @@ export function createModelForm({ elements, deps = {}, gate = null, name = 'mode
     render()
     try {
       const result = await deps.checkModel?.({
-        url: state.url.trim(),
+        url: state.file ? state.file.url : state.url.trim(),
         worldBaseUrl: deps.worldBaseUrl?.() ?? null,
+        ...(state.file ? { bytes: state.file.bytes } : {}),
       })
       // Z5/L6a — a result whose generation is no longer current changes NOTHING:
       // no `onDropResult` (the reference was already given back when the
@@ -313,8 +374,47 @@ export function createModelForm({ elements, deps = {}, gate = null, name = 'mode
   /** Z7 — Save adds the node through the structural path, exactly as a pad does. */
   function save() {
     if (!canSave()) return null
+    if (state.file && !state.file.sent) return sendThenAdd()
+    return addNow()
+  }
+
+  /** model-upload — the server has the file before the world has the object. */
+  async function sendThenAdd() {
+    const { file } = state
+    const upload = { controller: new AbortController(), fraction: 0 }
+    state.uploading = upload
+    state.error = null
+    render()
+    let sent
+    try {
+      sent = await deps.uploadFile(file, {
+        signal: upload.controller.signal,
+        onProgress: (fraction) => {
+          if (state.uploading !== upload) return
+          upload.fraction = Math.min(1, Math.max(0, fraction))
+          render()
+        },
+      })
+    } catch { sent = { ok: false, message: 'The upload didn’t get through. Try again.' } }
+    if (state.uploading !== upload) return null   // cancelled, closed, or another world
+    state.uploading = null
+    if (!sent.ok) {
+      state.error = sent.message
+      render()
+      return null
+    }
+    file.sent = true
+    if (!canSave()) {   // another edit began meanwhile
+      state.error = `The file is uploaded. Press ${words.save} again in a moment.`
+      render()
+      return null
+    }
+    return addNow()
+  }
+
+  function addNow() {
     const spec = specForSave()
-    const suggested = modelNameFromUrl(spec.url)
+    const suggested = state.file ? modelNameFromFile(state.file.name) : modelNameFromUrl(spec.url)
     const named = deps.firstFreeName?.(suggested) ?? suggested
     if (deps.isNameFree && !deps.isNameFree(named)) {
       state.error = 'No free name for a new model'
@@ -391,6 +491,7 @@ export function createModelForm({ elements, deps = {}, gate = null, name = 'mode
     // `checking` again: the stale Check's `finally` will not touch it.
     state.generation += 1
     state.checking = false
+    dropFile()
     // A8 — the Check's held template and its hash end with the form.
     state.result = null
     state.problem = null
@@ -426,6 +527,12 @@ export function createModelForm({ elements, deps = {}, gate = null, name = 'mode
     elements.check?.addEventListener('click', () => { check() })
     elements.save?.addEventListener('click', () => { save() })
     elements.cancel?.addEventListener('click', () => close())
+    elements.choose?.addEventListener('click', () => elements.fileInput?.click())
+    elements.fileInput?.addEventListener('change', () => {
+      const chosen = elements.fileInput.files?.[0] ?? null
+      elements.fileInput.value = ''   // so that the same file can be chosen again
+      chooseFile(chosen)
+    })
     elements.pin?.addEventListener('change', () => {
       state.pinned = Boolean(elements.pin.checked)
       render()
@@ -435,7 +542,7 @@ export function createModelForm({ elements, deps = {}, gate = null, name = 'mode
 
   const api = {
     wire, open, close, isOpen, reset, render,
-    check, save, onAnswer, onUrlInput, canSave, specForSave,
+    check, save, onAnswer, onUrlInput, chooseFile, canSave, specForSave,
     get state() { return state },
     get seq() { return state.waitSeq },
   }

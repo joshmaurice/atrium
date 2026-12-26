@@ -4,6 +4,7 @@
 import { randomUUID } from 'node:crypto'
 import * as worldStore from './world-store.js'
 import { ensureHomeWorld, newWorldDocument } from './home-world.js'
+import { modelFileHash } from './model-files.js'
 
 /**
  * Validate the Origin header for CSRF / cross-origin protection.
@@ -123,7 +124,7 @@ export function createRequestHandler(opts = {}) {
   // `world`, `sessionsRef` and `defaultHostRef` stay accepted for backward
   // compatibility (existing callers and tests pass them), but creating a
   // world no longer reads the live world, so nothing here uses them any more.
-  const { db, auth, world: legacyWorld, sessionsRef, defaultHostRef, getWorldHost, getRootWorldId, closeAuthSessions } = opts
+  const { db, auth, world: legacyWorld, sessionsRef, defaultHostRef, getWorldHost, getRootWorldId, closeAuthSessions, modelFiles } = opts
 
   /**
    * Get the correct live world for a specific worldId (D4 fix).
@@ -142,6 +143,9 @@ export function createRequestHandler(opts = {}) {
   // Create a per-IP rate limiter for auth endpoints:
   // 20 requests per minute per IP on register/login
   const rateLimiter = createRateLimiter({ maxRequests: 20, windowMs: 60_000 })
+
+  // model-upload: per account, 30 uploads a minute
+  const uploadLimiter = createRateLimiter({ maxRequests: 30, windowMs: 60_000 })
 
   function getClientIP(req) {
     // When behind the Caddy reverse proxy, trust x-forwarded-for
@@ -892,10 +896,97 @@ export function createRequestHandler(opts = {}) {
       }
     }
 
+    if (url.pathname === '/api/models' || url.pathname.startsWith('/api/models/')) {
+      if (await handleModelFiles(req, res, url, { db, modelFiles, uploadLimiter })) return
+    }
+
     // Catch-all: unknown paths
     res.writeHead(404, { 'Content-Type': 'text/plain' })
     res.end('Not Found')
   }
+}
+
+// ---------------------------------------------------------------------------
+// Uploaded models (devtasks/PREBRIEF-model-upload.md §3.2)
+// ---------------------------------------------------------------------------
+
+function sendJSON(res, status, value, headers = {}) {
+  res.writeHead(status, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', ...headers })
+  res.end(JSON.stringify(value))
+}
+
+/**
+ * Refuse an upload whose body may still be arriving. A small one is read to its
+ * end and dropped first: a browser that is still sending reports a broken
+ * connection instead of the answer. A large or endless one is cut off.
+ */
+async function refuseUpload(req, res, status, error, maxDrain) {
+  const declared = Number(req.headers['content-length'])
+  let left = maxDrain
+  if (!req.readableEnded && declared <= maxDrain) {
+    try {
+      for await (const chunk of req.iterator({ destroyOnReturn: false })) {
+        left -= chunk.length
+        if (left < 0) break
+      }
+    } catch { /* it went away */ }
+  }
+  if (res.destroyed) return
+  const whole = req.readableEnded
+  if (!whole) res.once('finish', () => req.destroy())
+  sendJSON(res, status, { error }, whole ? {} : { Connection: 'close' })
+}
+
+/** The `/api/models` routes. False when the path or the method is none of theirs. */
+async function handleModelFiles(req, res, url, { db, modelFiles, uploadLimiter }) {
+  const { method } = req
+  const reading = method === 'GET' || method === 'HEAD'
+
+  const sha256 = modelFileHash(url.pathname)
+  if (sha256) {
+    if (!reading) return false
+    const file = modelFiles?.read(sha256)
+    if (!file) { sendJSON(res, 404, { error: 'Model not found' }, { 'Access-Control-Allow-Origin': '*' }); return true }
+    // Someone else's bytes on the site's own origin: never a page, never sniffed.
+    // Open CORS, as the Library has: a page on another host may show this world.
+    res.writeHead(200, {
+      'Content-Type': 'model/gltf-binary',
+      'Content-Length': file.bytes,
+      'Cache-Control': 'public, max-age=31536000, immutable',
+      'Access-Control-Allow-Origin': '*',
+      'X-Content-Type-Options': 'nosniff',
+      'Content-Security-Policy': "default-src 'none'; sandbox",
+      'Content-Disposition': 'attachment',
+    })
+    if (method === 'HEAD') { res.end(); return true }
+    const stream = file.stream()
+    stream.on('error', () => res.destroy())
+    res.on('close', () => stream.destroy())
+    stream.pipe(res)
+    return true
+  }
+
+  if (url.pathname !== '/api/models' || (method !== 'GET' && method !== 'POST')) return false
+
+  const maxDrain = modelFiles?.limits.fileBytes ?? 0
+  const no = (status, error) => (method === 'POST' ? refuseUpload(req, res, status, error, maxDrain) : sendJSON(res, status, { error }))
+  if (!db || !modelFiles?.ready) { await no(503, 'Uploads are not available on this server'); return true }
+  if (method === 'POST' && !isOriginAllowed(req)) { await no(403, 'Cross-origin request denied'); return true }
+  const userId = resolveUserIdFromCookie(req, db)
+  if (!userId) { await no(401, 'Not authenticated'); return true }
+
+  if (method === 'GET') { sendJSON(res, 200, modelFiles.list(userId)); return true }
+
+  if (!uploadLimiter.check(userId)) { await no(429, 'Too many uploads — try again in a minute'); return true }
+  const length = req.headers['content-length']
+  const result = await modelFiles.receive(userId, {
+    body: req.iterator({ destroyOnReturn: false }),
+    name: url.searchParams.get('name'),
+    declared: length === undefined ? null : Number(length),
+  })
+  if (!result.ok) { await no(result.status, result.error); return true }
+  sendJSON(res, result.created ? 201 : 200, result.file)
+  return true
 }
 
 // ---------------------------------------------------------------------------
