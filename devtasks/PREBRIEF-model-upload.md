@@ -1,0 +1,97 @@
+# Pre-brief: model upload (round "model-upload", MU)
+
+**Draft 0.1, 2026-12-25. Nothing is built. Waiting for the operator's decisions (§4).**
+Branch `claude/model-upload`, from `claude/object-sections` at `b92e33c` (code the same as
+DEV, MAIN and PROD at `bfce00b`). Facts below were read in the code at that commit, except where marked.
+
+## 1. What this round is
+Today a model can only be added by its address. Many model sites offer a download and no direct address,
+so those models can't be used. This round lets the owner choose a file from their device instead.
+**Settled by the operator:** upload is on the same card as the address (planet's halo, Add, Model), not a separate halo.
+
+Design §7 item 3 listed "model upload and storage quotas" as later work. This is it, without the server-side cache.
+
+## 2. What exists
+- **The card** (`model-form.js`, `#model-form`): address, Check, Pin, Add. Check loads the model through the real
+  loader and holds the result, so Add needs no second download.
+- **The stored value:** `extras.atrium.model = { url, sha256?, bounds? }`. A `url` may be `https://…` or a path on the
+  world's own server (`/…`). **An uploaded file can use such a path, so the message format and the server's edit rules don't change.**
+- **Limits:** 25 MiB per model and 150 MiB of downloads per world visit (`model-fetch.js`); 512 MiB of textures per world.
+- **Server:** Node answers `/api/*`, behind Caddy. Sign-in is a cookie; the same-origin check is `isOriginAllowed`.
+  `parseJSONBody` has no size limit, so an upload must not go through it.
+- **Database:** SQLite, at migration 4.
+- **Disk:** 42 GB free of 75 GB, 3.8 GB memory (host, 2026-12-25). DEV and PROD share the host.
+- **Accounts are open to anyone,** so storage needs a limit for the whole server as well as one per account.
+
+## 3. The design
+### 3.1 On the card
+Under the address: **Choose a file…**. After choosing:
+1. The browser reads the file, checks it, and shows the same "Loaded: … vertices, … MB" line. **Nothing is sent yet.**
+2. **Add** sends the file, with progress, then adds the object. Cancel stops the sending.
+3. The object is named after the file.
+
+Choosing a file clears the address, and typing an address clears the file. The privacy note about other hosts is for addresses only.
+
+How step 1 works before the file is on the server: its address is made from its SHA-256, so the browser already knows it.
+The loader is given that address and a `fetchFn` that answers from the chosen file. The held result has the key the new
+object will ask for, so Add downloads nothing.
+
+### 3.2 On the server
+- `POST /api/models`: signed in, same origin, rate limited. The raw body is streamed to a temporary file, hashed as it
+  arrives, and stopped at the size limit whatever `Content-Length` says. The server checks the GLB header (magic, version 2,
+  stated length equal to the real one), then renames the file into place.
+- `GET /api/models/<sha256>.glb`: exact pattern only. `model/gltf-binary`, `nosniff`, a `sandbox` CSP, open CORS (as the
+  Library has, so a page on another host can visit), cached as immutable.
+- `GET /api/models` and `DELETE /api/models/<sha256>`: the owner's own list, and removal from it (MU-D3).
+- Files go in `models/` beside the database (`dirname(dbPath)`), one copy per distinct file. DEV and PROD stay separate.
+- **Migration 5:** `model_files` (user, sha256, name, bytes, created_at). It only adds a table, so the previous release still runs.
+- Free space and both limits are checked before and after receiving; unfinished temporary files are removed at start.
+
+### 3.3 Always pinned
+The address is the file's hash, so `sha256` is always stored and the Pin box isn't shown for a file.
+
+### 3.4 Only on this server's own worlds
+The sign-in cookie belongs to the page's host. In a world on another server, Choose a file… is disabled and says why.
+
+## 4. Decisions for the operator
+**MU-D1. Which files?** (a) `.glb` only. **(b) `.glb`, and a `.zip` holding a `.gltf` with its textures.** Many sites give the
+zip. The browser unpacks it and makes one `.glb` with glTF-Transform, already loaded by the page, so the server only ever
+stores `.glb`. Built as part 2, after `.glb` works on DEV. *Recommended: (b).* FBX, OBJ and Blender files are refused with
+a message naming the formats that work.
+
+**MU-D2. How much space?** *Recommended:* 25 MB per file (today's model limit), **250 MB per account**, **10 GB for the whole server**.
+
+**MU-D3. When is a file deleted?** Not when its object is deleted: Undo, copies and other worlds may still need it.
+*Recommended:* a **Your files** list on the card, to add one again without uploading it, or to delete it. Before deleting, it says which
+of your worlds still use it. Never deleted automatically.
+
+**MU-D4. Who can fetch a file?** *Recommended:* anyone who has its address, which can't be guessed. A private world's visitors' list
+isn't checked, because the loader never sends a sign-in. The card says so in a line.
+
+**MU-D5. Shrink large textures on the way in?** A typical remote model with four 2K textures uses about 85 MB of the world's 512 MB; at 1K, about 21 MB.
+Shrinking at upload saves download as well as memory, and is done once. *Recommended:* part 3, as a box on the card, on by default
+when a texture is over 1K. It could wait for its own round.
+
+## 5. Parts, each tried on DEV
+1. `.glb`: the server's storage and limits, Choose a file…, progress, errors.
+2. Your files; then `.zip` (MU-D1, MU-D3).
+3. Smaller textures (MU-D5), if wanted.
+
+## 6. Risks and what must be checked
+- **Backups:** the deploy script backs up the database. **Uploaded files would not be in that backup.** The operator needs to decide on a host step before PROD.
+- **Write access:** the DB's folder is writable by the service on DEV (D6 notes). **PROD not verified.**
+- **Caddy:** no body limit was found by the copy-objects round. To confirm with a 25 MB upload on DEV.
+- **Zip:** unpacked size, number of entries and paths are limited before anything is unpacked (a small zip can expand hugely).
+- **What people upload:** the site would now host other people's files. A line on the card asks them to upload only what they may share. The operator
+  can delete a file on the host; a tool for that isn't in this round.
+- **Two uploads at once** by one account must not both pass the limit: it is checked again in the transaction that records the file.
+- **Phones:** choosing a `.glb` on iOS and Android can't be tried from a session.
+
+## 7. Tests
+Server: signed out, other origin, over the limit with a false or missing `Content-Length`, cut off midway, not a GLB, a wrong stated length,
+the same file from two accounts, each limit, two at once, path tricks on GET, response headers, the previous release opening a migrated database.
+Client: file and address replacing each other, Cancel while checking and while sending, a failed upload leaving the card usable, no object without a stored file, name from the file.
+Browser: choose, Check, Add, reload, and a second visitor sees it.
+
+## 8. Not in this round
+Uploading skies, avatars or images; FBX and OBJ; Draco, meshopt and KTX2 (still refused); sharing files between accounts; the commons button.
