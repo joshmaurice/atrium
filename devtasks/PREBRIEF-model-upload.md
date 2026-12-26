@@ -130,3 +130,10 @@ Uploading skies, avatars or images; FBX and OBJ; Draco, meshopt and KTX2 (still 
 - **Known:** glTF-Transform drops extensions it doesn't know when it rewrites a model. Draco, meshopt and KTX2 are still refused, in a zip too.
   Undo of a removed object whose file has since been deleted brings back an object that can't show.
 - **Checks:** `mu1.py` and `mu2.py` in three sizes; `model-upload.test.js`, `stored-files.test.js`, `model-files.test.js`.
+
+## 11. For later, not this round (the operator, 2026-12-25)
+Two small things he noticed on DEV. Good candidates for a small-fixes round.
+- **After Edit is turned on in the planet's halo, show that halo again** with what editing adds (Add, Sky). Today it closes: halos-1 R2 says a control that
+  goes into a mode closes the halo. This would be an exception to R2. To settle: turning Edit on only, not off; and only from the halo, not from other ways in.
+- **Copy a world's address.** The `wss://` address in the top left (`#hud-address`) and on the This world card can't be selected. He suggests a small copy
+  icon in both places. It should say "Copied", and be big enough to tap on a phone.
