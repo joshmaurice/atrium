@@ -140,6 +140,11 @@ made from the file from all his worlds, then the file. His words for the questio
 - **It can't be undone,** and the question says that too. An object that uses the file by a full `https://` address is left alone.
 - **Checks:** `model-files-worlds.test.js` (open, closed, being opened at that moment, one that can't be opened), and `mu2.py`.
 
+### 10.2 The operator's bedroom (CGTrader, over 25 MB, 2026-12-25)
+A lamp's legs were slanted and apart from its shade, and a rug flickered with the room's own floor. In another viewer a part of the window was also far out of
+place, so the file itself is the likely cause. It hasn't been looked at here. **Shrinking was checked:** 40 nested, turned, mirrored and stretched parts stay
+exactly where they were (now a test in `model-upload.test.js`).
+
 ## 11. For later, not this round (the operator, 2026-12-25)
 Two small things he noticed on DEV. Good candidates for a small-fixes round.
 - **After Edit is turned on in the planet's halo, show that halo again** with what editing adds (Add, Sky). Today it closes: halos-1 R2 says a control that

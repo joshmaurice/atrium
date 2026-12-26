@@ -400,3 +400,31 @@ test('modelNameFromFile', () => {
   assert.equal(modelNameFromFile('.glb'), 'Model')
   assert.equal(modelNameFromFile('noext'), 'noext')
 })
+
+test('shrink: nested, turned, mirrored and stretched parts stay exactly where they were', async () => {
+  const { WebIO, Document } = gltf.core
+  const io = new WebIO().registerExtensions(gltf.extensions.ALL_EXTENSIONS)
+  const d = new Document(), b = d.createBuffer(); let seed = 7
+  const r = () => (seed = (seed * 16807) % 2147483647) / 2147483647
+  const mk = (a) => d.createAccessor().setType('VEC3').setArray(a).setBuffer(b)
+  const mesh = d.createMesh().addPrimitive(d.createPrimitive()
+    .setAttribute('POSITION', mk(Float32Array.from({ length: 900 }, () => r() * 3 - 1.5)))
+    .setAttribute('NORMAL', mk(Float32Array.from({ length: 900 }, (_, i) => i % 3 === 1 ? 1 : 0))))
+  const scene = d.createScene(); let parent = scene
+  for (let i = 0; i < 40; i += 1) {
+    const q = [r(), r(), r(), r()], l = Math.hypot(...q)
+    const n = d.createNode(`n${i}`).setMesh(mesh).setTranslation([r() * 9, r(), r()]).setRotation(q.map((v) => v / l)).setScale([r() + 0.3, i % 3 ? r() + 0.3 : -1, 2 * r() + 0.2])
+    parent.addChild(n); parent = i % 5 === 4 ? scene : n
+  }
+  const { json, resources } = await io.writeJSON(d)
+  const placed = (doc) => doc.getRoot().listNodes().map((n) => [n.getName(), n.getWorldMatrix(), [...n.getMesh().listPrimitives()[0].getAttribute('POSITION').getArray()]])
+  const before = placed(await io.readJSON({ json: structuredClone(json), resources }))
+  const files = Object.fromEntries(Object.entries(resources).map(([k, v]) => [k, Buffer.from(v)]))
+  const lamp = file('lamp.zip', zip({ 'scene.gltf': JSON.stringify(json), ...files }))
+  const whole = await readModelFile(lamp)
+  const got = await readModelFile(lamp, { limitBytes: whole.bytes.byteLength - 1000 })
+  assert.equal(got.ok, true, got.message)
+  const after = await open(got.bytes)
+  assert.ok(after.getRoot().listMeshes()[0].listPrimitives()[0].getAttribute('NORMAL').getArray() instanceof Int8Array, 'it was packed')
+  assert.deepEqual(placed(after), before)
+})
