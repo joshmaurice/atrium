@@ -39,6 +39,7 @@ import { quatToEulerDeg, eulerDegToQuat } from './rotation-degrees.js'
 import { palettePlacement, paletteName, teleporterName, copyName, modelName, firstFreeName } from './edit-palette.js'
 import { createModelForm, createFormGate, middleTruncate } from './model-form.js'
 import { readModelFile, uploadModelFile, uploadProblem } from './model-upload.js'
+import { createStoredFiles } from './stored-files.js'
 import { newObjectId } from '@atrium/client/object-id'
 import { createTeleporterForm } from './teleporter-form.js'
 import { createLibraryGrid, libraryAnswerError, libraryTilesKey } from './library-grid.js'
@@ -5871,6 +5872,8 @@ const modelFormEls = {
   choose: document.getElementById('model-file-btn'),
   fileInput: document.getElementById('model-file-input'),
   fileName: document.getElementById('model-file-name'),
+  shrinkRow: document.getElementById('model-shrink-row'),
+  shrink: document.getElementById('model-shrink-check'),
 }
 
 const epModelRow = document.getElementById('ep-model-row')
@@ -6160,13 +6163,23 @@ async function checkModelNow({ url, worldBaseUrl, bytes = null }) {
 
 // ── The Model form (Z7) ──────────────────────────────────────────────────
 
+// model-upload — "Your files", under the form's file button
+const storedFiles = createStoredFiles({
+  elements: { toggle: document.getElementById('model-stored-btn'), box: document.getElementById('model-stored') },
+  deps: {
+    use: (file) => modelForm.chooseStored(file),
+    usedHere: (file) => (client.som?.nodes ?? []).some((n) => n?.extras?.atrium?.model?.url === file.url),
+  },
+})
+
 modelForm = createModelForm({
   elements: modelFormEls,
   gate: modelGate,
   words: HALOS_ON ? { save: 'Add', saving: 'Adding…', noAnswer: ADD_NO_ANSWER } : undefined,
   deps: {
     checkModel: checkModelNow,
-    readFile: (file) => readModelFile(file),
+    syncStored: (now) => storedFiles.sync(now),
+    readFile: (file, opts) => readModelFile(file, opts),
     uploadFile: (file, opts) => uploadModelFile(file, opts),
     uploadProblem: () => uploadProblem({ worldBaseUrl: client.worldBaseUrl ?? null, pageOrigin: window.location.origin, signedIn: currentUser !== null }),
     worldBaseUrl: () => client.worldBaseUrl ?? null,

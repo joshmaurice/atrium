@@ -40,6 +40,14 @@ export function modelFileHash(pathname) {
   return FILE_PATH.exec(pathname)?.[1] ?? null
 }
 
+const OWN_PATH = /^\/api\/models\/([0-9a-f]{64})(\/uses)?$/
+
+/** `/api/models/<sha256>` and `…/uses`, the owner's own routes: `{ sha256, uses }`, or null. */
+export function ownModelFile(pathname) {
+  const m = OWN_PATH.exec(pathname)
+  return m && { sha256: m[1], uses: m[2] !== undefined }
+}
+
 /** Where the files go for a database file. */
 export function modelFilesDir(dbPath) {
   return join(dirname(dbPath), 'models')
@@ -106,6 +114,8 @@ export function createModelFiles({ db, dir, limits: given = {}, log = (line) => 
     mine: database.prepare('SELECT 1 FROM model_files WHERE user_id = ? AND sha256 = ?'),
     anyone: database.prepare('SELECT 1 FROM model_files WHERE sha256 = ?'),
     insert: database.prepare('INSERT INTO model_files (user_id, sha256, name, bytes, created_at) VALUES (?, ?, ?, ?, ?)'),
+    uses: database.prepare('SELECT owner_user_id AS owner, name, slug FROM worlds WHERE instr(document, ?) > 0 ORDER BY name'),
+    remove: database.prepare('DELETE FROM model_files WHERE user_id = ? AND sha256 = ?'),
     list: database.prepare('SELECT sha256, name, bytes, created_at FROM model_files WHERE user_id = ? ORDER BY created_at DESC, sha256'),
   }
 
@@ -230,6 +240,26 @@ export function createModelFiles({ db, dir, limits: given = {}, log = (line) => 
         limitBytes: limits.userBytes,
         fileLimitBytes: limits.fileBytes,
       }
+    },
+    /**
+     * Where a file is used, as the worlds were last saved: the asker's own by
+     * name, everyone else's only counted. Null if it isn't the asker's.
+     */
+    uses(userId, sha256) {
+      if (!q.mine.get(userId, sha256)) return null
+      const rows = q.uses.all(`/api/models/${sha256}.glb`)
+      return {
+        worlds: rows.filter((r) => r.owner === userId).map((r) => r.name || r.slug),
+        others: rows.filter((r) => r.owner !== userId).length,
+      }
+    },
+    /** Takes a file off an account; the file itself goes with its last owner. */
+    remove(userId, sha256) {
+      if (q.remove.run(userId, sha256).changes === 0) return false
+      if (!q.anyone.get(sha256)) {
+        try { rmSync(pathOf(sha256), { force: true }) } catch (error) { log(`[models] ${sha256} could not be deleted: ${error.message}`) }
+      }
+      return true
     },
     /** `{ bytes, stream() }` for a stored file, or null. */
     read(sha256) {

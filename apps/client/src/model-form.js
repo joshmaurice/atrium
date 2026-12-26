@@ -67,10 +67,11 @@ export function checkResult({ vertices = 0, bytes = 0, bounds = null, sha256 = n
 }
 
 /** “Loaded: 12,400 vertices, 3.1 MB” (L9). */
-export function checkSummary(result) {
+export function checkSummary(result, was = null) {
   const vertices = Number(result?.vertices ?? 0).toLocaleString('en-US')
   const mb = (Number(result?.bytes ?? 0) / (1024 * 1024)).toFixed(1)
-  return `Loaded: ${vertices} vertices, ${mb} MB`
+  const before = was === null ? '' : ` (made smaller from ${(was / (1024 * 1024)).toFixed(1)} MB)`
+  return `Loaded: ${vertices} vertices, ${mb} MB${before}`
 }
 
 /**
@@ -123,7 +124,7 @@ export function createFormGate() {
  *
  * @param {object} args
  * @param {object} args.elements  `{ form, url, privacy, check, status, pinRow, pin, error, save, cancel }`,
- *   and for a file `{ choose, fileInput, fileName }` (model-upload)
+ *   and for a file `{ choose, fileInput, fileName, shrinkRow, shrink }` (model-upload)
  * @param {object} [args.deps]
  * @param {(args: {url: string, worldBaseUrl: string|null}) => Promise<object>} [args.deps.checkModel]
  * @param {() => string|null} [args.deps.worldBaseUrl]
@@ -140,7 +141,8 @@ export function createFormGate() {
  *   is offered only then, as the teleporter form and the Library grid do
  *   (grouping, the code check's finding 1). Absent: allowed.
  * @param {() => string|null} [args.deps.uploadProblem]  why no file can be uploaded here, or null
- * @param {(file: File) => Promise<object>} [args.deps.readFile]      `readModelFile`
+ * @param {(file: File, opts: { shrink: boolean }) => Promise<object>} [args.deps.readFile]      `readModelFile`
+ * @param {(now: { shown: boolean, busy: boolean }) => void} [args.deps.syncStored]  "Your files" beside it
  * @param {(file: object, opts: object) => Promise<object>} [args.deps.uploadFile]  `uploadModelFile`
  * @param {object} [args.gate]     `createFormGate()`'s object
  * @param {string} [args.name]     this form's name in the gate
@@ -165,6 +167,7 @@ export function createModelForm({ elements, deps = {}, gate = null, name = 'mode
     // model-upload — a file in the address's place: `readModelFile`'s result, and
     // `sent` once the server has it. Nothing is sent before Save.
     file: null,
+    chosen: null,      // { source, shrink, canShrink }: what was picked, and the box for smaller textures
     uploading: null,   // { controller, fraction } while it is on its way
   }
 
@@ -204,12 +207,13 @@ export function createModelForm({ elements, deps = {}, gate = null, name = 'mode
     if (elements.choose) {
       elements.choose.disabled = !state.open || state.saving || Boolean(state.uploading) || noUpload !== null
     }
+    deps.syncStored?.({ shown: state.open && noUpload === null, busy: state.checking || state.saving || Boolean(state.uploading) })
     show(elements.fileName, Boolean(state.file || noUpload))
     text(elements.fileName, state.file ? state.file.name : noUpload ?? '')
 
     const status = state.uploading ? `Uploading… ${Math.floor(state.uploading.fraction * 100)}%`
       : state.checking ? 'Checking…'
-        : state.result ? checkSummary(state.result)
+        : state.result ? checkSummary(state.result, state.file?.was ?? null)
           : state.problem ? problemText(state.problem)
             : ''
     show(elements.status, Boolean(status))
@@ -223,6 +227,11 @@ export function createModelForm({ elements, deps = {}, gate = null, name = 'mode
       elements.pin.disabled = !canPin
     }
 
+    show(elements.shrinkRow, Boolean(state.chosen?.canShrink))
+    if (elements.shrink) {
+      elements.shrink.checked = state.chosen?.shrink ?? true
+      elements.shrink.disabled = state.checking || state.saving || Boolean(state.uploading)
+    }
     show(elements.check, !state.file)   // choosing a file checks it
     if (elements.check) elements.check.disabled = !state.open || state.checking || state.saving
     if (elements.save) {
@@ -258,6 +267,7 @@ export function createModelForm({ elements, deps = {}, gate = null, name = 'mode
     const upload = state.uploading
     state.uploading = null
     state.file = null
+    state.chosen = null
     upload?.controller.abort()
   }
 
@@ -266,23 +276,34 @@ export function createModelForm({ elements, deps = {}, gate = null, name = 'mode
    * and goes through the same Check. A second choice, an address typed, or the
    * form closing leaves a late answer with nothing to change (the generation).
    */
-  async function chooseFile(chosen) {
+  async function chooseFile(chosen, { shrink = true, canShrink = false } = {}) {
     if (!chosen || !state.open || state.saving || state.uploading) return false
     if (elements.url) elements.url.value = ''
     onUrlInput('')
     const generation = state.generation
+    state.chosen = { source: chosen, shrink, canShrink }
     state.checking = true
     render()
     let read
-    try { read = await deps.readFile(chosen) } catch { read = { ok: false, message: 'The file couldn’t be read.' } }
+    try { read = await deps.readFile(chosen, { shrink }) } catch { read = { ok: false, message: 'The file couldn’t be read.' } }
     if (state.generation !== generation) return false
     state.checking = false
+    state.chosen.canShrink = read.canShrink === true
     if (!read.ok) {
       state.error = read.message
       render()
       return false
     }
     state.file = { ...read, sent: false }
+    return check()
+  }
+
+  /** One of "Your files": the server has it, so it is checked from there and not sent. */
+  function chooseStored({ name, url, sha256 }) {
+    if (!state.open || state.saving || state.uploading) return false
+    if (elements.url) elements.url.value = ''
+    onUrlInput('')
+    state.file = { name, url, sha256, bytes: null, was: null, sent: true }
     return check()
   }
 
@@ -342,7 +363,7 @@ export function createModelForm({ elements, deps = {}, gate = null, name = 'mode
       const result = await deps.checkModel?.({
         url: state.file ? state.file.url : state.url.trim(),
         worldBaseUrl: deps.worldBaseUrl?.() ?? null,
-        ...(state.file ? { bytes: state.file.bytes } : {}),
+        ...(state.file?.bytes ? { bytes: state.file.bytes } : {}),
       })
       // Z5/L6a — a result whose generation is no longer current changes NOTHING:
       // no `onDropResult` (the reference was already given back when the
@@ -533,6 +554,10 @@ export function createModelForm({ elements, deps = {}, gate = null, name = 'mode
       elements.fileInput.value = ''   // so that the same file can be chosen again
       chooseFile(chosen)
     })
+    // The box: the same file again, the other way
+    elements.shrink?.addEventListener('change', () => {
+      if (state.chosen) chooseFile(state.chosen.source, { shrink: Boolean(elements.shrink.checked), canShrink: true })
+    })
     elements.pin?.addEventListener('change', () => {
       state.pinned = Boolean(elements.pin.checked)
       render()
@@ -542,7 +567,7 @@ export function createModelForm({ elements, deps = {}, gate = null, name = 'mode
 
   const api = {
     wire, open, close, isOpen, reset, render,
-    check, save, onAnswer, onUrlInput, chooseFile, canSave, specForSave,
+    check, save, onAnswer, onUrlInput, chooseFile, chooseStored, canSave, specForSave,
     get state() { return state },
     get seq() { return state.waitSeq },
   }

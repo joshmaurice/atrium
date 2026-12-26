@@ -4,7 +4,7 @@
 import { randomUUID } from 'node:crypto'
 import * as worldStore from './world-store.js'
 import { ensureHomeWorld, newWorldDocument } from './home-world.js'
-import { modelFileHash } from './model-files.js'
+import { modelFileHash, ownModelFile } from './model-files.js'
 
 /**
  * Validate the Origin header for CSRF / cross-origin protection.
@@ -963,6 +963,18 @@ async function handleModelFiles(req, res, url, { db, modelFiles, uploadLimiter }
     stream.on('error', () => res.destroy())
     res.on('close', () => stream.destroy())
     stream.pipe(res)
+    return true
+  }
+
+  const own = ownModelFile(url.pathname)
+  if (own) {
+    if (method !== (own.uses ? 'GET' : 'DELETE')) return false
+    if (!db || !modelFiles?.ready) { sendJSON(res, 503, { error: 'Uploads are not available on this server' }); return true }
+    if (method === 'DELETE' && !isOriginAllowed(req)) { sendJSON(res, 403, { error: 'Cross-origin request denied' }); return true }
+    const userId = resolveUserIdFromCookie(req, db)
+    if (!userId) { sendJSON(res, 401, { error: 'Not authenticated' }); return true }
+    const answer = own.uses ? modelFiles.uses(userId, own.sha256) : modelFiles.remove(userId, own.sha256) && { message: 'Deleted' }
+    sendJSON(res, answer ? 200 : 404, answer || { error: 'Model not found' })
     return true
   }
 

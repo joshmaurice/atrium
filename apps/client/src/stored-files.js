@@ -1,0 +1,150 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 Tony Parisi / Metatron Studio. See LICENSE in repo root.
+
+/**
+ * stored-files.js — "Your files" on the Model card (model-upload MU-D3): what this
+ * account has uploaded, to add again or to delete.
+ *
+ * Delete asks first, in the row, and says which worlds still show the file. Names
+ * are other people's text as far as this page knows: `textContent` only.
+ */
+
+import { MODELS_PATH, UPLOAD_TEXT } from './model-upload.js'
+
+const mb = (bytes) => `${(bytes / (1024 * 1024)).toFixed(1)} MB`
+
+async function ask(path, { method = 'GET', fetchFn }) {
+  try {
+    const res = await fetchFn(path, { method, cache: 'no-store' })
+    const body = await res.json().catch(() => null)
+    if (res.ok) return { ok: true, body }
+    return { ok: false, status: res.status, message: res.status === 401 ? UPLOAD_TEXT.signedOut : body?.error ?? 'The server didn’t answer. Try again.' }
+  } catch { return { ok: false, message: 'The server didn’t answer. Try again.' } }
+}
+
+/** What Delete asks. `here`: the world on screen shows it. */
+export function deleteQuestion({ worlds = [], others = 0 } = {}, here = false) {
+  const places = worlds.length > 3 ? [...worlds.slice(0, 2), `${worlds.length - 2} more of your worlds`] : [...worlds]
+  if (here && worlds.length === 0) places.push('this world')
+  if (others > 0) places.push(others === 1 ? 'someone else’s world' : `${others} other people’s worlds`)
+  if (places.length === 0) return 'Delete this file? No world uses it.'
+  const list = places.length === 1 ? places[0] : `${places.slice(0, -1).join(', ')} and ${places.at(-1)}`
+  return `Still used in ${list}. It will stop showing there. Delete it?`
+}
+
+/**
+ * @param {object} args
+ * @param {{ toggle: object, box: object }} args.elements
+ * @param {object} args.deps
+ * @param {(file: object) => void} args.deps.use          "Add" on a row
+ * @param {(file: object) => boolean} [args.deps.usedHere]
+ * @param {(tag: string) => object} [args.deps.createElement]
+ * @param {typeof fetch} [args.deps.fetchFn]
+ */
+export function createStoredFiles({ elements, deps }) {
+  const create = deps.createElement ?? ((tag) => document.createElement(tag))
+  const fetchFn = deps.fetchFn ?? ((...args) => globalThis.fetch(...args))
+  const state = { shown: false, open: false, busy: false, list: null, message: '', asking: null }
+  let turn = 0   // a late answer to a closed or reloaded list changes nothing
+
+  function el(tag, text, className, onClick) {
+    const e = create(tag)
+    if (text) e.textContent = text
+    if (className) e.className = className
+    if (onClick) { e.type = 'button'; e.addEventListener('click', onClick); e.disabled = state.busy }
+    return e
+  }
+
+  function row(file) {
+    const r = el('div', '', 'sf-row')
+    const said = el('span', '', 'sf-name')
+    said.append(el('span', file.name), el('span', ` ${mb(file.bytes)}`, 'sf-size'))
+    if (state.asking?.sha256 !== file.sha256) {
+      r.append(said, el('button', 'Use', 'sf-use', () => { shut(); deps.use(file) }), el('button', 'Delete…', 'sf-delete', () => askDelete(file)))
+      return r
+    }
+    r.append(said)
+    r.append(el('div', state.asking.question, 'sf-ask'))
+    if (state.asking.ready) r.append(el('button', 'Delete', 'sf-yes', () => remove(file)))
+    r.append(el('button', 'Keep', 'sf-no', () => { turn += 1; state.asking = null; render() }))
+    return r
+  }
+
+  function render() {
+    elements.toggle.style.display = state.shown ? '' : 'none'
+    elements.toggle.disabled = state.busy
+    elements.toggle.textContent = state.open ? 'Hide your files' : 'Your files…'
+    elements.toggle.setAttribute('aria-expanded', String(state.open))
+    elements.box.style.display = state.open ? '' : 'none'
+    if (!state.open) { elements.box.replaceChildren(); return }
+    const parts = []
+    if (state.message) parts.push(el('div', state.message, 'sf-message'))
+    if (state.list) {
+      parts.push(el('div', state.list.files.length === 0 ? 'Nothing uploaded yet.' : `${mb(state.list.usedBytes)} of ${Math.round(state.list.limitBytes / (1024 * 1024))} MB used`, 'sf-total'))
+      const rows = el('div', '', 'sf-rows')
+      rows.append(...state.list.files.map(row))
+      parts.push(rows)
+    }
+    elements.box.replaceChildren(...parts)
+  }
+
+  async function load() {
+    const mine = ++turn
+    if (!state.list) state.message = 'Loading…'
+    render()
+    const got = await ask(MODELS_PATH, { fetchFn })
+    if (mine !== turn) return
+    state.message = got.ok ? '' : got.message
+    if (got.ok) state.list = got.body
+    render()
+  }
+
+  async function askDelete(file) {
+    const mine = ++turn
+    state.message = ''
+    state.asking = { sha256: file.sha256, question: 'Looking for worlds that use it…', ready: false }
+    render()
+    const got = await ask(`${MODELS_PATH}/${file.sha256}/uses`, { fetchFn })
+    if (mine !== turn) return
+    state.asking = got.ok
+      ? { sha256: file.sha256, question: deleteQuestion(got.body, deps.usedHere?.(file) === true), ready: true }
+      : { sha256: file.sha256, question: got.message, ready: false }
+    render()
+  }
+
+  async function remove(file) {
+    const mine = ++turn
+    state.asking = { ...state.asking, question: 'Deleting…', ready: false }
+    render()
+    const got = await ask(`${MODELS_PATH}/${file.sha256}`, { method: 'DELETE', fetchFn })
+    if (mine !== turn) return
+    state.asking = null
+    if (!got.ok && got.status !== 404) { state.message = got.message; render(); return }
+    await load()
+  }
+
+  function shut() {
+    turn += 1
+    Object.assign(state, { open: false, list: null, message: '', asking: null })
+    render()
+  }
+
+  elements.toggle.addEventListener('click', () => {
+    if (state.open) { shut(); return }
+    state.open = true
+    load()
+  })
+  render()
+
+  return {
+    /** The Model form's say, at each of its renders: is there a list to offer, and is it busy? */
+    sync({ shown, busy }) {
+      if (shown === state.shown && busy === state.busy) return
+      state.shown = shown
+      state.busy = busy
+      if (!shown) shut()
+      else render()
+    },
+    get isOpen() { return state.open },
+  }
+}

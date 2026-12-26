@@ -198,6 +198,31 @@ describe('uploaded models', () => {
     assert.equal(head.raw.length, 0)
   })
 
+  check('delete: only one’s own, from this origin; the file goes with its last owner, and the space comes back', async () => {
+    const body = glb(60 * KiB), path = `/api/models/${sha(body)}`
+    await upload(users.ann, body); await upload(users.bob, body)
+    assert.equal((await call('DELETE', path)).status, 401)
+    assert.equal((await call('DELETE', path, { user: users.ann, headers: { Origin: 'https://evil.example' } })).status, 403)
+    assert.equal((await call('DELETE', path, { user: users.ann })).status, 200)
+    assert.equal((await call('DELETE', path, { user: users.ann })).status, 404)
+    assert.equal((await call('GET', `${path}.glb`)).status, 200, 'bob still has it')
+    assert.equal((await upload(users.ann, glb(60 * KiB, 1))).status, 201, 'ann has room again')
+    assert.equal((await call('DELETE', path, { user: users.bob })).status, 200)
+    assert.equal((await call('GET', `${path}.glb`)).status, 404)
+    assert.equal(stored().length, 1)
+  })
+
+  check('uses: one’s own worlds by name, others’ only counted, and only for one’s own file', async () => {
+    const { json } = await upload(users.ann, glb())
+    const world = (owner, slug, name, doc) => db.database.prepare('INSERT INTO worlds (id, owner_user_id, slug, name, document, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)').run(randomUUID(), owner.id, slug, name, doc, 'x', 'x')
+    const doc = JSON.stringify({ nodes: [{ extras: { atrium: { model: { url: json.url } } } }] })
+    world(users.ann, 'home', 'Home', doc); world(users.ann, 'bare', 'Bare', '{}'); world(users.bob, 'secret', 'Bob’s secret', doc)
+    const got = await call('GET', `/api/models/${json.sha256}/uses`, { user: users.ann })
+    assert.deepEqual(got.json, { worlds: ['Home'], others: 1 })
+    assert.equal((await call('GET', `/api/models/${json.sha256}/uses`, { user: users.bob })).status, 404)
+    assert.equal((await call('GET', `/api/models/${json.sha256}/uses`)).status, 401)
+  })
+
   check('a restart clears unfinished files and keeps the rest; a missing file is put back by uploading it again', async () => {
     const body = glb(900)
     const { json } = await upload(users.ann, body)

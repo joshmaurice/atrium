@@ -971,8 +971,20 @@
   #add-card #library-tiles .lg-tile img { height: 60px; }
   @media (pointer: coarse) {
     #add-card #model-form button, #add-card #library-cancel { min-height: 40px; padding: 4px 18px; font-size: 14px; }
-    #add-card #model-pin-row { padding: 8px 0; font-size: 13px !important; }
+    #add-card #model-form #model-stored button { padding: 4px 10px; font-size: 13px; }
+    #add-card #model-stored { font-size: 13px; }
+    #add-card :is(#model-pin-row, #model-shrink-row) { padding: 8px 0; font-size: 13px !important; }
   }
+  /* model-upload — Your files (stored-files.js) */
+  #model-shrink-row { display: block; }   /* a line of its own */
+  #model-stored { font-size: 11px; color: #94a3b8; margin-bottom: 8px; }
+  #model-stored .sf-rows { max-height: max(90px, min(32vh, 240px)); overflow-y: auto; overscroll-behavior: contain; }
+  #model-stored .sf-row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 6px 0; border-top: 1px solid #333; }
+  #model-stored .sf-total { padding-bottom: 6px; }
+  #model-stored .sf-name { flex: 1 1 90px; min-width: 0; color: #e2e8f0; overflow-wrap: anywhere; }
+  #model-stored .sf-size { color: #94a3b8; white-space: nowrap; }
+  #model-stored .sf-ask { flex: 1 0 100%; color: #f0ad4e; }
+  #model-stored .sf-message { color: #f0ad4e; padding-bottom: 6px; }
   /* object-sections §30 — Behaviour, out of the Edit panel (behavior-card.js): its settings, or the importer */
   #behavior-card[data-view="settings"] #ep-import-panel,
   #behavior-card[data-view="import"] .ac-body > :not(#ep-import-panel) { display: none !important; }
@@ -1224,6 +1236,9 @@
         <span id="model-file-name" style="font-size:11px;color:#e2e8f0;overflow-wrap:anywhere;display:none"></span>
         <input type="file" id="model-file-input" aria-label="Model file" tabindex="-1" style="display:none" />
       </div>
+      <button id="model-stored-btn" type="button" aria-expanded="false" aria-controls="model-stored" style="display:none;margin-bottom:6px">Your files…</button>
+      <div id="model-stored" style="display:none"></div>
+      <label id="model-shrink-row" style="display:none;font-size:11px;margin-bottom:6px"><input type="checkbox" id="model-shrink-check" checked /> Smaller textures (a world holds more)</label>
       <div id="model-privacy" style="color:#94a3b8;font-size:11px;margin-bottom:6px"></div>
       <div style="display:flex;gap:6px;align-items:center;margin-bottom:6px">
         <button id="model-check-btn">Check</button>

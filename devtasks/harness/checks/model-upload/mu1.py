@@ -103,11 +103,11 @@ with sync_playwright() as p:
     # refusals
     pg.evaluate('window.__objectHalo_.close()'); open_card(pg)
     bad = f'{ROOT}/bad.zip'; open(bad, 'wb').write(b'PK\x03\x04nothing')
-    choose(pg, bad, 'Zip'); c = pg.evaluate(CARD)
-    check('a zip is refused in words', 'Zip' in (c['error'] or '') and not c['save'] and c['inView'] and not c['status'], c); shot(pg, 'zip')
-    big = f'{ROOT}/big.glb'; open(big, 'wb').write(b'glTF' + bytes(26 * 1024 * 1024))
+    choose(pg, bad, 'zip'); c = pg.evaluate(CARD)
+    check('a broken zip is refused in words', 'damaged' in (c['error'] or '') and not c['save'] and c['inView'] and not c['status'], c); shot(pg, 'zip')
+    big = f'{ROOT}/big.glb'; open(big, 'wb').write(b'glTF' + bytes(101 * 1024 * 1024))
     choose(pg, big, 'MB'); c = pg.evaluate(CARD)
-    check('one over 25 MB is refused with its size', '26.0 MB' in (c['error'] or ''), c)
+    check('one too big to open is refused with its size', '101.0 MB' in (c['error'] or ''), c)
 
     # Cancel while it is on its way
     held = []; pg.route('**/api/models?*', lambda r: held.append(r))

@@ -52,7 +52,8 @@ DEV acceptance.
     the planet; every other check opens `?bars=classic`** (the old bars), as
     `h.py`'s `Page` does by default. A harness root set up before halos-1 has
     the old `h.py`: copy the new one into `$HARNESS_ROOT/harness/`.
-  - `checks/model-upload/mu1.py`: a model file from the device, on
+  - `checks/model-upload/mu1.py`, `mu2.py`: a model file from the device; zips,
+    smaller models and Your files. On
     `checks/signin-sync/authserver.mjs` with `HOOKS=1` (`PREBRIEF-model-upload.md`).
   - `checks/undo-hold/h1.py`: the stuck drag-rule hold after an Undo
     (`PREBRIEF-undo-hold.md` §2.3). It runs on `signin-sync/authserver.mjs`

@@ -1,7 +1,8 @@
 # Pre-brief: model upload (round "model-upload", MU)
 
-**Draft 0.2, 2026-12-25. The operator accepted all five recommendations (§4). Part 1 (`.glb`) is built, not yet on DEV (§9).
-Next: his try of part 1 on DEV; then part 2, Your files and `.zip`.**
+**Draft 0.3, 2026-12-25. Part 1 (`.glb`) is on DEV (`8327930`) and the operator has uploaded one. Part 2 (§10: zips, smaller models,
+Your files with Delete) is built, not yet on DEV. He agreed the order: zips and shrinking, then Your files.
+Next: his try on DEV; Claude Duet's fresh check; a backup for the uploaded files; then MAIN and PROD.**
 Branch `claude/model-upload`, from `claude/object-sections` at `b92e33c` (code the same as
 DEV, MAIN and PROD at `bfce00b`). Facts below were read in the code at that commit, except where marked.
 
@@ -116,3 +117,16 @@ Uploading skies, avatars or images; FBX and OBJ; Draco, meshopt and KTX2 (still 
   kind. Fixed: the kind is checked before the size. (Not yet on DEV.)
 - **For part 3:** that dog's glTF download is 33.6 MB, with about 423,000 vertices and only about 9 MB of textures. Smaller textures alone may not bring such a model
   under 25 MB; packing its shapes more tightly would be needed too.
+
+## 10. Part 2 as built (the old parts 2 and 3 together)
+- **Zips** (`zip-read.js`): the first `.glb`, else the `.gltf` nearest the top with its files, made into one `.glb`. A missing file is named; a zip with no
+  glTF says what it does hold. Up to 100 MB to open and 200 MB unpacked, enforced while unpacking.
+- **Smaller** (`model-shrink.js`), in this order and no further than needed: textures over 1024 become 1024 (the card's box, on by default); if still
+  over 25 MB, normals, texture positions, colours and weights in fewer bits (`KHR_mesh_quantization`); if still over, solid PNGs become JPEG.
+  **Points keep full precision,** so nothing moves and no seam opens. A `.glb` that needs none of this keeps its own bytes.
+- **Measured:** a stand-in for the dog (476,100 points, two 2048 textures) went from 31.6 to 21.4 MB, in 2 to 5 s in the harness. The real dog hasn't been tried.
+- **Your files** (`stored-files.js`): Use, and Delete…, which asks and says where the file is used: his worlds by name, other people's only counted.
+  `GET /api/models/<sha256>/uses` and `DELETE /api/models/<sha256>`. "Used" is as the worlds were last saved, plus the world on screen.
+- **Known:** glTF-Transform drops extensions it doesn't know when it rewrites a model. Draco, meshopt and KTX2 are still refused, in a zip too.
+  Undo of a removed object whose file has since been deleted brings back an object that can't show.
+- **Checks:** `mu1.py` and `mu2.py` in three sizes; `model-upload.test.js`, `stored-files.test.js`, `model-files.test.js`.
