@@ -82,6 +82,22 @@ export function guestStartUrl(location) {
 }
 
 /**
+ * halo-small (Duet's N-1) — a world's address to give to someone: without the
+ * name and password a person may have typed into it. Otherwise exactly as it is.
+ * @param {string|null|undefined} url
+ * @returns {string|null}
+ */
+export function addressToShare(url) {
+  if (!url) return null
+  try {
+    const u = new URL(url)
+    if (!u.username && !u.password) return url
+    u.username = u.password = ''
+    return u.href
+  } catch { return url }
+}
+
+/**
  * Convert a WebSocket origin to its HTTP equivalent.
  *
  * Pure function — replaces ws:// with http:// or wss:// with https://

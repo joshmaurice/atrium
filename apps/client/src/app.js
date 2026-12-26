@@ -6,7 +6,7 @@ import { AtriumClient }          from '@atrium/client'
 import { LabelOverlay }          from './LabelOverlay.js'
 import { Stage, PointerInputBridge, initDocumentView, createSkyLoader, buildAvatarDescriptor, buildTeleporterDescriptor, buildPrimitiveDescriptor, setNodeVisible, applyVisibility, visibleHits } from '@atrium/renderer-three'
 import { register, login, logout, me } from './auth.js'
-import { computeWsUrl, guestStartUrl, buildWorldWsUrl, resolveWorldAddress, worldAddressKey, isValidDestination, shouldUseFileBase, sameOriginAsAccount } from './wsUrl.js'
+import { computeWsUrl, guestStartUrl, addressToShare, buildWorldWsUrl, resolveWorldAddress, worldAddressKey, isValidDestination, shouldUseFileBase, sameOriginAsAccount } from './wsUrl.js'
 import { createTeleportTrigger, TELEPORT_TRIGGER_RADIUS, nearSpawn, padNearSpawn } from './teleport-trigger.js'
 import { isTeleporter, teleporterDestination, DESTINATION_FIELD } from './teleporter-marker.js'
 import { teleporterLabel, truncateMiddle } from './teleporter-label.js'
@@ -135,7 +135,7 @@ const hudPeersEl    = document.getElementById('hud-peers')
 const hudAddressEl  = document.getElementById('hud-address')   // halos-1
 const hudAddressRow = document.getElementById('hud-address-row')
 // halo-small B — the whole address, copied; `client` is made further down
-hudAddressRow?.append(createCopyAddress({ address: () => (client.connected ? client.wsUrl || currentWorldUrl || null : null) }))
+hudAddressRow?.append(createCopyAddress({ address: () => (client.connected ? addressToShare(client.wsUrl || currentWorldUrl) : null) }))
 const hudHintEl     = document.getElementById('hud-hint')
 // touch-nav T4 — the stick, its knob, the first-person button and the gesture state
 const touchStickEl  = document.getElementById('touch-stick')
@@ -340,7 +340,7 @@ async function handleAuthSubmit() {
  * signed in. Through the one connect path (its guard included), with what the
  * world list's Load sends; a failure reads as Load's does.
  */
-function reconnectSignedIn(wsUrl, user) {
+function reconnectSignedIn(wsUrl, user, { onFail = null } = {}) {
   hideTeleportFailurePanel()
   showOverlay('Connecting to world…')
   return trackConnect(wsUrl, {
@@ -350,6 +350,7 @@ function reconnectSignedIn(wsUrl, user) {
     onError: (msg, err) => {
       const reason = codeToReason(err?.code || null)
       wbError.textContent = 'Load failed: ' + (reason || msg)
+      onFail?.()
     },
   }).then((outcome) => {
     if (outcome?.status === 'superseded') return
@@ -1389,12 +1390,14 @@ avatar.on('avatar:peer-added', ({ displayName, nodeName, node }) => {
   console.log(`[app] Peer joined: ${displayName} (${avatar.peerCount} peer${avatar.peerCount === 1 ? '' : 's'})`)
   labels.addLabel(nodeName, displayName, node)
   updateHud()
+  refreshHalos()   // `som:add` came before this was known to be a person (Duet's S-1)
 })
 
 avatar.on('avatar:peer-removed', ({ displayName, nodeName }) => {
   console.log(`[app] Peer left: ${displayName} (${avatar.peerCount} peer${avatar.peerCount === 1 ? '' : 's'})`)
   labels.removeLabel(nodeName)
   updateHud()
+  refreshHalos()
 })
 
 // Live property updates on the selected node, and world-info panel for document extras
@@ -3738,7 +3741,7 @@ function haloAdd() {
 /** The sky's item: the panel's own select, read as it is now. Null with nothing to choose. */
 function haloSky() {
   if (!canAddHere() || !epSky || epSky.options.length < 2) return null
-  return { now: epSky.value === SKY_CUSTOM ? 'one that isn’t in the list' : epSky.selectedOptions[0]?.textContent ?? 'None', enabled: modes.edit ? !epSky.disabled : !editDispatchBlocked() }   // the select itself waits for Edit
+  return { now: epSky.value === SKY_CUSTOM ? 'one that isn’t in the list' : epSky.selectedOptions[0]?.textContent ?? 'None', enabled: skyPicker?.waiting == null }   // the picker's own rule but for Edit (Duet's S-2)
 }
 
 /** §33 — what a tap in the view can't select, empty groups aside (they are in Add): lights, cameras. */
@@ -4724,7 +4727,8 @@ client.on('som:reparent', ({ nodeName }) => {
 })
 // harness c5: another tab's add, remove or rename refreshes the Empty groups at
 // once (its own refreshEditActions only follows this tab's answers)
-for (const ev of ['som:add', 'som:remove', 'som:rename']) client.on(ev, () => { structureStamp += 1; emptyKey = unseenItem = null; refreshEmptyGroups(); refreshHalos() })
+// (the halos once for a whole added tree: Duet's N-2)
+for (const ev of ['som:add', 'som:remove', 'som:rename']) client.on(ev, (e) => { structureStamp += 1; emptyKey = unseenItem = null; refreshEmptyGroups(); if (!e?.root || e.root === e.nodeName) refreshHalos() })
 // a set that can change bareness (a mesh, a model, a node's extras) refreshes the list
 client.on('som:set', ({ path }) => {
   if (typeof path === 'string' && (path === 'extras' || path.startsWith('extras.atrium.model') || path === 'mesh')) { emptyKey = unseenItem = null; refreshEmptyGroups() }
@@ -6454,6 +6458,7 @@ epLibrary?.addEventListener('click', () => {
  * and recreate the select on every `som:set`.
  */
 let skyOptionsBuiltKey = null
+let skyWaited = false   // what the planet's Sky was last told
 
 function renderSkySelect({ value, options, custom, enabled }) {
   if (!epSky) return
@@ -6481,6 +6486,9 @@ function renderSkySelect({ value, options, custom, enabled }) {
   }
   if (epSky.value !== value) epSky.value = value
   if (epSky.disabled !== !enabled) epSky.disabled = !enabled
+  // with Edit off the select stays disabled, but the planet's Sky follows the wait
+  const waits = skyPicker?.waiting != null
+  if (waits !== skyWaited) { skyWaited = waits; refreshHalos() }
 }
 
 function renderSkyStatus(text) {
@@ -6584,7 +6592,7 @@ function haloState() {
     clipboardName: clipboard?.descriptor?.name ?? null,
     worldName: hudWorldEl.textContent.replace(/^World:\s*/, '') || null,
     worldAddress: (client.wsUrl || currentWorldUrl) ? readableAddress(client.wsUrl || currentWorldUrl) : null,
-    worldUrl: client.wsUrl || currentWorldUrl || null,   // halo-small B: what is copied
+    worldUrl: addressToShare(client.wsUrl || currentWorldUrl),   // halo-small B: what is copied
   }
 }
 
@@ -6596,7 +6604,7 @@ function commonsUrl() {
 
 /** halo-small D — nothing in the world but the ground it was made with, and whoever is here. */
 function worldEmpty() {
-  return !!client.som && client.som.nodes.every((n) => n.name === 'Ground' || underOrIs(n, isEditExcluded))
+  return !!client.som && client.som.nodes.every((n) => (n.name === 'Ground' && isEmptyGroup(n)) || underOrIs(n, isEditExcluded))
 }
 
 /**
@@ -6681,7 +6689,12 @@ function goHome() {
 function goCommons() {
   const url = commonsUrl()
   if (!url || commonsReason(haloState())) return
-  reconnectSignedIn(url, currentUser ?? {})
+  reconnectSignedIn(url, currentUser ?? {}, {
+    // Duet's N-3 — the reason shows above the icons for a visitor too; this is the
+    // planet's red dot. A moment later, as `autoConnectToCommons` does: the socket's
+    // own answer comes after this one.
+    onFail: () => setTimeout(() => { if (!client.connected && haloConnection === 'disconnected') setConnectionState('error') }, 300),
+  })
 }
 
 // ── halos-2: the object halo's side of the app (PREBRIEF-halos-2.md) ────────

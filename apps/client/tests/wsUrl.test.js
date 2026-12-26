@@ -499,3 +499,11 @@ describe('worldAddressKey', () => {
     assert.equal(worldAddressKey('/worlds/me/a', null), null)
   })
 })
+
+import { addressToShare } from '../src/wsUrl.js'
+
+test('addressToShare (halo-small N-1): as it is, but never with a name and password', () => {
+  for (const u of ['wss://ewwb.dev/', 'wss://ewwb.dev/worlds/me/%E6%9D%B1', 'wss://ewwb.dev']) assert.equal(addressToShare(u), u)
+  assert.equal(addressToShare('wss://me:secret@ewwb.dev/worlds/me/home'), 'wss://ewwb.dev/worlds/me/home')
+  assert.equal(addressToShare(''), null); assert.equal(addressToShare(null), null)
+})

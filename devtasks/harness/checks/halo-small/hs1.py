@@ -25,6 +25,7 @@ def check(label, ok, seen=''):
     if not ok: fails.append(label)
 def shot(pg, name): n[0] += 1; pg.screenshot(path=f'{SHOTS}/{SIZE}-{n[0]:02d}-{name}.png')
 def press(pg, sel): (pg.tap if TOUCH else pg.click)(sel); time.sleep(0.5)
+def DOT(pg): return pg.get_attribute('#halo-planet .halo-badge', 'data-state')
 def arc(pg, i): press(pg, f'#halo-arc .halo-item[data-id="{i}"]')
 def at(pg, url): pg.wait_for_function('(u) => atriumClient.connected && atriumClient.som && atriumClient.wsUrl.replace(/\\/$/, "") === u', arg=url, timeout=15000); time.sleep(1)
 ARC = "[...document.querySelectorAll('#halo-arc .halo-item')].map(b => b.dataset.id)"
@@ -84,6 +85,12 @@ with sync_playwright() as p:
     pg.keyboard.press('Escape'); time.sleep(0.3)
     check('closed: the bubbles are back', len(pg.evaluate(HINTS)) == 2)
 
+    # S-1 — someone else in the empty home: the same account in another browser
+    c2 = br.new_context(ignore_https_errors=True, **VIEW); c2.add_cookies(ctx.cookies()); g2 = c2.new_page()
+    g2.goto(A + '/apps/client/local.html'); g2.wait_for_function('window.atriumClient && window.__halos', timeout=30000); at(g2, HOME); time.sleep(1)
+    check('someone arrives: the bubbles stay', len(pg.evaluate(HINTS)) == 2 and 'Peers: 1' in pg.text_content('#hud'), (pg.evaluate(HINTS), pg.text_content('#hud')))
+    c2.close(); time.sleep(1.5); check('and leaves: they stay', len(pg.evaluate(HINTS)) == 2, pg.evaluate(HINTS))
+
     # A — looking at a list and leaving changes nothing; choosing turns Edit on
     press(pg, '#halo-planet'); arc(pg, 'sky'); check('Sky’s list opens', pg.locator('.ohalo-choice').count() >= 1); shot(pg, 'sky')
     pg.keyboard.press('Escape'); pg.keyboard.press('Escape'); time.sleep(0.3)
@@ -114,10 +121,17 @@ with sync_playwright() as p:
     press(pg, '#halo-gear'); check('dimmed there', pg.is_disabled('.halo-item[data-id="commons"]')); arc(pg, 'home'); at(pg, HOME); check('and Home goes back', True)
     # a guest elsewhere
     g = br.new_context(ignore_https_errors=True, **VIEW).new_page(); g.on('pageerror', lambda e: errs.append(str(e)))
+    g.add_init_script("{ const W = WebSocket; window.WebSocket = class extends W { constructor(u, p) { super(window.__down ? 'wss://127.0.0.1:9' : u, p) } } }")
     g.goto(A + '/apps/client/local.html?connect=manual'); g.wait_for_function('window.atriumClient && window.__halos', timeout=30000); time.sleep(0.5)
     check('nothing to copy when not in a world', not g.is_visible('.copy-address-btn'))
     press(g, '#halo-gear'); arc(g, 'goto'); g.fill('#wsUrl', f'{W}/worlds/{USER}/shed'); press(g, '#connectBtn'); at(g, f'{W}/worlds/{USER}/shed')
     press(g, '#halo-gear'); arc(g, 'commons'); at(g, W); check('a guest gets back from another world too', True)
+    # N-3 — the commons can't be reached
+    press(g, '#halo-gear'); arc(g, 'goto'); g.fill('#wsUrl', f'{W}/worlds/{USER}/shed'); press(g, '#connectBtn'); at(g, f'{W}/worlds/{USER}/shed')
+    g.evaluate('window.__down = true')
+    if not g.evaluate(ARC): press(g, '#halo-gear')
+    arc(g, 'commons'); time.sleep(3)
+    check('a failed Commons says so, to a guest too, with the red dot', g.is_visible('text=Load failed') and DOT(g) == 'error', DOT(g)); shot(g, 'failed')
     check('no page errors', not errs, errs)
     br.close()
 print(f'\n{SIZE}: {len(fails)} failed'); sys.exit(1 if fails else 0)

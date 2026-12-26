@@ -146,12 +146,23 @@ describe('Lights…', () => {
     const b = app(); b.env.modes.edit = false; b.addRun('unseen', sun); assert.deepEqual([b.env.modes.edit, b.log.picked, b.log.errors], [false, [], []])
   })
   test('halo-small D: a home is empty with only its ground and whoever is here', () => {
-    const me = node('User-1'), empty = (nodes) => run(['worldEmpty', 'underOrIs'], { client: { som: nodes && { nodes } }, isEditExcluded: (n) => n === me }).worldEmpty()
+    const me = node('User-1'), empty = (nodes) => run(['worldEmpty', 'underOrIs'], { client: { som: nodes && { nodes } }, isEditExcluded: (n) => n === me, isEmptyGroup: (n) => !n.mesh }).worldEmpty()
     assert.equal(empty([node('Ground'), me, node('head', { parent: me })]), true)
     assert.equal(empty([node('Ground'), me, node('crate')]), false); assert.equal(empty(null), false)
+    assert.equal(empty([node('Ground', { mesh: {} })]), false, 'something renamed Ground (Duet’s N-4)')
+  })
+  test('halo-small S-1: a visitor is looked at again once known to be one', () => {
+    for (const ev of ['avatar:peer-added', 'avatar:peer-removed']) { const at = code.slice(code.indexOf(`avatar.on('${ev}'`)); assert.match(at.slice(0, at.indexOf('\n})')), /refreshHalos\(\)/) }
+  })
+  test('halo-small S-2: Sky waits for its own write alone, Edit on or off', () => {
+    const epSky = { value: 'a', options: [1, 2], selectedOptions: [{ textContent: 'A' }], disabled: true }
+    const env = { modes: { edit: false }, canEditNow: () => true, epSky, SKY_CUSTOM: 'custom', skyPicker: { waiting: null } }
+    const { haloSky } = run(['canAddHere', 'haloSky'], env)
+    assert.deepEqual(haloSky(), { now: 'A', enabled: true }); env.skyPicker.waiting = 4; assert.equal(haloSky().enabled, false)
+    env.modes.edit = true; assert.equal(haloSky().enabled, false); env.modes.edit = false; env.canEditNow = () => false; assert.equal(haloSky(), null)
   })
   test('looked for again when something is added, removed, renamed, moved to another group or given a mesh', () => {
-    assert.match(code, /for \(const ev of \['som:add', 'som:remove', 'som:rename'\]\) client\.on\(ev, \(\) => \{[^}]*unseenItem = null/)
+    assert.match(code, /for \(const ev of \['som:add', 'som:remove', 'som:rename'\]\) client\.on\(ev, \(e\) => \{[^}]*unseenItem = null/)
     assert.match(code, /path === 'mesh'\)\) \{ emptyKey = unseenItem = null/)
     const moved = code.slice(code.indexOf("client.on('som:reparent'")); assert.match(moved.slice(0, moved.indexOf('\n})')), /unseenItem = null/)
   })

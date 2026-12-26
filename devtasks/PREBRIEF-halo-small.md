@@ -24,9 +24,19 @@ A sky alone doesn't count as something.
 **Tests:** `halo-model.test.js`, `panel-wiring.test.js`, `copy-address.test.js`; in a browser, `harness/checks/halo-small/hs1.py`
 (`phone`, `small`, `landscape`, `desktop`).
 
-**State, 2026-12-26:** `e6a59f8` is on DEV and the operator has tried it. Client tests 2,379 pass, 1 skipped. `hs1.py` passes at all four sizes;
-`h1.py phone` and `os8.py phone` pass, both brought up to date. Next: Duet's fresh check (`OUTSIDE-REVIEW-PROMPT-halo-small.md`), fixes, DEV
-again, MAIN and PROD.
+**State, 2026-12-26:** the operator tried `e6a59f8` on DEV. Claude Duet's fresh check of it is done (below) and its fixes are in. Client tests 2,383 pass, 1 skipped;
+`hs1.py` passes at all four sizes and `h1.py phone` and `os8.py phone` pass. Next: DEV again, MAIN and PROD.
+
+## Claude Duet's fresh check of `e6a59f8`
+
+No must-fix. The report: `claude.ai/artifact/V5Wz8QTE7tWPJQmM4xkJtf` (a web page).
+- **S-1** a visitor arriving hid the bubbles, as `som:add` comes before `peer:join`. Fixed: the halos are refreshed again when a person is known, and when one goes.
+- **S-2** Sky in the halo went by another rule than the select with Edit off. Fixed: the picker's own `waiting`, in both; the halo follows it with Edit off.
+- **N-1** a name and password typed into an address are left out of the copy (`addressToShare`). The other half stands: what is copied is pasted into Go to, not tapped.
+  A page address that opens a world would answer it; an idea for later, not decided.
+- **N-2** one refresh for a whole added tree. **N-4** Ground counts only while it is bare. **N-5** the "Copied" line stays in the page, unseen, so a screen reader hears it.
+- **N-3** mostly not so: a guest does see "Load failed…", above the icons (seen in a browser). The planet's red dot was missing; fixed.
+- **N-6** tests added for S-1, S-2, N-1 and N-4. The ones for `addRun` were already there (`panel-wiring.test.js`).
 
 ## The next round: Edit mode
 
