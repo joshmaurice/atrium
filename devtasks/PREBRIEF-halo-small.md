@@ -24,6 +24,16 @@ A sky alone doesn't count as something.
 **Tests:** `halo-model.test.js`, `panel-wiring.test.js`, `copy-address.test.js`; in a browser, `harness/checks/halo-small/hs1.py`
 (`phone`, `small`, `landscape`, `desktop`).
 
-**State, 2026-12-26:** built, for the operator to try on DEV. Client tests 2,379 pass, 1 skipped. `hs1.py` passes at all four sizes; `h1.py phone`
-passes; `os8.py phone` had one failure, its line saying Add waits for Edit, which A changes on purpose (the line is updated, not run again).
-Both older checks were brought up to date. Next: his DEV try, Duet's fresh check, MAIN and PROD.
+**State, 2026-12-26:** `e6a59f8` is on DEV and the operator has tried it. Client tests 2,379 pass, 1 skipped. `hs1.py` passes at all four sizes;
+`h1.py phone` and `os8.py phone` pass, both brought up to date. Next: Duet's fresh check (`OUTSIDE-REVIEW-PROMPT-halo-small.md`), fixes, DEV
+again, MAIN and PROD.
+
+## The next round: Edit mode
+
+From his DEV try: he set only a sky, and the bubbles stayed away until he pressed Done, "another example of the slight clunkiness" of Edit mode.
+He said OK to making it the next round. Proposed to him, details still to settle in a pre-brief: **if Edit came on by itself, it goes off by itself.**
+- **Sky:** Edit doesn't stay on.
+- **Adding or holding an object:** Edit lasts while the object is selected, and ends on a tap away.
+- **The Edit button:** stays on until Done, for arranging several things in a row.
+- **To work out:** Undo and Redo work only in Edit now, so they must stay for a while after a change; the tap that ends Edit must not set off a
+  behaviour or a teleporter, nor may a pad you are already standing on.
