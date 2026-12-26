@@ -111,7 +111,7 @@ const httpServer = createServer(createRequestHandler({
   db,
   auth,
   modelFiles: createModelFiles({ db, dir: modelFilesDir(dbPath), getWorldHost: (id) => registry.getWorldHost(id) }),
-  removeModel: (worldId, url) => registry.removeModel(worldId, url),
+  removeModel: (worldId, urls) => registry.removeModel(worldId, urls),
   defaultHostRef,
   getWorldHost: (id) => registry.getWorldHost(id),
   getRootWorldId: () => registry.getRootWorldId(),

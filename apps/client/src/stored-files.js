@@ -18,20 +18,21 @@ async function ask(path, { method = 'GET', fetchFn }) {
     const res = await fetchFn(path, { method, cache: 'no-store' })
     const body = await res.json().catch(() => null)
     if (res.ok) return { ok: true, body }
-    return { ok: false, status: res.status, message: res.status === 401 ? UPLOAD_TEXT.signedOut : body?.error ?? 'The server didn’t answer. Try again.' }
+    return { ok: false, status: res.status, body, message: res.status === 401 ? UPLOAD_TEXT.signedOut : body?.error ?? 'The server didn’t answer. Try again.' }
   } catch { return { ok: false, message: 'The server didn’t answer. Try again.' } }
 }
 
-/** What Delete asks. Objects in one's own worlds go with the file; other people's worlds aren't touched. */
-export function deleteQuestion({ worlds = [], others = 0 } = {}) {
-  const places = worlds.length > 3 ? [...worlds.slice(0, 2), `${worlds.length - 2} more of your worlds`] : worlds
-  const said = []
-  if (places.length > 0) {
-    said.push(`Still used in ${places.length === 1 ? places[0] : `${places.slice(0, -1).join(', ')} and ${places.at(-1)}`}. It will be deleted from there.`)
-  }
-  if (others > 0) said.push(`${others === 1 ? 'Someone else’s world uses' : `${others} other people’s worlds use`} it too. It will stop showing there.`)
-  if (said.length === 0) said.push('No world uses this file.')
-  return `${said.join(' ')} Delete it? This can’t be undone.`
+/**
+ * What Delete asks. Objects in one's own worlds go with the file. Other people's
+ * worlds aren't touched or looked into: a copy there may stop showing, or may not,
+ * if someone else has uploaded the same file.
+ */
+export function deleteQuestion(worlds = []) {
+  const names = worlds.map((w) => w.name)
+  const places = names.length > 3 ? [...names.slice(0, 2), `${names.length - 2} more of your worlds`] : names
+  const used = places.length === 0 ? 'None of your worlds uses this file.'
+    : `Still used in ${places.length === 1 ? places[0] : `${places.slice(0, -1).join(', ')} and ${places.at(-1)}`}. It will be deleted from there.`
+  return `${used} Copies in other people’s worlds may stop showing. Delete it? This can’t be undone.`
 }
 
 /**
@@ -61,13 +62,17 @@ export function createStoredFiles({ elements, deps }) {
     const said = el('span', '', 'sf-name')
     said.append(el('span', file.name), el('span', ` ${mb(file.bytes)}`, 'sf-size'))
     if (state.asking?.sha256 !== file.sha256) {
-      r.append(said, el('button', 'Use', 'sf-use', () => { shut(); deps.use(file) }), el('button', 'Delete…', 'sf-delete', () => askDelete(file)))
+      if (file.there === false) {   // its row came back from a backup without the file itself
+        said.append(el('div', 'The file itself is missing. Choose it from your device again to put it back.', 'sf-gone'))
+        r.append(said)
+      } else r.append(said, el('button', 'Use', 'sf-use', () => { shut(); deps.use(file) }))
+      r.append(el('button', 'Delete…', 'sf-delete', () => askDelete(file)))
       return r
     }
     r.append(said)
     r.append(el('div', state.asking.question, 'sf-ask'))
     if (state.asking.ready) r.append(el('button', 'Delete', 'sf-yes', () => remove(file)))
-    r.append(el('button', 'Keep', 'sf-no', () => { turn += 1; state.asking = null; render() }))
+    if (!state.asking.deleting) r.append(el('button', 'Keep', 'sf-no', () => { turn += 1; state.asking = null; render() }))
     return r
   }
 
@@ -108,20 +113,26 @@ export function createStoredFiles({ elements, deps }) {
     const got = await ask(`${MODELS_PATH}/${file.sha256}/uses`, { fetchFn })
     if (mine !== turn) return
     state.asking = got.ok
-      ? { sha256: file.sha256, question: deleteQuestion(got.body), ready: true }
+      ? { sha256: file.sha256, worlds: got.body.worlds, question: deleteQuestion(got.body.worlds), ready: true }
       : { sha256: file.sha256, question: got.message, ready: false }
     render()
   }
 
   async function remove(file) {
     const mine = ++turn
-    state.asking = { ...state.asking, question: 'Deleting…', ready: false }
+    const named = (state.asking.worlds ?? []).map((w) => w.id).join(',')
+    state.asking = { ...state.asking, question: 'Deleting…', ready: false, deleting: true }
     render()
-    const got = await ask(`${MODELS_PATH}/${file.sha256}`, { method: 'DELETE', fetchFn })
+    const got = await ask(`${MODELS_PATH}/${file.sha256}?worlds=${named}`, { method: 'DELETE', fetchFn })
     if (mine !== turn) return
+    if (got.status === 409 && got.body?.worlds) {   // it is used in more worlds than the question said: ask again
+      state.asking = { sha256: file.sha256, worlds: got.body.worlds, question: deleteQuestion(got.body.worlds), ready: true }
+      render()
+      return
+    }
     state.asking = null
-    if (!got.ok && got.status !== 404) { state.message = got.message; render(); return }
     await load()
+    if (!got.ok && got.status !== 404) { state.message = got.message; render() }
   }
 
   function shut() {

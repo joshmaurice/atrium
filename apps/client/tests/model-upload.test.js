@@ -10,6 +10,8 @@ import { createRequire } from 'node:module'
 import { deflateRawSync } from 'node:zlib'
 import { readModelFile as readFile, uploadModelFile, uploadProblem, findBeside, UPLOAD_TEXT } from '../src/model-upload.js'
 import { listZip, unzip } from '../src/zip-read.js'
+import { averageDown, encodePng } from '../src/model-shrink.js'
+import { inflateSync } from 'node:zlib'
 import { createModelForm, modelNameFromFile, FILE_NOTE, PRIVACY_NOTE } from '../src/model-form.js'
 
 function glb(json = { asset: { version: '2.0' } }) {
@@ -128,6 +130,59 @@ test('zip: one that expands past the limit, or lies about its size, is stopped',
   assert.throws(() => listZip(liar.subarray(0, 40)), { code: 'damaged' })
 })
 
+test('zip: N-5, old names, a comment that looks like an end, and a stored entry that lies', async () => {
+  const z = zip({ 'Xt.png': 'x' }), old = Buffer.from(z)
+  for (let i = 0; i < old.length - 1; i += 1) if (old[i] === 0x58 && old[i + 1] === 0x74) old[i] = 0x82   // é in code page 437
+  assert.equal(listZip(old)[0].path, 'ét.png')
+  assert.equal(listZip(zip({ 'ét.png': 'x' }))[0].path, 'ét.png', 'UTF-8, though it doesn’t say so')
+  const comment = Buffer.concat([Buffer.from('504b0506', 'hex'), Buffer.alloc(30, 1)]), noted = Buffer.concat([z, comment])
+  noted.writeUInt16LE(comment.length, z.length - 2)
+  assert.equal(listZip(noted).length, 1)
+  const liar = zip({ 'a.glb': 'abcdef' }, { store: true, claim: 3 })
+  await assert.rejects(unzip(liar, listZip(liar)[0], 100), { code: 'damaged' })
+})
+
+test('S-3: smaller by averaging keeps the colour where alpha is 0, and the PNG holds exactly that', async () => {
+  const px = new Uint8Array(4 * 4 * 4)
+  for (let i = 0; i < 16; i += 1) px.set([200, 100, i < 8 ? 40 : 60, i % 2 ? 0 : 255], i * 4)
+  const half = averageDown(px, 4, 4, 2, 2)
+  assert.deepEqual([...half.slice(0, 4)], [200, 100, 40, 128])
+  assert.deepEqual([...averageDown(px, 4, 4, 3, 3).slice(0, 3)], [200, 100, 40])
+  const clear = Uint8ClampedArray.from([250, 10, 20, 0, 1, 2, 3, 0, 9, 8, 7, 255, 4, 5, 6, 1]), file = Buffer.from(await encodePng(clear, 2, 2))
+  assert.equal(gltf.core.ImageUtils.getSize(file, 'image/png')[0], 2)
+  const raw = inflateSync(file.subarray(41, 41 + file.readUInt32BE(33))), back = []
+  for (let y = 0; y < 2; y += 1) for (let x = 0; x < 8; x += 1) back.push((raw[y * 9 + 1 + x] + (y ? back[x] : 0)) & 255)
+  assert.deepEqual(back, [...clear])
+})
+
+test('N-4: extensions that would go: a model that fits is left alone, one that doesn’t says so; normal maps are never JPEG', async () => {
+  const jpegs = []
+  const picture = async (b, t, o) => { if (o.jpeg) jpegs.push(b[25]); return o.jpeg ? { bytes: Buffer.from([0xff, 0xd8, 0xff, 0xd9]), mimeType: 'image/jpeg' } : { bytes: png(1024, 60000), mimeType: 'image/png' } }
+  const g = gltfFiles(300, { side: 2048, pictureBytes: 90000 })
+  g.json.extensionsUsed = ['VENDOR_thing']
+  const z = file('a.zip', gltfZip(g))
+  assert.match((await readModelFile(z, { picture })).note, /Left out: VENDOR_thing/)
+  const big = JSON.stringify({ asset: { version: '2.0' }, extensionsUsed: ['VENDOR_thing'], images: [{ uri: `data:image/png;base64,${png(2048).toString('base64')}` }] })
+  const own = glb(JSON.parse(big)), kept = await readModelFile(file('a.glb', own), { picture })
+  assert.ok(Buffer.from(kept.bytes).equals(own))
+  assert.match(kept.note, /textures stay as they are.*VENDOR_thing/)
+
+  const n = gltfFiles(300, { side: 512, pictureBytes: 60000 })
+  n.json.images.push({ uri: 'n.png' }); n.json.textures.push({ source: 1 }); n.json.materials[0].normalTexture = { index: 1 }
+  const out = await readModelFile(file('a.zip', gltfZip(n, { 'dog/n.png': png(512, 100) })), { picture, limitBytes: 40000 })
+  assert.equal(out.ok, true, out.message)
+  assert.deepEqual((await open(out.bytes)).getRoot().listTextures().map((t) => t.getMimeType()), ['image/jpeg', 'image/png'])
+})
+
+test('N-8: reading stops when the card has moved on', async () => {
+  const stop = new AbortController(); let made = 0
+  const picture = async () => { made += 1; stop.abort(); return { bytes: png(1024), mimeType: 'image/png' } }
+  const g = gltfFiles(300, { side: 2048 }); g.json.images.push({ uri: 'n.png' }); g.json.textures.push({ source: 1 }); g.json.materials[0].normalTexture = { index: 1 }
+  const got = await readModelFile(file('a.zip', gltfZip(g, { 'dog/n.png': png(2048) })), { picture, signal: stop.signal })
+  assert.equal(got.aborted, true)
+  assert.equal(made, 1)
+})
+
 test('findBeside: relative to the .gltf, any case; else the only file of that name', () => {
   const list = ['a/s.gltf', 'a/Tex/Wood.png', 'b/bark.png', 'c/x.png', 'd/x.png'].map((path) => ({ path }))
   const at = (uri) => findBeside(list, 'a/s.gltf', uri)?.path ?? null
@@ -223,6 +278,9 @@ test('uploadModelFile: a file already there is not sent, even with no space left
   const n = net({ list: { files: [{ sha256: f.sha256 }], usedBytes: 10, limitBytes: 10 } })
   assert.equal((await uploadModelFile(f, n)).ok, true)
   assert.equal(n.sent.length, 0)
+  const gone = net({ list: { files: [{ sha256: f.sha256, there: false }], usedBytes: 10, limitBytes: 10 }, answer: { sha256: f.sha256 }, status: 200 })
+  assert.equal((await uploadModelFile(f, gone)).ok, true)
+  assert.equal(gone.sent.length, 1, 'S-4: listed but missing, so it is sent')
   const full = net({ list: { files: [], usedBytes: 10, limitBytes: 10 } })
   assert.match((await uploadModelFile(f, full)).message, /0\.0 MB left/)
   assert.equal(full.sent.length, 0)

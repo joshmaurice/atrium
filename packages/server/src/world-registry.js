@@ -698,15 +698,19 @@ export function createWorldRegistry(opts = {}) {
   }
 
   /**
-   * model-upload §10.1 — take every object showing `url` out of a world, open or
+   * model-upload §10.1 — take every object showing one of `urls` out of a world, open or
    * not, and see it saved. A closed world is opened for it through the same
    * in-flight guard a join uses, so there is never a second copy of a world; it is
    * torn down again as usual. Tried again if the world was closing meanwhile.
    *
    * @returns {Promise<boolean>}  true once the saved world no longer names it
    */
-  async function removeModel(worldId, url) {
-    const read = () => db.database.prepare('SELECT id, owner_user_id, document, instr(document, ?) > 0 AS names FROM worlds WHERE id = ?').get(JSON.stringify(url), worldId)
+  async function removeModel(worldId, urls) {
+    const quoted = urls.map((u) => JSON.stringify(u))
+    const read = () => {
+      const row = db.database.prepare('SELECT id, owner_user_id, document FROM worlds WHERE id = ?').get(worldId)
+      return row && { ...row, names: quoted.some((u) => row.document.includes(u)) }
+    }
     for (let tries = 0; tries < 3; tries += 1) {
       const row = read()
       if (!row) return true   // the world itself is gone
@@ -726,9 +730,13 @@ export function createWorldRegistry(opts = {}) {
         host = hosts.get(worldId)
         if (!host) continue
       }
-      host.removeWhere((node) => node.extras?.atrium?.model?.url === url)
-      await coordinator.flushWorld(worldId, host)
-      if (host.sessions.size === 0 && host.getPreHelloSocketCount() === 0) scheduleTeardown(worldId)
+      if (host.mutationPolicy === 'read-only') return false   // never saved, so nothing may go from it
+      try {
+        host.removeWhere((node) => urls.includes(node.extras?.atrium?.model?.url))
+        await coordinator.flushWorld(worldId, host)
+      } finally {
+        if (host.sessions.size === 0 && host.getPreHelloSocketCount() === 0) scheduleTeardown(worldId)
+      }
       const after = read()
       if (!after || !after.names) return true
     }

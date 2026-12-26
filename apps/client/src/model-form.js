@@ -213,7 +213,7 @@ export function createModelForm({ elements, deps = {}, gate = null, name = 'mode
 
     const status = state.uploading ? `Uploading… ${Math.floor(state.uploading.fraction * 100)}%`
       : state.checking ? 'Checking…'
-        : state.result ? checkSummary(state.result, state.file?.was ?? null)
+        : state.result ? [checkSummary(state.result, state.file?.was ?? null), state.file?.note].filter(Boolean).join('. ')
           : state.problem ? problemText(state.problem)
             : ''
     show(elements.status, Boolean(status))
@@ -267,6 +267,7 @@ export function createModelForm({ elements, deps = {}, gate = null, name = 'mode
     const upload = state.uploading
     state.uploading = null
     state.file = null
+    state.chosen?.reading.abort()
     state.chosen = null
     upload?.controller.abort()
   }
@@ -281,11 +282,12 @@ export function createModelForm({ elements, deps = {}, gate = null, name = 'mode
     if (elements.url) elements.url.value = ''
     onUrlInput('')
     const generation = state.generation
-    state.chosen = { source: chosen, shrink, canShrink }
+    const reading = new AbortController()   // stops the reading when the card moves on
+    state.chosen = { source: chosen, shrink, canShrink, reading }
     state.checking = true
     render()
     let read
-    try { read = await deps.readFile(chosen, { shrink }) } catch { read = { ok: false, message: 'The file couldn’t be read.' } }
+    try { read = await deps.readFile(chosen, { shrink, signal: reading.signal }) } catch { read = { ok: false, message: 'The file couldn’t be read.' } }
     if (state.generation !== generation) return false
     state.checking = false
     state.chosen.canShrink = read.canShrink === true

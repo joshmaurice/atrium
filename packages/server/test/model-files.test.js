@@ -8,13 +8,13 @@ import { test, describe, beforeEach } from 'node:test'
 import assert from 'node:assert/strict'
 import { createServer, request } from 'node:http'
 import { createHash, randomUUID } from 'node:crypto'
-import { mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readdirSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createDb } from '../src/db.js'
 import * as auth from '../src/auth.js'
 import { createRequestHandler } from '../src/http-routes.js'
-import { createModelFiles, modelFileHash, cleanFileName, glbHeaderOk } from '../src/model-files.js'
+import { createModelFiles, modelFileHash, cleanFileName, glbHeaderOk, glbLayoutOk } from '../src/model-files.js'
 
 const KiB = 1024
 const LIMITS = { fileBytes: 64 * KiB, userBytes: 100 * KiB, totalBytes: 150 * KiB, minFreeBytes: 0 }
@@ -24,7 +24,7 @@ function glb(size = 200, seed = 0) {
   const b = Buffer.alloc(size, 0x20)
   b.writeUInt32LE(0x46546c67, 0); b.writeUInt32LE(2, 4); b.writeUInt32LE(size, 8)
   b.writeUInt32LE(size - 20, 12); b.writeUInt32LE(0x4e4f534a, 16)
-  b.write(`{"asset":{"version":"2.0"},"extras":${seed}}`, 20)
+  if (size >= 80) b.write(`{"asset":{"version":"2.0"},"extras":${seed}}`, 20)
   return b
 }
 const sha = (b) => createHash('sha256').update(b).digest('hex')
@@ -111,15 +111,47 @@ describe('uploaded models', () => {
     assert.deepEqual(stored(), [])
   })
 
-  check('too large: by its stated size, and by what arrives when no size is stated', async () => {
+  const chunkedUpload = (user, body) => upload(user, null, { headers: { 'Transfer-Encoding': 'chunked' }, send: (req) => { req.on('error', () => {}); req.end(body) } })
+  /** An upload that says `size`, sends `first` and then nothing. */
+  const held = (user, size, first = glb(size).subarray(0, 100)) => {
+    let answer, gone; const answered = new Promise((r) => { answer = r }), closed = new Promise((r) => { gone = r })
+    const req = request({ hostname: 'localhost', port, path: '/api/models', method: 'POST', headers: { Cookie: `atrium_auth_session=${user.session}`, 'Content-Length': size } }, (res) => { res.resume(); answer(res.statusCode) })
+    req.on('error', () => {}); req.on('close', gone); req.write(first)
+    return { req, answered, closed }
+  }
+  const pause = (ms) => new Promise((r) => setTimeout(r, ms))
+
+  check('too large, by its stated size', async () => {
     assert.equal((await upload(users.ann, glb(64 * KiB + 1))).status, 413)
-    const r = await upload(users.ann, null, {
-      headers: { 'Transfer-Encoding': 'chunked' },
-      send: (req) => { req.on('error', () => {}); req.write(glb(60 * KiB)); req.write(Buffer.alloc(8 * KiB)); req.end() },
-    })
-    assert.equal(r.status, 413)
     assert.deepEqual(stored(), [])
-    assert.equal(rows(), 0)
+  })
+
+  check('M-1: with no stated size it is refused before anything is written, whoever and however many', async () => {
+    const all = await Promise.all([users.ann, users.bob, users.ann, users.bob].map((u, i) => chunkedUpload(u, glb(60 * KiB, i))))
+    assert.deepEqual(all.map((r) => r.status), [411, 411, 411, 411])
+    assert.deepEqual(stored(), [])
+  })
+
+  check('M-1: what is on its way counts for everyone; and it comes back', async () => {
+    const more = [addUser('cat'), addUser('dan')]
+    const a = held(users.ann, 60 * KiB), b = held(users.bob, 60 * KiB)
+    await pause(60)
+    assert.equal((await upload(more[0], glb(40 * KiB))).status, 507, '160 of 150 KiB')
+    assert.equal((await upload(more[1], glb(20 * KiB))).status, 201)
+    a.req.destroy(); b.req.destroy(); await pause(80)
+    assert.equal((await upload(more[0], glb(40 * KiB))).status, 201)
+  })
+
+  check('S-2: a silent upload, and one that trickles, are ended and give their space back', async () => {
+    await stop(); await start({ ...LIMITS, idleMs: 150, bytesPerSecond: 50 * KiB })
+    const silent = held(users.ann, 60 * KiB), slow = held(users.bob, 60 * KiB)
+    const drip = setInterval(() => slow.req.write(Buffer.alloc(10)), 40)
+    assert.equal(await silent.answered, 408)
+    assert.equal(await slow.answered, 408)
+    clearInterval(drip)
+    await Promise.all([silent.closed, slow.closed]); await pause(30)
+    assert.deepEqual(stored(), [])
+    assert.equal((await upload(users.ann, glb(60 * KiB))).status, 201)
   })
 
   check('cut off midway: no file, no row, and the space is given back', async () => {
@@ -137,7 +169,9 @@ describe('uploaded models', () => {
   check('not a GLB, or one whose stated length is wrong', async () => {
     const wrong = glb(300); wrong.writeUInt32LE(299, 8)
     const old = glb(300); old.writeUInt32LE(1, 4)
-    for (const body of [Buffer.from('<html>hello, this is not a model</html>'), wrong, old, glb(300).subarray(0, 15)]) {
+    const bare = glb(300); bare.fill(0x20, 20)
+    const past = Buffer.from(glb(300)); past.write('{"asset":{"version":"2.0"},"buffers":[{"byteLength":99}]}', 20)
+    for (const body of [bare, past, Buffer.from('<html>hello, this is not a model</html>'), wrong, old, glb(300).subarray(0, 15)]) {
       const r = await upload(users.ann, body)
       assert.equal(r.status, 400)
       assert.match(r.json.error, /not a \.glb/)
@@ -174,15 +208,11 @@ describe('uploaded models', () => {
     assert.deepEqual(stored(), [])
   })
 
-  check('two at once cannot both pass the limit, with or without a stated size; a third waits', async () => {
+  check('two at once cannot both pass the limit; a third waits', async () => {
     const both = await Promise.all([upload(users.ann, glb(60 * KiB, 1)), upload(users.ann, glb(60 * KiB, 2))])
     assert.deepEqual(both.map((r) => r.status).sort(), [201, 409])
-    const chunked = (seed) => upload(users.bob, null, { headers: { 'Transfer-Encoding': 'chunked' }, send: (req) => { req.on('error', () => {}); req.end(glb(60 * KiB, seed)) } })
-    const more = await Promise.all([chunked(3), chunked(4)])
-    assert.deepEqual(more.map((r) => r.status).sort(), [201, 409])
-
     const slow = async function * () { await new Promise((r) => setTimeout(r, 50)); yield glb(100, 9) }
-    const three = await Promise.all([5, 6, 7].map(() => files.receive(users.ann.id, { body: slow(), name: 'x.glb' })))
+    const three = await Promise.all([5, 6, 7].map(() => files.receive(users.bob.id, { body: slow(), name: 'x.glb', declared: 100 })))
     assert.equal(three.filter((r) => r.reason === 'busy').length, 1)
   })
 
@@ -212,17 +242,6 @@ describe('uploaded models', () => {
     assert.equal(stored().length, 1)
   })
 
-  check('uses: one’s own worlds by name, others’ only counted, and only for one’s own file', async () => {
-    const { json } = await upload(users.ann, glb())
-    const world = (owner, slug, name, doc) => db.database.prepare('INSERT INTO worlds (id, owner_user_id, slug, name, document, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)').run(randomUUID(), owner.id, slug, name, doc, 'x', 'x')
-    const doc = JSON.stringify({ nodes: [{ extras: { atrium: { model: { url: json.url } } } }] })
-    world(users.ann, 'home', 'Home', doc); world(users.ann, 'bare', 'Bare', '{}'); world(users.bob, 'secret', 'Bob’s secret', doc)
-    const got = await call('GET', `/api/models/${json.sha256}/uses`, { user: users.ann })
-    assert.deepEqual(got.json, { worlds: ['Home'], others: 1 })
-    assert.equal((await call('GET', `/api/models/${json.sha256}/uses`, { user: users.bob })).status, 404)
-    assert.equal((await call('GET', `/api/models/${json.sha256}/uses`)).status, 401)
-  })
-
   check('a restart clears unfinished files and keeps the rest; a missing file is put back by uploading it again', async () => {
     const body = glb(900)
     const { json } = await upload(users.ann, body)
@@ -231,8 +250,21 @@ describe('uploaded models', () => {
     assert.deepEqual(stored(), [`${json.sha256}.glb`])
     rmSync(join(dir, `${json.sha256}.glb`))
     assert.equal((await call('GET', json.url)).status, 404)
+    assert.equal(files.list(users.ann.id).files[0].there, false, 'and the list says so')
     assert.equal((await upload(users.ann, body)).status, 200)
+    assert.equal(files.list(users.ann.id).files[0].there, true)
     assert.equal((await call('GET', json.url)).status, 200)
+  })
+
+  check('N-2: a file on no account isn’t served, and is cleared at a start once it is old', async () => {
+    const { json } = await upload(users.ann, glb())
+    db.database.prepare('DELETE FROM model_files').run()
+    assert.equal((await call('GET', json.url)).status, 404)
+    await stop(); await start()
+    assert.equal(stored().length, 1, 'a young one stays')
+    const old = new Date(Date.now() - 31 * 86400_000); utimesSync(join(dir, stored()[0]), old, old)
+    await stop(); await start()
+    assert.equal(stored().length, 0)
   })
 
   check('a folder that cannot be made turns uploads off, not the server', async () => {
@@ -252,4 +284,10 @@ test('the helpers', () => {
   assert.equal([...cleanFileName('x'.repeat(500))].length, 200)
   assert.equal(glbHeaderOk(glb(100), 100), true)
   assert.equal(glbHeaderOk(glb(100), 101), false)
+  const bin = Buffer.alloc(16); bin.writeUInt32LE(8, 0); bin.writeUInt32LE(0x004e4942, 4)
+  const two = Buffer.concat([glb(120), bin]); two.writeUInt32LE(136, 8); two.write('{"asset":{"version":"2.0"},"buffers":[{"byteLength":7}]}   ', 20)
+  assert.equal(glbLayoutOk(two), true)
+  const extra = Buffer.concat([two, bin]); extra.writeUInt32LE(152, 8)
+  assert.equal(glbLayoutOk(extra), false, 'a second BIN')
+  assert.equal(glbLayoutOk(two, { jsonBytes: 50 }), false)
 })

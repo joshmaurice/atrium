@@ -50,6 +50,24 @@ with sync_playwright() as p:
     pg = tab(ctx); enter(pg)
     press(pg, '#halo-planet'); press(pg, '#halo-arc .halo-item[data-id="edit"]'); open_card(pg)
 
+    # S-3: colour under see-through parts, through the browser's own picture maker
+    import base64
+    def remade(img, fmt, opts, **kw):
+        b = io.BytesIO(); img.save(b, fmt, **kw)
+        r = pg.evaluate("""async ([b64, type, opts]) => { const { browserPicture } = await import('/apps/client/src/model-shrink.js')
+          const out = await browserPicture(Uint8Array.from(atob(b64), c => c.charCodeAt(0)), type, opts); if (!out) return null
+          let s = ''; for (let i = 0; i < out.bytes.length; i += 8192) s += String.fromCharCode(...out.bytes.subarray(i, i + 8192)); return [out.mimeType, btoa(s)] }""", [base64.b64encode(b.getvalue()).decode(), f'image/{fmt.lower()}', opts])
+        return r and (r[0], np.asarray(Image.open(io.BytesIO(base64.b64decode(r[1])))).astype(int))
+    ga = np.zeros((2048, 2048, 4), 'u1'); ga[..., 0] = 200; ga[..., 1] = np.linspace(0, 255, 2048).astype('u1'); ga[..., 2] = 40; ga[:, 1024:, 3] = 255; ga[:512, :, 3] = 7
+    want = ga.reshape(1024, 2, 1024, 2, 4).mean((1, 3))
+    for fmt, kw in (('PNG', {}), ('WEBP', dict(lossless=True, exact=True))):
+        got = remade(Image.fromarray(ga), fmt, {'side': 1024}, **kw)
+        off = np.abs(got[1] - want).max() if got and got[1].shape == want.shape else 999
+        check(f'{fmt}: made smaller, the colour under alpha 0 and 7 is kept', off <= 2, (got and got[0], off))
+    check('and it is never made a JPEG', remade(Image.fromarray(ga), 'PNG', {'jpeg': True}) is None)
+    solid = remade(Image.fromarray(ga[..., :3]), 'PNG', {'side': 1024})
+    check('a solid one still comes out right', solid[1].shape[:2] == (1024, 1024) and np.abs(solid[1][..., :3] - want[..., :3]).max() <= 3, solid[1].shape)
+
     # a small zip: the box
     choose(pg, SMALL); c = pg.evaluate(CARD)
     check('a zip opens, and is checked', c['file'] == 'small.glb' and 'made smaller' in (c['status'] or '') and c['save'], c)
@@ -85,7 +103,7 @@ with sync_playwright() as p:
     pg.evaluate('window.__objectHalo_.close()'); open_card(pg); press(pg, '#model-stored-btn'); settle_rows(pg, 1)
     press(pg, '#model-stored .sf-delete'); pg.wait_for_selector('#model-stored .sf-yes', timeout=8000); time.sleep(0.2)
     q = pg.text_content('#model-stored .sf-ask'); c = pg.evaluate(CARD)
-    check('Delete asks, and says where it is used', 'Still used in Shed. It will be deleted from there.' in q and c['inView'] and not c['wide'], (q, c)); print('   ', q); shot(pg, 'delete-asks')
+    check('Delete asks, and says where it is used', 'Still used in Shed. It will be deleted from there.' in q and 'other people' in q and c['inView'] and not c['wide'], (q, c)); print('   ', q); shot(pg, 'delete-asks')
     url = pg.evaluate(MODELS)[0]['url']; others = pg.evaluate("atriumClient.som.nodes.filter(n => !n.extras?.atrium?.model).length")
     press(pg, '#model-stored .sf-no'); check('Keep keeps it', len(pg.evaluate(ROWS)) == 1)
     press(pg, '#model-stored .sf-delete'); pg.wait_for_selector('#model-stored .sf-yes', timeout=8000); press(pg, '#model-stored .sf-yes')

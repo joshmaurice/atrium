@@ -1554,6 +1554,12 @@ export function attachSessionHandlers({
                   'a node may not be added under a live avatar or an externally loaded node')
                 break
               }
+              // model-upload (Duet's N-10) — nor under a model, as a move may not:
+              // it would go when the model does.
+              if (msg.parent != null && carriesModel(world.som.getNodeByName(msg.parent))) {
+                sendError(ws, msg.seq, 'INVALID_VALUE', 'a node may not be added into a model')
+                break
+              }
               // grouping GR4 — a parented add (Duplicate in place, a part's
               // re-add) may not take the destination's top-level tree past an
               // SA-L2 count it is not already past. A missing parent is

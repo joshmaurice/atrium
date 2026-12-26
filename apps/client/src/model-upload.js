@@ -53,6 +53,7 @@ const outsideFiles = (json) => [...new Set([...(json.buffers ?? []), ...(json.im
   .map((e) => e?.uri).filter((uri) => typeof uri === 'string' && !uri.startsWith('data:')))]
 
 const extension = (name) => /\.([a-z0-9]+)$/i.exec(name)?.[1].toLowerCase() ?? ''
+const list = (names) => `${names.slice(0, 3).map((n) => String(n).slice(0, 60)).join(', ')}${names.length > 3 ? ` and ${names.length - 3} more` : ''}`
 const folder = (path) => path.slice(0, path.lastIndexOf('/') + 1)
 
 /** The zip's entry a .gltf means by `uri`: beside it, else the only file of that name. */
@@ -73,12 +74,12 @@ export function findBeside(entries, gltfPath, uri) {
 }
 
 /** The model in a zip, as `makeGlb`'s source: a .glb if there is one, else a .gltf and its files. */
-async function zipSource(bytes, unpackedBytes) {
+async function zipSource(bytes, unpackedBytes, going) {
   const entries = listZip(bytes)
   const depth = (e) => e.path.split('/').length
   const first = (ext) => entries.filter((e) => extension(e.path) === ext).sort((a, b) => depth(a) - depth(b) || b.size - a.size)[0]
   let left = unpackedBytes
-  const take = async (entry) => { const out = await unzip(bytes, entry, left); left -= out.byteLength; return out }
+  const take = async (entry) => { going(); const out = await unzip(bytes, entry, left); left -= out.byteLength; return out }
 
   const glb = first('glb')
   if (glb) return { source: { glb: await take(glb) } }
@@ -103,6 +104,9 @@ async function zipSource(bytes, unpackedBytes) {
   return { source: { json, resources } }
 }
 
+class Stopped extends Error {}
+const STOPPED = { ok: false, aborted: true, message: 'cancelled' }
+
 const browserGltf = async () => {
   const [core, extensions] = await Promise.all([import('@gltf-transform/core'), import('@gltf-transform/extensions')])
   return { core, extensions }
@@ -114,13 +118,15 @@ const browserGltf = async () => {
  * @param {File} file   a .glb, or a .zip with a .glb or a .gltf in it
  * @param {object} [opts]
  * @param {boolean} [opts.shrink]  textures down to 1024 (the card's box)
- * @returns {Promise<{ ok: true, name: string, url: string, sha256: string, bytes: Uint8Array, was: number|null, canShrink: boolean }
+ * @param {AbortSignal} [opts.signal]  the card moved on: stop at the next step
+ * @returns {Promise<{ ok: true, name: string, url: string, sha256: string, bytes: Uint8Array, was: number|null, canShrink: boolean, note: string }
  *   | { ok: false, message: string, canShrink?: boolean }>}  `was`: its size before, when it was made smaller
  */
 export async function readModelFile(file, {
   shrink = true, limitBytes = MODEL_LIMITS.modelBytes, sourceLimits = SOURCE_LIMITS,
-  loadGltf = browserGltf, picture = browserPicture,
+  loadGltf = browserGltf, picture = browserPicture, signal = null,
 } = {}) {
+  const going = () => { if (signal?.aborted) throw new Stopped() }
   const name = String(file?.name ?? '')
   const ext = extension(name)
   if (ext === 'gltf') return no(UPLOAD_TEXT.gltf)
@@ -139,11 +145,12 @@ export async function readModelFile(file, {
   try {
     const bytes = new Uint8Array(await file.arrayBuffer())
     if (zipped) {
-      const found = await zipSource(bytes, sourceLimits.unpackedBytes)
+      const found = await zipSource(bytes, sourceLimits.unpackedBytes, going)
       if (!found.source) return found
       source = found.source
     } else source = { glb: bytes }
   } catch (error) {
+    if (error instanceof Stopped) return STOPPED
     if (!(error instanceof ZipError)) return no(UPLOAD_TEXT.unreadable)
     return no(error.code === 'locked' ? UPLOAD_TEXT.zipLocked : error.code.startsWith('too-') ? UPLOAD_TEXT.zipBig : UPLOAD_TEXT.zipDamaged)
   }
@@ -157,12 +164,13 @@ export async function readModelFile(file, {
     : JSON.stringify(json).length + [...new Set(Object.values(source.resources))].reduce((n, b) => n + b.byteLength, 0)
   let made
   try {
-    made = await makeGlb({ source, shrink, limitBytes, gltf: await loadGltf(), picture })
+    made = await makeGlb({ source, shrink, limitBytes, gltf: await loadGltf(), picture, going })
   } catch (error) {
+    if (error instanceof Stopped) return STOPPED
     console.warn('[model-upload] not made into a .glb:', error)
     return no('Atrium couldn’t read this model. The file may be damaged.')
   }
-  const { bytes, largeTextures: canShrink } = made
+  const { bytes, largeTextures: canShrink, lost, kept } = made
   if (bytes.byteLength > limitBytes) {
     const most = `${megabytes(limitBytes).replace('.0', '')} MB`
     return { ...no(shrink || !canShrink
@@ -175,6 +183,7 @@ export async function readModelFile(file, {
   return {
     ok: true, name: zipped ? name.replace(/\.zip$/i, '') + '.glb' : name,
     url: uploadedModelUrl(sha256), sha256, bytes, was: smaller ? was : null, canShrink,
+    note: kept ? `Its textures stay as they are: made smaller, it would lose ${list(kept)}.` : lost.length > 0 ? `Left out: ${list(lost)}.` : '',
   }
 }
 
@@ -225,9 +234,10 @@ export async function uploadModelFile(file, {
     if (res.status === 401) return no(UPLOAD_TEXT.signedOut)
     if (res.ok) {
       const mine = await res.json()
-      if (mine.files?.some((f) => f.sha256 === file.sha256)) return { ok: true }
+      if (mine.files?.some((f) => f.sha256 === file.sha256 && f.there !== false)) return { ok: true }
       const left = mine.limitBytes - mine.usedBytes
-      if (file.bytes.byteLength > left) {
+      const listed = mine.files?.some((f) => f.sha256 === file.sha256)   // counted already; only its bytes are missing
+      if (!listed && file.bytes.byteLength > left) {
         return no(`You have ${megabytes(Math.max(0, left))} MB left of your ${megabytes(mine.limitBytes).replace('.0', '')} MB for uploaded models, and this file is ${megabytes(file.bytes.byteLength)} MB.`)
       }
     }

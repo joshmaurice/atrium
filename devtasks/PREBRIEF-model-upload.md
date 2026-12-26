@@ -1,8 +1,7 @@
 # Pre-brief: model upload (round "model-upload", MU)
 
-**Draft 0.4, 2026-12-25. Parts 1 and 2 are on DEV; the operator tried zips, glTF files and large ones being made smaller, on phone and laptop, and they
-work. §10.1 (Delete takes the objects too) is built, not yet on DEV. Next: his try of it; Claude Duet's fresh check; a backup for the uploaded
-files; then MAIN and PROD.**
+**Draft 0.5, 2026-12-25. Claude Duet's fresh check (pinned to `f5f4d24`): one must-fix, six should-fix, ten nits. All are dealt with (§12), not
+yet on DEV. The backup is written and tried in a scratch folder, not installed (§13). Next: DEV, the operator's try, the backup, then MAIN and PROD.**
 Branch `claude/model-upload`, from `claude/object-sections` at `b92e33c` (code the same as
 DEV, MAIN and PROD at `bfce00b`). Facts below were read in the code at that commit, except where marked.
 
@@ -151,3 +150,35 @@ Two small things he noticed on DEV. Good candidates for a small-fixes round.
   goes into a mode closes the halo. This would be an exception to R2. To settle: turning Edit on only, not off; and only from the halo, not from other ways in.
 - **Copy a world's address.** The `wss://` address in the top left (`#hud-address`) and on the This world card can't be selected. He suggests a small copy
   icon in both places. It should say "Copied", and be big enough to tap on a phone.
+
+## 12. Claude Duet's fresh check, and what was done
+Every finding was checked against the code, and all were right. "Test" means a new one that covers it.
+| ID | What | Done |
+| --- | --- | --- |
+| M-1 | No `Content-Length`: nothing reserved, so many uploads could fill the disk | Refused with 411 before anything is written; a body may not run past what it stated. Test |
+| S-1 | `uses` read every world's document, unlimited | It reads only the asker's own worlds, 30 times a minute at most. **Other people's worlds are no longer counted** |
+| S-2 | Slow uploads hold the space | Ended after 20 s of silence, or if slower than 32 KB/s after the first 20 s. Test |
+| S-3 | A 2D canvas loses colour where alpha is low | Pictures with any alpha go through WebGL, an averaging of our own and a PNG writer of our own. In the browser, PNG and WebP, off by 2 of 255 at most. Test |
+| S-4 | A listed file that is missing was never sent again | The list says if it is there; it is sent again, and Your files says so. Test |
+| S-5 | Delete could reach worlds the question didn't name | DELETE carries the worlds named; if there are more now, it deletes nothing and asks again. Uploads of that file wait meanwhile. Test |
+| S-6 | Any bytes behind a 20-byte header were kept | The whole layout is checked, and the JSON must be glTF 2. Data can still hide inside a buffer |
+| N-1 | Keep could be pressed during Deleting… | Nothing to press then. Test |
+| N-2 | A file without a row was served | Not served; cleared at a start once 30 days old. Test |
+| N-3, N-9 | "It will stop showing there" isn't always so; the count reached private worlds | "Copies in other people's worlds may stop showing." No count |
+| N-4 | Unknown extensions dropped silently; normal maps as JPEG | A model that fits is left alone and the card says why; else the card names what was left out. Normal maps are never JPEG. Test |
+| N-5 | Old zip names, a comment, a stored entry's size | All three. Test |
+| N-6 | A world could stay open; a read-only commons | `finally`; a read-only world isn't touched |
+| N-7 | Objects using the site's whole address | They count, and go too. Test |
+| N-8 | Reading went on after Cancel | It stops at the next step. Test. Memory on a phone is still unmeasured |
+| N-10 | Something could be added into a model | Refused, as moving is. Test |
+
+A world closing at the moment of a delete now has a test as well. A server restart midway still doesn't: the file stays listed, and Delete can be pressed again.
+
+## 13. The backup (`devtasks/host-drafts/models-backup/`)
+- **As it is:** the deploy copies the **database**, at each deploy, to `/var/backups` on the **same disk**. Nothing found in the notes copies anything off the host.
+- **So an uploaded model was at risk from** a deletion, a mistake or a bug. Putting an older database back doesn't touch the files.
+- **The script:** every hour, for PROD and DEV, a second name (hard link) for each model in `/var/backups/<site>-models`. No extra space while the site has it; kept 30 days after
+  it is deleted there. That is also how long a user's deleted file stays on the host.
+- **It doesn't protect against losing the disk or the server,** and nor do the database's copies. That needs a copy somewhere else: the operator's choice, with a cost, and
+  not only about models.
+- **To put one back:** copy it into the site's `models/` folder, owned as the others are. If its row is gone too, its owner uploads it again.

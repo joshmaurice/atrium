@@ -16,13 +16,24 @@ export class ZipError extends Error {
   constructor(code) { super(code); this.code = code }   // 'damaged' | 'locked' | 'method' | 'too-big' | 'too-many'
 }
 
+// Names in zips from old Windows tools (code page 437), 0x80 up.
+const CP437 = 'ÇüéâäàåçêëèïîìÄÅÉæÆôöòûùÿÖÜ¢£¥₧ƒáíóúñÑªº¿⌐¬½¼¡«»░▒▓│┤╡╢╖╕╣║╗╝╜╛┐└┴┬├─┼╞╟╚╔╩╦╠═╬╧╨╤╥╙╘╒╓╫╪┘┌█▄▌▐▀αßΓπΣσµτΦΘΩδ∞φε∩≡±≥≤⌠⌡÷≈°∙·√ⁿ²■\u00a0'
+
+/** UTF-8 if it is that, whatever the zip says of itself: many tools don't say. */
+function entryName(raw) {
+  try { return new TextDecoder('utf-8', { fatal: true }).decode(raw) } catch {
+    return Array.from(raw, (b) => (b < 128 ? String.fromCharCode(b) : CP437[b - 128])).join('')
+  }
+}
+
 /** The zip's files: `{ path, size, … }`, folders and macOS's own extras left out. */
 export function listZip(bytes) {
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
   const u16 = (at) => view.getUint16(at, true), u32 = (at) => view.getUint32(at, true)
   let end = -1
   for (let at = bytes.length - 22; at >= Math.max(0, bytes.length - 22 - 0xffff); at -= 1) {
-    if (u32(at) === 0x06054b50) { end = at; break }
+    if (u32(at) === 0x06054b50 && at + 22 + u16(at + 20) === bytes.length) {   // not one inside a comment
+      end = at; break }
   }
   if (end < 0) throw new ZipError('damaged')
   const count = u16(end + 10)
@@ -34,7 +45,7 @@ export function listZip(bytes) {
       if (u32(at) !== 0x02014b50) throw new ZipError('damaged')
       const flags = u16(at + 8), nameLength = u16(at + 28)
       const raw = bytes.subarray(at + 46, at + 46 + nameLength)
-      const path = new TextDecoder().decode(raw).replaceAll('\\', '/')
+      const path = entryName(raw).replaceAll('\\', '/')
       if (!path.endsWith('/') && !/(^|\/)(__MACOSX\/|\._)/.test(path)) {
         out.push({ path, size: u32(at + 24), packed: u32(at + 20), method: u16(at + 10), locked: (flags & 1) !== 0, at: u32(at + 42) })
       }
@@ -56,7 +67,10 @@ export async function unzip(bytes, entry, limit) {
   const start = entry.at + 30 + view.getUint16(entry.at + 26, true) + view.getUint16(entry.at + 28, true)
   if (start + entry.packed > bytes.length) throw new ZipError('damaged')
   const packed = bytes.subarray(start, start + entry.packed)
-  if (entry.method === 0) return packed.slice()
+  if (entry.method === 0) {
+    if (entry.packed !== entry.size) throw new ZipError('damaged')
+    return packed.slice()
+  }
 
   const out = new Uint8Array(entry.size)
   let total = 0
