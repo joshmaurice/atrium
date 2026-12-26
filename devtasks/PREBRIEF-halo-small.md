@@ -25,7 +25,7 @@ A sky alone doesn't count as something.
 (`phone`, `small`, `landscape`, `desktop`).
 
 **State, 2026-12-26:** the operator tried `e6a59f8` on DEV. Claude Duet's fresh check of it is done (below) and its fixes are in. Client tests 2,383 pass, 1 skipped;
-`hs1.py` passes at all four sizes and `h1.py phone` and `os8.py phone` pass. Next: DEV again, MAIN and PROD.
+`hs1.py` passes at all four sizes and `h1.py phone` and `os8.py phone` pass. **Released at `b0b1271`.** Next: `HANDOFF-edit-mode.md`.
 
 ## Claude Duet's fresh check of `e6a59f8`
 
