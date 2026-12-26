@@ -8,7 +8,7 @@
 import { test, describe } from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  youItems, worldItems, WORLD_EDIT_IDS, chipsFor, connectionOf, planetTitle, homeReason, arcLayout, addItems,
+  youItems, worldItems, WORLD_EDIT_IDS, chipsFor, connectionOf, planetTitle, homeReason, commonsReason, hintsFor, arcLayout, addItems,
 } from '../src/halo-model.js'
 
 const ids = (items) => items.map((i) => i.id)
@@ -292,12 +292,13 @@ describe('the object halo (§4)', () => {
 
 describe('the world halo while editing (§33)', () => {
   const editing = { ...alice, editAllowed: true, editOn: true, add: { blocked: false, library: true, groups: true }, sky: { now: 'None', enabled: true } }
-  test('lights and cameras are a list, after the sky, named for what there is, in Edit only', () => {
+  test('lights and cameras are a list, after the sky, named for what there is, where you can edit', () => {
     const items = worldItems({ ...editing, unseen: { label: 'Lights' } })
     assert.deepEqual(ids(items), ['here', 'edit', 'add-group', 'sky', 'unseen'])
     assert.equal(itemLabel(items.at(-1)), 'Lights…'); assert.equal(items.at(-1).choose, true)
     assert.ok(!ids(worldItems({ ...editing, unseen: null })).includes('unseen'), 'none: left out (R7)')
-    assert.ok(!ids(worldItems({ ...editing, editOn: false, unseen: { label: 'Lights' } })).includes('unseen'))
+    assert.ok(ids(worldItems({ ...editing, editOn: false, unseen: { label: 'Lights' } })).includes('unseen'), 'halo-small A: before Edit is on')
+    assert.ok(!ids(worldItems({ ...editing, editOn: false, editAllowed: false, unseen: { label: 'Lights' } })).includes('unseen'))
   })
   test('one list of ids: every editing item the halo has, and no other', () => {
     const all = flatItems(worldItems({ ...editing, unseen: { label: 'Lights' } })).map((i) => i.id)
@@ -476,9 +477,10 @@ test('S-3 (fresh check): an item with an action that also holds items shows them
 describe('object-sections §22 — Add and Sky, in the planet’s halo', () => {
   const all = { blocked: false, library: true, groups: true }
   const editing = { ...alice, editAllowed: true, editOn: true, inOwnWorld: true, add: all, sky: { now: 'Dusk', enabled: true } }
-  test('in Edit only, after Edit', () => {
+  test('wherever you can edit, Edit on or not (halo-small A), after Edit', () => {
     assert.deepEqual(ids(worldItems(editing)), ['here', 'edit', 'add-group', 'sky', 'visibility'])
-    assert.deepEqual(ids(worldItems({ ...editing, editOn: false })), ['here', 'edit', 'visibility'], 'whatever else the state says')
+    assert.deepEqual(ids(worldItems({ ...editing, editOn: false })), ['here', 'edit', 'add-group', 'sky', 'visibility'])
+    assert.deepEqual(ids(worldItems({ ...editing, editOn: false, editAllowed: false, inspectAllowed: true })), ['here', 'edit', 'visibility'], 'whatever else the state says')
     assert.deepEqual(ids(worldItems({ ...editing, sky: null })), ['here', 'edit', 'add-group', 'visibility'], 'no skies to choose from')
   })
   test('Add is a group of five; the library and empty groups only where they can be used', () => {
@@ -506,5 +508,28 @@ describe('object-sections §22 — Add and Sky, in the planet’s halo', () => {
   test('an arc of five keeps its items apart', () => {
     const { radius, angles } = arcLayout(5)
     assert.ok(2 * radius * Math.sin((angles[1] - angles[0]) / 2) >= 58 - 1e-6)
+  })
+})
+
+describe('halo-small — Commons, and the bubbles in an empty home', () => {
+  const here = { ...alice, commons: true }
+  const item = (s) => youItems(s).find((i) => i.id === 'commons')
+  test('Commons: last, for a visitor without an account too; left out where the page has no server', () => {
+    assert.equal(ids(youItems(here)).at(-1), 'commons'); assert.equal(ids(youItems({ ...guest, commons: true })).at(-1), 'commons')
+    assert.equal(item(here).kind, 'run'); assert.equal(item(here).enabled, true)
+    assert.equal(item(alice), undefined)
+  })
+  test('dimmed, with the reason, when already there or connecting', () => {
+    assert.equal(commonsReason({ ...here, atCommons: true }), 'You are in the commons')
+    assert.equal(item({ ...here, atCommons: true }).enabled, false)
+    assert.equal(item({ ...here, connection: 'connecting' }).title, 'Connecting…')
+  })
+  const home = { ...here, atHome: true, homeEmpty: true, editAllowed: true }, none = { you: null, world: null }
+  test('the bubbles: in an empty home, one for each icon', () => {
+    assert.deepEqual(hintsFor(home), { you: 'Visit the commons from here', world: 'Add something from here' })
+    assert.deepEqual(hintsFor({ ...home, commons: false }).you, null); assert.equal(hintsFor({ ...home, editAllowed: false }).world, null)
+  })
+  test('none once something is there, elsewhere, while editing, or beside the clipboard', () => {
+    for (const s of [{ homeEmpty: false }, { atHome: false }, { editOn: true }, { clipboardName: 'crate' }]) assert.deepEqual(hintsFor({ ...home, ...s }), none)
   })
 })

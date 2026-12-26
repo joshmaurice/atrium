@@ -128,16 +128,27 @@ describe('Lights…', () => {
   function app(all = [sun, cam, group]) {
     const som = { getNodeByName: (n) => all.find((x) => x.name === n) ?? null }, log = { errors: [], picked: [], rings: [], scans: 0 }
     const env = {
-      modes: { edit: true }, client: { som }, unseenItem: null, groupRules: () => ({}), bareNodes: () => { log.scans++; return all.map((n) => ({ node: n })) }, isEmptyGroup: (n) => n === group, isBareNode: (n) => !n.mesh,
+      modes: { edit: true }, canEditNow: () => false, setEditMode: () => { log.turnedOn = true; env.modes.edit = env.canEditNow() }, client: { som }, unseenItem: null, groupRules: () => ({}), bareNodes: () => { log.scans++; return all.map((n) => ({ node: n })) }, isEmptyGroup: (n) => n === group, isBareNode: (n) => !n.mesh,
       showEditError: (t) => log.errors.push(t), selectForEdit: (n) => log.picked.push(n.name), ringWhenThere: (n) => log.rings.push(n), NEW_EMPTY_GROUP: Symbol('new'),
     }
-    return { env, log, all, ...run(['unseenNodes', 'haloUnseen', 'addRun'], env) }
+    return { env, log, all, ...run(['canAddHere', 'unseenNodes', 'haloUnseen', 'addRun'], env) }
   }
-  test('named for what there is; none outside Edit; looked for once until the world changes', () => {
+  test('named for what there is; none where you can’t edit; looked for once until the world changes', () => {
     const a = app(); assert.deepEqual([a.haloUnseen(), a.haloUnseen(), a.log.scans], [{ label: 'Lights' }, { label: 'Lights' }, 1])
     a.env.client = { som: { ...a.env.client.som } }; a.haloUnseen(); assert.equal(a.log.scans, 2, 'another world')
     assert.deepEqual(app([cam]).haloUnseen(), { label: 'Cameras' }); assert.equal(app([group]).haloUnseen(), null, 'empty groups are in Add')
     a.env.modes.edit = false; assert.equal(a.haloUnseen(), null)
+    a.env.canEditNow = () => true; assert.deepEqual(a.haloUnseen(), { label: 'Lights' }, 'halo-small A: before Edit is on')
+  })
+  test('halo-small A: using one turns Edit on first; where it can’t be turned on, nothing happens', () => {
+    const a = app(); a.env.modes.edit = false; a.env.canEditNow = () => true
+    a.addRun('unseen', sun); assert.deepEqual([a.env.modes.edit, a.log.turnedOn, a.log.picked], [true, true, ['Sun']])
+    const b = app(); b.env.modes.edit = false; b.addRun('unseen', sun); assert.deepEqual([b.env.modes.edit, b.log.picked, b.log.errors], [false, [], []])
+  })
+  test('halo-small D: a home is empty with only its ground and whoever is here', () => {
+    const me = node('User-1'), empty = (nodes) => run(['worldEmpty', 'underOrIs'], { client: { som: nodes && { nodes } }, isEditExcluded: (n) => n === me }).worldEmpty()
+    assert.equal(empty([node('Ground'), me, node('head', { parent: me })]), true)
+    assert.equal(empty([node('Ground'), me, node('crate')]), false); assert.equal(empty(null), false)
   })
   test('looked for again when something is added, removed, renamed, moved to another group or given a mesh', () => {
     assert.match(code, /for \(const ev of \['som:add', 'som:remove', 'som:rename'\]\) client\.on\(ev, \(\) => \{[^}]*unseenItem = null/)

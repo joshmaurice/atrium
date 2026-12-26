@@ -54,7 +54,7 @@ with sync_playwright() as p:
 
     # 1. in Edit only
     planet(pg)
-    check('not editing: no Add, no Sky', not {'add-group', 'sky'} & {i['id'] for i in pg.evaluate(ARC)}, pg.evaluate(ARC))
+    check('not editing: Add and Sky all the same (halo-small A)', {'add-group', 'sky'} <= {i['id'] for i in pg.evaluate(ARC)}, pg.evaluate(ARC))
     press_item(arc_item(pg, 'edit')); time.sleep(0.4)
     check('Edit on, and no Edit panel (§33)', pg.evaluate('__ep().modes.edit') and not pg.evaluate(PANEL))
     planet(pg); a = pg.evaluate(ARC)
@@ -276,8 +276,10 @@ with sync_playwright() as p:
     check('gone while the list was open: it says so', 'gone' in pg.evaluate(MSG) and halo(pg) is None, pg.evaluate(MSG))
     check('no page errors (the other owner)', not errors2, errors2); br2.close()
     open_add(pg); pg.evaluate("document.getElementById('edit-toggle-btn').click()"); time.sleep(0.4)
-    check('Edit off with Add open: its ring goes, the arc without Add', pg.evaluate(SUB) == [] and 'add-group' not in [i['id'] for i in pg.evaluate(ARC) or []], pg.evaluate(ARC))
-    pg.keyboard.press('Escape'); time.sleep(0.2)
+    # halo-small A: Add doesn't wait for Edit any more
+    check('Edit off with Add open: Add is still offered', 'add-group' in [i['id'] for i in pg.evaluate(ARC) or []], pg.evaluate(ARC))
+    for _ in range(3):
+        if pg.evaluate(ARC): pg.keyboard.press('Escape'); time.sleep(0.2)
     planet(pg); press_item(arc_item(pg, 'edit')); time.sleep(0.3); check('Edit again: still no panel', not pg.evaluate(PANEL))
     # the panel's own buttons, out of sight (§33), still go to the same cards
     pg.evaluate("document.getElementById('ep-library').click()"); time.sleep(0.4)

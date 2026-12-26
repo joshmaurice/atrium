@@ -433,7 +433,24 @@
   }
   #hud div:empty { display: none; }
   /* halos-1 (the operator at DEV) — the world's address, under its name */
-  #hud-address { font-size: 10.5px; color: #94a3b8; line-height: 1.5; overflow-wrap: anywhere; max-width: min(calc(100vw - 48px), 300px); }
+  #hud-address-row { display: flex; align-items: center; gap: 8px; max-width: min(calc(100vw - 48px), 340px); }
+  #hud-address-row[hidden] { display: none; }
+  #hud-address { font-size: 10.5px; color: #94a3b8; line-height: 1.5; overflow-wrap: anywhere; min-width: 0; }
+  /* halo-small B — the HUD lets every press through to the view, so its text can't be
+     selected; this button alone takes one. Its tap area is 44 px, drawn or not. */
+  .copy-address { position: relative; display: inline-flex; align-items: center; flex-shrink: 0; pointer-events: auto; }
+  .copy-address[hidden] { display: none; }
+  .copy-address-btn {
+    position: relative; width: 24px; height: 24px; padding: 0; display: grid; place-items: center; line-height: 0;
+    background: rgba(51,65,85,0.6); border: 1px solid #475569; border-radius: 6px; color: #cbd5e1; touch-action: manipulation;
+  }
+  #halo-sheet .halo-section .copy-address .copy-address-btn { padding: 0; }   /* over the sheet's own buttons */
+  .copy-address-btn::before { content: ''; position: absolute; inset: -11px; }
+  .copy-address-said {
+    position: absolute; right: 0; top: calc(100% + 6px); white-space: nowrap; z-index: 1; font-size: 11px; line-height: 1.4;
+    background: rgba(15,23,42,0.97); color: #e2e8f0; border: 1px solid #475569; border-radius: 6px; padding: 3px 8px;
+  }
+  .copy-address-said:empty { display: none; }
 
   /* ── Overlay — transient load/error status ────────── */
   #overlay {
@@ -711,7 +728,23 @@
   .halo-chip-text { font-size: 12px; max-width: 140px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .halo-chip.halo-round { width: 42px; height: 42px; padding: 0; justify-content: center; border-radius: 50%; font-size: 18px; }
   .halo-chip.halo-done { height: 42px; padding: 0 14px; border-radius: 21px; border-color: #7c3aed; background: rgba(46,16,101,0.9); }
-  #halo-icons { display: flex; gap: 10px; }
+  #halo-icons { position: relative; display: flex; gap: 10px; }
+  /* halo-small D — the bubbles over the two icons in an empty home world. Their stems
+     are long enough to clear a phone's First person button, and the figure's passes
+     beside the planet's bubble. */
+  .halo-hint {
+    position: absolute; white-space: nowrap; padding: 6px 11px; border-radius: 10px; font-size: 12.5px; line-height: 1.4;
+    background: rgba(46,16,101,0.95); border: 1px solid #a78bfa; color: #f1f5f9; box-shadow: 0 2px 10px rgba(0,0,0,0.45); touch-action: manipulation;
+  }
+  @media (max-width: 385px) { .halo-hint { padding: 6px 8px; font-size: 11.5px; } }   /* clear of the touch stick */
+  .halo-hint[hidden], #halo-hints[hidden], #halo-notices:has(> :not(:empty)) ~ #halo-icons #halo-hints { display: none; }
+  #halo-hint-world { right: 62px; bottom: 92px; --stem: 32px; }
+  #halo-hint-you { right: 0; bottom: 136px; --stem: 76px; }
+  .halo-hint::before { content: ''; position: absolute; right: 25px; top: 100%; width: 2px; height: calc(var(--stem) - 8px); background: #a78bfa; }
+  .halo-hint::after {
+    content: ''; position: absolute; right: 20px; top: calc(100% + var(--stem) - 9px);
+    border: 6px solid transparent; border-top: 9px solid #a78bfa; border-bottom: 0;
+  }
   .halo-icon {
     position: relative; width: 52px; height: 52px; padding: 0; border-radius: 50%;
     display: grid; place-items: center;
@@ -754,7 +787,7 @@
      selection's handles; nothing over the 3D view is text to select, except the
      world's address, the panels and fields to type in */
   #viewport { -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; }
-  #viewport input, #viewport textarea, #viewport [contenteditable], #hud-address,
+  #viewport input, #viewport textarea, #viewport [contenteditable], #hud-address, #halo-world-address,
   #edit-panel, #inspect-panel, #tp-fail-panel { -webkit-touch-callout: default; user-select: text; -webkit-user-select: text; }
   /* R20 — the dot on an item that opens something */
   .halo-opens { display: none; }
@@ -878,6 +911,7 @@
   .halo-row > span:first-child { width: 52px; color: #94a3b8; flex-shrink: 0; }
   .halo-row > span:first-child:empty { display: none; }
   .halo-note { color: #94a3b8; font-size: 11px; margin: 6px 0; line-height: 1.45; }
+  .halo-row > #halo-world-address { flex: 1 1 0; min-width: 0; }
   .halo-info code { font-size: 11px; overflow-wrap: anywhere; color: #cbd5e1; }
   /* halos-1 — renaming a world you own, in This world */
   #halo-rename[hidden] { display: none; }
@@ -1141,7 +1175,7 @@
 <div id="viewport">
   <div id="hud">
     <div id="hud-world"></div>
-    <div id="hud-address"></div>
+    <div id="hud-address-row" hidden><span id="hud-address"></span></div>
     <div id="hud-you"></div>
     <div id="hud-peers"></div>
   </div>

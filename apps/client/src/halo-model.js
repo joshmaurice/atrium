@@ -38,6 +38,9 @@ export const CONNECTION_STATES = Object.freeze(['off', 'connecting', 'connected'
  * @property {boolean} inOwnWorld      the tab is in one of the user's saved worlds (small-fixes R13)
  * @property {boolean} [inOwnWorldPublic] that world is public
  * @property {boolean} atHome          the tab is in the user's home world
+ * @property {boolean} [commons]       this page's server has a commons to go to
+ * @property {boolean} [atCommons]     the tab is in it
+ * @property {boolean} [homeEmpty]     the user's home world, with nothing in it yet
  * @property {boolean} [connecting]    a connect is under way (Home waits)
  * @property {string|null} clipboardName  the copied object's name, or null
  * @property {string}  [worldName]     the world's name, as the HUD shows it
@@ -68,7 +71,34 @@ export function youItems(s) {
     const reason = homeReason(s)
     items.push({ id: 'home', icon: '🏠', kind: 'run', enabled: !reason, label: 'Home', title: reason ?? 'Go to your home world' })
   }
+  // halo-small C — the way back to the commons, for a visitor without an account too
+  if (bool(s?.commons)) {
+    const reason = commonsReason(s)
+    items.push({ id: 'commons', icon: '⛲', kind: 'run', enabled: !reason, label: 'Commons', title: reason ?? 'Go to the commons, the world everyone shares' })
+  }
   return items
+}
+
+/** Why Commons can't run now, or null. */
+export function commonsReason(s) {
+  if (bool(s?.atCommons)) return 'You are in the commons'
+  if (bool(s?.connecting) || s?.connection === 'connecting') return 'Connecting…'
+  return null
+}
+
+/**
+ * halo-small D — in your own empty home world, what the two icons are for: a
+ * bubble over each. They go once something is in the world, and make way for
+ * Edit's chips and the clipboard's.
+ * @param {HaloState} s
+ * @returns {{ you: string|null, world: string|null }}
+ */
+export function hintsFor(s) {
+  const on = bool(s?.homeEmpty) && bool(s?.atHome) && !bool(s?.editOn) && !s?.clipboardName
+  return {
+    you: on && bool(s?.commons) ? 'Visit the commons from here' : null,
+    world: on && bool(s?.editAllowed) ? 'Add something from here' : null,
+  }
 }
 
 /** Why Home can't run now, or null. */
@@ -92,7 +122,7 @@ export const WORLD_EDIT_IDS = new Set(['add-shape', 'add-teleporter', 'add-model
  * Undo is out, as the panel's own buttons are. It follows that (`live`).
  * "Group…" makes an empty group or finds one: nothing is drawn for it, so it
  * can't be tapped in the view.
- * @param {{ blocked: boolean, library: boolean, groups: boolean }|null} a  null: not editing
+ * @param {{ blocked: boolean, library: boolean, groups: boolean }|null} a  null: you can't edit here
  * @returns {object[]}  no item, or the group
  */
 export function addItems(a) {
@@ -128,8 +158,10 @@ export function worldItems(s) {
     const on = bool(s?.inspectOn)
     items.push({ id: 'edit', icon: '🔍', kind: 'run', enabled: true, pressed: on, label: 'Inspect', title: on ? 'Stop inspecting' : 'Look at and copy what is in this world' })
   }
-  // object-sections §22 — what you can add, and the sky, while editing
-  if (bool(s?.editOn)) {
+  // object-sections §22 — what you can add, and the sky. halo-small A: wherever you
+  // may edit, not only once Edit is on; using one turns Edit on (`addRun`), as
+  // holding an object does
+  if (bool(s?.editAllowed) || bool(s?.editOn)) {
     items.push(...addItems(s.add ?? null))
     if (s.sky) items.push({ id: 'sky', icon: '🌅', kind: 'sheet', choose: true, enabled: bool(s.sky.enabled), label: 'Sky', heading: 'Sky', title: `The sky every visitor sees. Now: ${s.sky.now}` })
     // §33 — lights and cameras: nothing is drawn for them, so a tap can't select one

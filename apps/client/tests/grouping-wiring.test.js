@@ -86,7 +86,7 @@ function page(som, { block = null, serverAddFields = 4 } = {}) {
     isTeleporter: (n) => n.extras?.atrium?.teleporter != null,
     structuralBlock: () => block,
     showEditError: (t) => env.errors.push(t),
-    clearEditError: () => {},
+    clearEditError: () => {}, refreshHalos: () => {},
     refreshEditActions: () => env.calls.push('refreshEditActions'),
     refreshEditPanel: () => env.calls.push('refreshEditPanel'),
     attachSelected: () => env.calls.push('attachSelected'),

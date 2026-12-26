@@ -89,7 +89,8 @@ import { createWholeScaleHandle, proportionalScale } from './whole-scale.js'   /
 const tabStorage = (() => { try { return window.sessionStorage } catch { return null } })()
 /** reconnect RC-L4 — every connect's avatar, in the tab's one colour. */
 function avatarDescriptor() { return keepAvatarColour(buildAvatarDescriptor(), tabStorage) }
-import { homeReason, WORLD_EDIT_IDS } from './halo-model.js'
+import { homeReason, commonsReason, WORLD_EDIT_IDS } from './halo-model.js'
+import { createCopyAddress } from './copy-address.js'   // halo-small B
 import { slugFromName } from './world-names.js'
 
 // halos-1 (PREBRIEF-halos.md) — the gear and the planet replace the bars at the
@@ -132,6 +133,9 @@ const hudWorldEl    = document.getElementById('hud-world')
 const hudYouEl      = document.getElementById('hud-you')
 const hudPeersEl    = document.getElementById('hud-peers')
 const hudAddressEl  = document.getElementById('hud-address')   // halos-1
+const hudAddressRow = document.getElementById('hud-address-row')
+// halo-small B — the whole address, copied; `client` is made further down
+hudAddressRow?.append(createCopyAddress({ address: () => (client.connected ? client.wsUrl || currentWorldUrl || null : null) }))
 const hudHintEl     = document.getElementById('hud-hint')
 // touch-nav T4 — the stick, its knob, the first-person button and the gesture state
 const touchStickEl  = document.getElementById('touch-stick')
@@ -934,6 +938,7 @@ function updateHud() {
   // halos-1 (the operator at DEV) — the address of the world you're in, so it
   // is always on screen, not only in This world and Go to.
   if (hudAddressEl) hudAddressEl.textContent = client.connected ? readableAddress(client.wsUrl || currentWorldUrl || '') : ''
+  if (hudAddressRow) hudAddressRow.hidden = !hudAddressEl?.textContent
 }
 
 /** halos-1 — an address as people read it: a non-Latin name, not %E6%9D%B1… */
@@ -3721,16 +3726,19 @@ function inFrontOfYou() {
   return palettePlacement(avatar.localNode?.translation ?? [0, 0, 0], forward.toArray())
 }
 
-/** What the planet's Add offers, or null outside Edit. */
+/** halo-small A — may the planet's halo offer Add, Sky and Lights: in Edit, or where it can be turned on. */
+function canAddHere() { return modes.edit || canEditNow() === true }
+
+/** What the planet's Add offers, or null where you can't edit. */
 function haloAdd() {
-  if (!modes.edit) return null
+  if (!canAddHere()) return null
   return { blocked: editDispatchBlocked(), library: (libraryCatalog.models?.length ?? 0) > 0, groups: groupingAllowed() }
 }
 
 /** The sky's item: the panel's own select, read as it is now. Null with nothing to choose. */
 function haloSky() {
-  if (!modes.edit || !epSky || epSky.options.length < 2) return null
-  return { now: epSky.value === SKY_CUSTOM ? 'one that isn’t in the list' : epSky.selectedOptions[0]?.textContent ?? 'None', enabled: !epSky.disabled }
+  if (!canAddHere() || !epSky || epSky.options.length < 2) return null
+  return { now: epSky.value === SKY_CUSTOM ? 'one that isn’t in the list' : epSky.selectedOptions[0]?.textContent ?? 'None', enabled: modes.edit ? !epSky.disabled : !editDispatchBlocked() }   // the select itself waits for Edit
 }
 
 /** §33 — what a tap in the view can't select, empty groups aside (they are in Add): lights, cameras. */
@@ -3738,9 +3746,9 @@ function unseenNodes() {
   return client.som ? bareNodes(client.som, groupRules()).map((e) => e.node).filter((n) => !isEmptyGroup(n)) : []
 }
 
-/** The planet's item for them, named for what there is; null outside Edit, or with none. */
+/** The planet's item for them, named for what there is; null where you can't edit, or with none. */
 function haloUnseen() {
-  if (!modes.edit || !client.som) return null
+  if (!canAddHere() || !client.som) return null
   // asked on every som:set of the selection: worked out again only when what is in the world changes
   if (unseenItem?.som !== client.som) {
     const all = unseenNodes()
@@ -3755,7 +3763,7 @@ const nodeChoice = (node) => ({ value: node, label: shownText(node.name), path: 
 
 /** The lists: shapes, empty groups, skies, lights and cameras. */
 function addChoices(id) {
-  if (!modes.edit) return { note: 'Turn on Edit first.', choices: [] }
+  if (!canAddHere()) return { note: 'You can’t change this world just now.', choices: [] }
   if (id === 'unseen') {
     const choices = unseenNodes().map(nodeChoice)
     return { note: choices.length ? '' : 'There are none any more.', choices }
@@ -3781,6 +3789,7 @@ function addChoices(id) {
 
 /** One of Add's items, or a choice from one of its lists. */
 function addRun(id, choice) {
+  if (!modes.edit) setEditMode(true)   // halo-small A — as holding an object does (`haloSelect`)
   if (!modes.edit) return
   if (id === 'sky') {
     if (choice === SKY_AGAIN) skyPicker.retry()
@@ -4715,7 +4724,7 @@ client.on('som:reparent', ({ nodeName }) => {
 })
 // harness c5: another tab's add, remove or rename refreshes the Empty groups at
 // once (its own refreshEditActions only follows this tab's answers)
-for (const ev of ['som:add', 'som:remove', 'som:rename']) client.on(ev, () => { structureStamp += 1; emptyKey = unseenItem = null; refreshEmptyGroups() })
+for (const ev of ['som:add', 'som:remove', 'som:rename']) client.on(ev, () => { structureStamp += 1; emptyKey = unseenItem = null; refreshEmptyGroups(); refreshHalos() })
 // a set that can change bareness (a mesh, a model, a node's extras) refreshes the list
 client.on('som:set', ({ path }) => {
   if (typeof path === 'string' && (path === 'extras' || path.startsWith('extras.atrium.model') || path === 'mesh')) { emptyKey = unseenItem = null; refreshEmptyGroups() }
@@ -6550,6 +6559,8 @@ function haloState() {
   const base = accountWsBase || computeWsUrl(window.location)
   const homeUrl = currentUser?.username ? buildWorldWsUrl(base, currentUser.username, 'home') : null
   const trim = (u) => String(u ?? '').replace(/\/+$/, '')
+  const commons = commonsUrl()
+  const atHome = !!(client.connected && homeUrl && currentWorldUrl && trim(currentWorldUrl) === trim(homeUrl))
   const connection = haloConnection === 'connected' && client.connected ? 'connected'
     : haloConnection === 'connecting' ? 'connecting'
       : haloConnection === 'error' ? 'error' : 'off'
@@ -6566,11 +6577,26 @@ function haloState() {
     unseen: haloUnseen(),   // object-sections §33
     inOwnWorld: !!chosen,
     inOwnWorldPublic: chosen?.visibility === 'public',
-    atHome: !!(client.connected && homeUrl && currentWorldUrl && trim(currentWorldUrl) === trim(homeUrl)),
+    atHome,
+    homeEmpty: atHome && worldEmpty(),   // halo-small D
+    commons: !!commons,
+    atCommons: !!(client.connected && commons && currentWorldUrl && worldAddressKey(currentWorldUrl, null) === worldAddressKey(commons, null)),
     clipboardName: clipboard?.descriptor?.name ?? null,
     worldName: hudWorldEl.textContent.replace(/^World:\s*/, '') || null,
     worldAddress: (client.wsUrl || currentWorldUrl) ? readableAddress(client.wsUrl || currentWorldUrl) : null,
+    worldUrl: client.wsUrl || currentWorldUrl || null,   // halo-small B: what is copied
   }
+}
+
+/** The commons on this page's own server, whatever the page's address asks of its start; null with no server. */
+function commonsUrl() {
+  const { protocol, host } = window.location
+  return guestStartUrl({ protocol, host })
+}
+
+/** halo-small D — nothing in the world but the ground it was made with, and whoever is here. */
+function worldEmpty() {
+  return !!client.som && client.som.nodes.every((n) => n.name === 'Ground' || underOrIs(n, isEditExcluded))
 }
 
 /**
@@ -6649,6 +6675,13 @@ function goHome() {
   // to #wb-error, which the halos show beside the icons (the fresh check's S1;
   // autoConnectToHomeWorld only logged it).
   reconnectSignedIn(homeUrl, currentUser)
+}
+
+/** halo-small C — Commons' verb: Home's path, for a visitor without an account too. */
+function goCommons() {
+  const url = commonsUrl()
+  if (!url || commonsReason(haloState())) return
+  reconnectSignedIn(url, currentUser ?? {})
 }
 
 // ── halos-2: the object halo's side of the app (PREBRIEF-halos-2.md) ────────
@@ -7030,6 +7063,7 @@ if (HALOS_ON) {
     viewport: viewportEl,
     getState: haloState,
     onHome: goHome,
+    onCommons: goCommons,
     onDone: (kind) => { if (kind === 'edit') setEditMode(false); else setInspectMode(false) },
     canPaste: () => !!epPaste && !epPaste.disabled && modes.edit,
     onPaste: () => epPaste?.click(),

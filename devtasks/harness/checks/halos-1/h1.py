@@ -118,7 +118,7 @@ with sync_playwright() as p:
 
     # ── 2. a guest's halos (R7) ──────────────────────────────────────────────
     open_halo(pg, 'you')
-    check("a guest's halo: Sign in, Go to, View; no My worlds, no Home", items(pg) == ['account', 'goto', 'view'], items(pg))
+    check("a guest's halo: Sign in, Go to, View, Commons; no My worlds, no Home", items(pg) == ['account', 'goto', 'view', 'commons'], items(pg))
     shot(pg, 'guest-gear')
     pg.keyboard.press('Escape'); time.sleep(0.2)
     check('Escape closes the halo', not shown(pg, '#halo-arc'))
@@ -162,11 +162,11 @@ with sync_playwright() as p:
     wait(pg, "window.atriumClient.connected && window.atriumClient.signedIn === true && (window.atriumClient._wsUrl || '').includes('/garden')", 15000); time.sleep(1.5)
     pg.keyboard.press('Escape'); time.sleep(0.2)
     open_halo(pg, 'you')
-    check("alice's halo: Account, My worlds, Go to, View, Home", items(pg) == ['account', 'worlds', 'goto', 'view', 'home'], items(pg))
+    check("alice's halo: Account, My worlds, Go to, View, Home, Commons", items(pg) == ['account', 'worlds', 'goto', 'view', 'home', 'commons'], items(pg))
     pg.keyboard.press('Escape'); time.sleep(0.2)
     open_halo(pg, 'world')
     it = items(pg)
-    check('in her own saved world: This world, Edit, Public', it == ['here', 'edit', 'visibility'], it)
+    check('in her own saved world: This world, Edit, Add, Sky, Public', it == ['here', 'edit', 'add-group', 'sky', 'visibility'], it)
     shot(pg, 'alice-planet')
     press(pg, '#halo-arc .halo-item[data-id="visibility"]'); time.sleep(0.3)
     check('the Public switch and Delete are in the world halo, with the note (K9)',
@@ -222,7 +222,7 @@ with sync_playwright() as p:
     pg.keyboard.press('Escape'); time.sleep(0.2)
     check('Undo, Redo and Done show while Edit is on (R11)', shown(pg, '#ep-undo') and shown(pg, '#ep-redo') and shown(pg, '#halo-done'))
     before = pg.evaluate("window.atriumClient.som.nodes.length")
-    pg.click('#ep-palette button[data-kind="cube"]'); time.sleep(1.2)
+    pg.evaluate("(q) => document.querySelector(q).click()", '#ep-palette button[data-kind="cube"]'); time.sleep(1.2)
     after_add = pg.evaluate("window.atriumClient.som.nodes.length")
     check('a cube added from the panel', after_add == before + 1, (before, after_add))
     check('Undo is enabled after it', not pg.evaluate("document.getElementById('ep-undo').disabled"))
@@ -236,7 +236,7 @@ with sync_playwright() as p:
         pg.mouse.click(box['x'] + box['width'] * (0.5 + dx), box['y'] + box['height'] * (0.5 + dy)); time.sleep(0.4)
         if shown(pg, '#ep-fields'): break
     if shown(pg, '#ep-fields'):
-        pg.click('#ep-copy'); time.sleep(0.4)
+        pg.evaluate("(q) => document.querySelector(q).click()", '#ep-copy'); time.sleep(0.4)
         name = pg.evaluate("document.getElementById('ep-name').value")
         check('the clipboard chip shows what was copied (R10)', shown(pg, '#halo-clip') and pg.text_content('#halo-clip .halo-chip-text') == name, (name, pg.text_content('#halo-clip')))
         n1 = pg.evaluate("window.atriumClient.som.nodes.length")

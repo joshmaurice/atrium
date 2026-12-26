@@ -28,22 +28,24 @@
  * (the connection, the sign-in, Edit or Inspect, the saved worlds, the
  * clipboard). It is cheap and writes only what changed.
  */
-import { youItems, worldItems, chipsFor, connectionOf, planetTitle, arcLayout, itemLabel, itemsKey, isGroupItem } from './halo-model.js'
+import { youItems, worldItems, chipsFor, hintsFor, connectionOf, planetTitle, arcLayout, itemLabel, itemsKey, isGroupItem } from './halo-model.js'
 import { groupMark } from './object-halo.js'
 import { setIfChanged } from './dom-write.js'
+import { createCopyAddress } from './copy-address.js'
 
 /**
  * @param {object} deps
  * @param {HTMLElement} deps.viewport
  * @param {() => import('./halo-model.js').HaloState} deps.getState
  * @param {() => void} deps.onHome        Home's verb
+ * @param {() => void} deps.onCommons     Commons' verb
  * @param {(kind: 'edit'|'inspect') => void} deps.onDone   leave Edit or Inspect
  * @param {() => boolean} deps.canPaste   Paste would run now
  * @param {() => void} deps.onPaste       run Paste (the panel's own handler)
  * @param {(id: string) => HTMLElement|null} [deps.byId]
  */
 export function createHaloView(deps) {
-  const { viewport, getState, onHome, onDone, canPaste, onPaste, onOpenSheet, onRename, onOpen, onClose, onArcDrawn, onGroupItem, onOpenOver } = deps
+  const { viewport, getState, onHome, onCommons, onDone, canPaste, onPaste, onOpenSheet, onRename, onOpen, onClose, onArcDrawn, onGroupItem, onOpenOver } = deps
   const $ = deps.byId ?? ((id) => document.getElementById(id))
 
   // ── The corner: notices, chips, then the planet and the gear ─────────────
@@ -59,7 +61,14 @@ export function createHaloView(deps) {
   planetBtn.append(badge)
   const gearBtn = el('button', { id: 'halo-gear', class: 'halo-icon', type: 'button', title: 'You', 'aria-label': 'Your menu', 'aria-expanded': 'false' })
   gearBtn.innerHTML = figureSvg()   // halos-2 HL-L3: the figure in a ring (the id keeps its H1 name)
-  icons.append(planetBtn, gearBtn)
+  // halo-small D — in an empty home world, a bubble over each icon; a tap on one opens its halo
+  const hints = el('div', { id: 'halo-hints', hidden: '' })
+  const hintYou = el('button', { id: 'halo-hint-you', class: 'halo-hint', type: 'button', hidden: '' })
+  const hintWorld = el('button', { id: 'halo-hint-world', class: 'halo-hint', type: 'button', hidden: '' })
+  hintYou.addEventListener('click', () => openHalo('you'))
+  hintWorld.addEventListener('click', () => openHalo('world'))
+  hints.append(hintYou, hintWorld)
+  icons.append(planetBtn, gearBtn, hints)
 
   const scrim = el('div', { id: 'halo-scrim', hidden: '' })
   const arc = el('div', { id: 'halo-arc', hidden: '', role: 'group' })
@@ -90,7 +99,8 @@ export function createHaloView(deps) {
   const hereName = el('b', { id: 'halo-world-name' })
   const hereAddr = el('code', { id: 'halo-world-address' })
   const hereState = el('span', { id: 'halo-world-state' })
-  hereBox.append(row('Name', hereName), row('Address', hereAddr), row('State', hereState))
+  const hereCopy = createCopyAddress({ address: () => { const s = getState(); return connectionOf(s) === 'connected' ? s.worldUrl ?? null : null } })
+  hereBox.append(row('Name', hereName), row('Address', hereAddr, hereCopy), row('State', hereState))
   // The operator at DEV — the owner of a saved world renames it here: the name
   // inside the world (the HUD's, every visitor's) and its name in My worlds.
   const renameInput = el('input', { id: 'halo-rename-input', type: 'text', maxlength: '100', placeholder: 'New name', 'aria-label': 'New name for this world' })
@@ -210,6 +220,7 @@ export function createHaloView(deps) {
     for (const b of [gearBtn, planetBtn]) { b.setAttribute('aria-expanded', 'false'); b.classList.remove('halo-on') }
     chips.hidden = false
     notices.hidden = false
+    showHints()
     sendHome()
     if ((focusIcon || focusInside) && was) buttonOf(was).focus({ preventScroll: true })
   }
@@ -229,6 +240,7 @@ export function createHaloView(deps) {
     scrim.hidden = false
     chips.hidden = true
     notices.hidden = true
+    showHints()
     drawArc()
     arc.hidden = false
     arc.querySelector('button:not(:disabled)')?.focus({ preventScroll: true })
@@ -308,6 +320,7 @@ export function createHaloView(deps) {
     if (item.kind === 'run') {
       close()
       if (item.id === 'home') onHome()
+      if (item.id === 'commons') onCommons()
       // one tap for Edit or Inspect: the item presses the page's own toggle
       // (its handler, its rules); the same item, or Done, turns it off
       if (item.id === 'edit') (item.label === 'Inspect' ? E['inspect-toggle-btn'] : E['edit-toggle-btn'])?.click()
@@ -346,9 +359,20 @@ export function createHaloView(deps) {
       const connected = connectionOf(s) === 'connected'
       setIfChanged(hereName, 'textContent', connected ? (s.worldName || '—') : 'Not in a world')
       setIfChanged(hereAddr, 'textContent', connected ? (s.worldAddress || '—') : '—')
+      setIfChanged(hereCopy, 'hidden', !(connected && s.worldUrl))
       setIfChanged(hereState, 'textContent', { off: 'Not connected', connecting: 'Connecting…', connected: 'Connected', error: 'The connection failed' }[connectionOf(s)])
       setIfChanged(renameBox, 'hidden', !(connected && s.inOwnWorld && onRename))
     }
+  }
+
+  /** The bubbles: only while no halo is open. */
+  function showHints(s = lastState) {
+    const h = open || !s ? { you: null, world: null } : hintsFor(s)
+    for (const [b, text] of [[hintYou, h.you], [hintWorld, h.world]]) {
+      setIfChanged(b, 'hidden', !text)
+      if (text) setIfChanged(b, 'textContent', text)
+    }
+    setIfChanged(hints, 'hidden', !h.you && !h.world)
   }
 
   /** Everything a halo shows, brought up to date (cheap; writes only changes). */
@@ -360,6 +384,7 @@ export function createHaloView(deps) {
     setAttrIfChanged(planetBtn, 'aria-label', planetTitle(s))   // the outside review's S6: the name a screen reader says
     setIfChanged(gearBtn, 'title', s.signedIn ? `You (${s.userLabel || 'signed in'})` : 'You (not signed in)')
 
+    showHints(s)
     const c = chipsFor(s)
     if (undoBtn) setIfChanged(undoBtn, 'hidden', !c.undo)
     if (redoBtn) setIfChanged(redoBtn, 'hidden', !c.redo)
