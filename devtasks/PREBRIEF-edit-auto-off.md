@@ -44,3 +44,10 @@ Report: https://claude.ai/artifact/MDZqYFAiMEnF6UtbSZvsvM. No must-fix. S-1, S-2
 
 **Tests:** 2,394 pass, 1 skipped. In a browser: `edit-mode/em1.py` and the new `em2.py` (phone, desktop); `hs1.py`, `h1.py` and `os7.py` (phone; `os7` now leaves Edit with Done).
 **Not tried:** a real phone, a real model upload.
+
+## EM8, 2026-12-27: no Done while Edit is on by itself (`a9a8943`)
+The operator: "when edit mode comes on by itself, it seems there's no need for a Done button". The chip shows only for Edit from the button, or after "Keep editing"
+(`chipsFor`). This replaces EM4's "Done ends either kind". Undo and Redo are unchanged, and so is Inspect's Done.
+**Ways out without it:** a tap away, Escape, or the work ending. With an object that fills the view, a tap beside its open ring ends Edit even when it lands on the object. Once the
+ring is closed (after Move, say) a tap on the object keeps it held: look away and tap, or hold it again and tap beside the ring.
+**Tests:** 2,395 pass, 1 skipped. In a browser: `em1.py` (phone, desktop; EM8 added), `em2.py`, `hs1.py`, `h1.py` and `os7.py` (phone). Not tried: a real phone.

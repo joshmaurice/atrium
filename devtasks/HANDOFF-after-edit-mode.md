@@ -8,9 +8,9 @@
 | Where | Commit | State |
 | --- | --- | --- |
 | DEV, MAIN, PROD | `8139981` | COMPLETE, all healthy |
-| `claude/edit-mode` | after `8139981` | notes only; nothing to deploy |
+| `claude/edit-mode` | `a9a8943` | **not deployed yet:** no Done while Edit is on by itself (2026-12-27; `PREBRIEF-edit-auto-off.md`, EM8) |
 
-Nothing is under way. **Start a new branch from this branch's tip**, not from `main`, or these notes are left behind.
+Next for `a9a8943`: he deploys it to DEV and tries it, then MAIN and PROD. Nothing else is under way. **Start a new branch from this branch's tip**, not from `main`, or these notes are left behind.
 On DEV he tried a double-tap on another object, Undo of a rename, and a model upload from his phone, as asked: "Those look right".
 
 ## 2. The next round: ask him, don't start one
@@ -32,4 +32,5 @@ On DEV he tried a double-tap on another object, Undo of a rename, and a model up
 - **Reading isn't trying.** Undo of a rename outside Edit was judged safe by Claude and by Duet, from the code. The browser showed both buttons stuck.
 - **Browser checks for this area:** `edit-mode/em1.py` and `em2.py` (`phone`, `desktop`), on the server and with the copying described in `HANDOFF-edit-mode.md` §4.
 - Playwright's `click_count=2` sends two clicks. For a real double-click after a click, use `mouse.down(click_count=2)` and `mouse.up(click_count=2)`.
-- **Client tests at `8139981`:** 2,394 pass, 1 skipped.
+- **Client tests at `a9a8943`:** 2,395 pass, 1 skipped.
+- The browser checks' last line says `ALL PASS`: filtering with `grep -v PASS` hides it.
