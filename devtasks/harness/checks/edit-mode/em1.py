@@ -70,6 +70,8 @@ with sync_playwright() as p:
     if not pg.evaluate("document.querySelectorAll('#halo-arc .halo-item').length"): press('#halo-planet')
     press('#halo-arc .halo-item[data-id="add-group"]'); press('.ohalo-sub .ohalo-sub-item[data-id="add-shape"]'); press('.ohalo-choice >> nth=0'); time.sleep(1.5)
     a = pg.evaluate(SEL); check('adding: Edit on, the new object held, its ring open', edit() and bool(a) and bool(pg.evaluate('window.__objectHalo')), a)
+    DONE = lambda: pg.is_visible('#halo-done')
+    check('EM8 no Done while Edit is on by itself; Undo and Redo are there', not DONE() and pg.is_visible('#ep-undo') and pg.is_visible('#ep-redo')); shot('auto')
     tap(*SKY); time.sleep(0.3)
     check('EM1 a tap away: Edit is off', not edit() and pg.evaluate(SEL) is None, (edit(), pg.evaluate(SEL)))
     check('EM5 Undo and Redo stay, without Done', pg.is_visible('#ep-undo') and pg.is_visible('#ep-redo') and not pg.is_visible('#halo-done')); shot('after')
@@ -93,7 +95,7 @@ with sync_playwright() as p:
 
     # holding, then a tap on the other
     hold(a); check('a hold: Edit on, its ring', edit() and pg.evaluate(SEL) == a, pg.evaluate(SEL))
-    item('move'); check('Move: the handles, Edit on', edit() and pg.evaluate('window.__ep().gizmo.visible')); shot('move')
+    item('move'); check('Move: the handles, Edit on, no Done', edit() and pg.evaluate('window.__ep().gizmo.visible') and not DONE()); shot('move')
     tap_on(b); check('EM2 a tap on the other only ends Edit', not edit() and pg.evaluate(SEL) is None and not ran(), (edit(), pg.evaluate(SEL), ran()))
     tap_on(b); time.sleep(1)
     check('and the next one is a click on it', ran() and not edit(), ran())
@@ -103,7 +105,7 @@ with sync_playwright() as p:
     hold(a); hold(b); check('a hold on the other carries on with it', edit() and pg.evaluate(SEL) == b, pg.evaluate(SEL))
 
     # EM4 — the button
-    arc('edit'); check('EM4 Edit pressed while on by itself: it stays', edit()); pg.keyboard.press('Escape') if pg.evaluate("!!window.__halos.isOpen()") else None; tap(*SKY); check('through a tap away', edit() and pg.evaluate(SEL) is None)
+    check('EM8 no Done before Keep editing', not DONE()); arc('edit'); check('EM4 Edit pressed while on by itself: it stays, and Done shows', edit() and DONE()); pg.keyboard.press('Escape') if pg.evaluate("!!window.__halos.isOpen()") else None; tap(*SKY); check('through a tap away', edit() and pg.evaluate(SEL) is None)
     tap_on(a); tap_on(b); check('and a tap moves from one to the other', pg.evaluate(SEL) == b and edit(), pg.evaluate(SEL)); press('#halo-done'); check('until Done', not edit())
 
     # EM3 — an open card
@@ -112,6 +114,12 @@ with sync_playwright() as p:
     tap_on(b); check('a tap in the view keeps it', edit() and pg.is_visible('#destination-card')); shot('card')
     pg.keyboard.press('Escape'); time.sleep(0.4); tap(*SKY); check('closed, a tap ends Edit', not edit())
     arc('add-group'); press('.ohalo-sub .ohalo-sub-item[data-id="add-teleporter"]'); pg.keyboard.press('Escape'); time.sleep(0.5); check('a card left with nothing added: Edit is off', not edit())
+
+    # EM8 — an object that fills the view: its ring, then a tap beside the ring (still on the object)
+    pg.evaluate("(a) => { const n = atriumClient.som.getNodeByName(a); window.__s = [...n.scale]; n.scale = [60, 60, 0.2] }", a); time.sleep(0.6)
+    hold(a); check('(set up) it is under the place tapped', edit() and pg.evaluate("([x, y]) => window.__beh().pick(x, y) !== undefined", list(SKY))); shot('fills')
+    tap(*SKY); check('a big object: a tap beside the ring ends Edit', not edit() and not DONE(), (edit(), DONE()))
+    pg.evaluate("(a) => { atriumClient.som.getNodeByName(a).scale = window.__s }", a); time.sleep(0.6)
 
     # Escape, Delete, Copy and Paste
     hold(a); pg.keyboard.press('Escape'); time.sleep(0.3); check('Escape closes the ring only', edit()); pg.keyboard.press('Escape'); time.sleep(0.4); check('and again: off', not edit())

@@ -250,8 +250,11 @@ with sync_playwright() as p:
     check('Done turns Edit off and hides; Undo and Redo stay (edit-mode EM5)', not shown(pg, '#edit-panel') and shown(pg, '#ep-undo') and shown(pg, '#ep-redo') and not shown(pg, '#halo-done'))
     check('the clipboard chip stays (it survives Edit off)', shown(pg, '#halo-clip'))
     n3 = pg.evaluate("window.atriumClient.som.nodes.length"); press(pg, '#halo-clip'); time.sleep(1.2)
-    check('out of Edit, a tap pastes too (edit-mode EM7)', pg.evaluate("window.atriumClient.som.nodes.length") == n3 + 1 and shown(pg, '#halo-done'))
-    press(pg, '#halo-done')
+    check('out of Edit, a tap pastes too (edit-mode EM7)', pg.evaluate("window.atriumClient.som.nodes.length") == n3 + 1 and shown(pg, '#edit-panel'))
+    check('and no Done: that Edit ends by itself (edit-mode EM8)', not shown(pg, '#halo-done'))
+    for _ in range(3):
+        if shown(pg, '#edit-panel'): pg.keyboard.press('Escape'); time.sleep(0.4)
+    check('Escape ends it', not shown(pg, '#edit-panel'))
 
     # ── 6. Home (HL-L10) ─────────────────────────────────────────────────────
     open_halo(pg, 'you')

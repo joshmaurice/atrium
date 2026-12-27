@@ -101,7 +101,7 @@ with sync_playwright() as p:
     names = pg.evaluate("atriumClient.som.nodes.map(n => n.name)")
     check('a shape is added in one go, and Edit is on', len([x for x in names if not x.startswith('avatar-')]) == 2 and pg.evaluate(EDIT), (names, pg.evaluate(EDIT)))
     shot(pg, 'added'); pg.evaluate('window.__objectHalo_?.close()'); time.sleep(0.4)
-    press(pg, '#halo-done'); check('Done; no bubbles now', not pg.evaluate(EDIT) and pg.evaluate(HINTS) == [], pg.evaluate(HINTS))
+    check('no Done: Edit came on by itself (edit-mode EM8)', not pg.is_visible('#halo-done')); pg.keyboard.press('Escape'); time.sleep(0.4); check('Escape ends it; no bubbles now', not pg.evaluate(EDIT) and pg.evaluate(HINTS) == [], pg.evaluate(HINTS))
     press(pg, '#halo-planet'); arc(pg, 'edit'); check('Edit still turns on by itself, with its message', pg.evaluate(EDIT) and 'To add something' in pg.text_content('#halo-message')); press(pg, '#halo-done')
     press(pg, '#halo-planet'); arc(pg, 'add-group'); press(pg, '.ohalo-sub .ohalo-sub-item[data-id="add-teleporter"]')
     check('Teleporter… opens its card with Edit off before', pg.evaluate(EDIT) and pg.locator('text=New teleporter').count() > 0); shot(pg, 'teleporter')

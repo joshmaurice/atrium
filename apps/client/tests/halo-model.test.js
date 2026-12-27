@@ -541,6 +541,10 @@ describe('edit-mode: Edit that came on by itself', () => {
     assert.deepEqual([edit({ editOn: true, editAuto: true }).label, edit({ editOn: true }).label, edit({}).label], ['Keep editing', 'Edit', 'Edit'])
     assert.deepEqual([edit({ editOn: true }).pressed, edit({ editOn: true }).title], [true, 'Stop editing'])
   })
+  test('EM8: no Done while Edit is on by itself; “Keep editing” brings it', () => {
+    assert.deepEqual(chipsFor({ editOn: true, editAuto: true }), { undo: true, redo: true, done: null, clipboard: null })
+    assert.equal(chipsFor({ editOn: true, editAuto: false }).done, 'edit')
+  })
   test('EM5: Undo and Redo stay without Done; the bubbles make way', () => {
     assert.deepEqual(chipsFor({ undoable: true }), { undo: true, redo: true, done: null, clipboard: null })
     assert.deepEqual(hintsFor({ homeEmpty: true, atHome: true, commons: true, editAllowed: true, undoable: true }), { you: null, world: null })

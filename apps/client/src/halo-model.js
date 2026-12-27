@@ -191,7 +191,8 @@ export function chipsFor(s) {
   return {
     undo: editOn || bool(s?.undoable),
     redo: editOn || bool(s?.undoable),
-    done: editOn || inspectOn ? (editOn ? 'edit' : 'inspect') : null,
+    // edit-mode EM8 — Edit that came on by itself ends by itself: no Done, until “Keep editing”
+    done: editOn ? (bool(s?.editAuto) ? null : 'edit') : inspectOn ? 'inspect' : null,
     clipboard: name,
   }
 }
