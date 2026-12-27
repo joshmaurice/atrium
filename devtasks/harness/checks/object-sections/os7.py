@@ -283,7 +283,7 @@ with sync_playwright() as p:
         pg.fill('#dc-address', 'nowhere'); pg.press('#dc-address', 'Enter'); time.sleep(0.3)
         check('and a reason can be read there', pg.evaluate(inside, '.dc-error') and pg.evaluate(CARD)['error'] != '', pg.evaluate(CARD))
         pg.evaluate("() => { delete visualViewport.height; visualViewport.dispatchEvent(new Event('resize')) }")
-    pg.evaluate("__ep().modes.edit && document.getElementById('edit-toggle-btn').click()"); time.sleep(0.3)
+    pg.evaluate("__ep().modes.edit && document.getElementById('halo-done').click()"); time.sleep(0.3)
     check('Edit off: the card goes', pg.evaluate(CARD) is None)
     check('no page errors', not errors, errors)
 

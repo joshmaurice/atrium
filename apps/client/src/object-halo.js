@@ -133,7 +133,7 @@ const REDRAWS = new Set(['duplicate', 'copy', 'group', 'ungroup', 'hide', 'show'
  * @param {(hidden: boolean) => void} deps.setOutlineHidden
  * @param {() => boolean} deps.canRename
  * @param {(node: object) => string[]} [deps.aboutFor]   what its name's card says of it, in Edit (§33)
- * @param {() => void} [deps.onTapAway]   a press outside closed the ring
+ * @param {(e: PointerEvent) => void} [deps.onTapAway]   a press outside closed the ring
  * @param {(open: boolean) => void} deps.onOpenChange   the panels and the handles follow the ring
  * @param {{ draw: (camera: object, object: object, overlays: object[]) => boolean }} [deps.spotlight]  §13.2
  * @param {() => object[]} [deps.spotlightOverlays]  drawn over the dimming (the outline)
@@ -173,7 +173,7 @@ export function createObjectHalo(deps) {
   scrim.addEventListener('pointerdown', (e) => {
     e.preventDefault(); e.stopPropagation()
     closeAll()
-    deps.onTapAway?.()   // edit-mode EM2
+    deps.onTapAway?.(e)   // edit-mode EM2
     // R22 — a right-click or a long press on another object moves the halo
     // there: the press that closed the ring also arms R14/R15 (the fresh
     // check's S-6). A left click or a short tap only closes (R2).

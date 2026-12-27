@@ -15,7 +15,8 @@
   or awaited. One place, so Delete, a refused add, a cancelled card and Escape all end it. A message just shown outlives it (`keepMessage`).
 - **EM2.** A tap off the selected object lets go of it and does nothing else. The same for a press outside an open ring (`onTapAway`). A tap on the same object, or a part of it, is as
   before. A hold on another object carries on with that one.
-- **EM3.** While a card is open or a Save is out, a tap in the view is ignored, so nothing typed is lost.
+- **EM3.** While Edit is on by itself, and a card is open or a Save is out, a tap in the view is ignored, so nothing typed is lost. With Edit from the button a tap still
+  picks another object and closes the card, as before.
 - **EM4.** The Edit button while Edit is on by itself makes it stay (`keepEdit`). The item isn't shown pressed until then. Done ends either kind.
 - **EM5.** Undo, Redo and their keys need the right to edit, not Edit mode. Delete and Ctrl+D stay Edit's. The bubbles make way for them. The classic page is unchanged.
 - **EM6.** A sky never turns Edit on. What the picker says (a failure) is shown once a sky has been chosen here. Skies are still not covered by Undo.
@@ -25,7 +26,21 @@
 ## Tests
 Client: 2,391 pass, 1 skipped (8 new: `panel-wiring`, `halo-model`, `edit-keys`). In a browser: `harness/checks/edit-mode/em1.py` (`phone`, `desktop`), the same server as
 `halo-small/hs1.py`, which is changed for EM6; `halos-1/h1.py` is changed for EM5 and EM7. All pass on `phone`, as does
-`object-sections/os1.py phone`. **Not tried:** a real phone; `os2.py` to `os9.py`.
+`object-sections/os1.py phone`. **Not tried:** a real phone; the other `object-sections` scripts.
 
 **State, 2026-12-26:** `70615be` is on DEV; the operator tried it: "Looks right". Next: Claude Duet's fresh check (`OUTSIDE-REVIEW-PROMPT-edit-auto-off.md`), its fixes, then MAIN and
 PROD. MAIN and PROD still run `b0b1271`.
+
+## The fresh check (Claude Duet, `70615be`), and what was done
+Report: https://claude.ai/artifact/MDZqYFAiMEnF6UtbSZvsvM. No must-fix. S-1, S-2, N-2 and N-4 were seen to fail in a browser on `70615be` and pass after; N-1, N-5 and N-7 were checked by reading.
+- **S-1, fixed.** A staged import is no longer cut short by Escape: `importPanel.state.saving` holds Edit.
+- **S-2, fixed.** The second click of a double-click whose first ended Edit runs nothing (`spentTap`: 600 ms for a double-click, 300 ms otherwise, within 30 px). Edit on by itself has its own hint.
+- **N-1, fixed.** `skyAsked` is the texture chosen here; someone else's sky clears it. **N-2, fixed** for the halo's "Try this sky again".
+- **N-3, left.** The keys work exactly while the Undo buttons show, which the operator asked for. Text fields keep theirs.
+- **N-4, fixed.** The item is "Keep editing" while Edit is on by itself. **N-5, fixed.** An ignored tap says it is waiting, when no card is open.
+- **N-6, the words were wrong**, not the code: EM3 is for Edit on by itself. **N-7, fixed.** A part whose name is shared says so, and the object stays held. A tap on any other
+  object with a shared name does the same, so it doesn't end Edit.
+- **Found while trying it, by Claude, and fixed:** Undo of a rename outside Edit left both buttons on "Waiting for the rename…". `renameAnswered` now refreshes them.
+
+**Tests:** 2,394 pass, 1 skipped. In a browser: `edit-mode/em1.py` and the new `em2.py` (phone, desktop); `hs1.py`, `h1.py` and `os7.py` (phone; `os7` now leaves Edit with Done).
+**Not tried:** a real phone, a real model upload.

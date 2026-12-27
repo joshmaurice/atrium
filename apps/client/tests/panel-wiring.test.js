@@ -72,7 +72,7 @@ describe('a new name', () => {
     const env = {
       pendingRename: pending, selected: crate, modes: { edit: true }, RENAME_NO_ANSWER,
       editDispatchBlocked: () => blocked, client: { som: { checkNewName: (v) => (v === 'bad' ? { ok: false, message: 'not that' } : { ok: true }) }, renameNode: (...a) => { log.sent.push(a); return 5 } },
-      undo: { registerRename: (seq, r) => log.undo.push([seq, r.from, r.to]) }, clearEditError() {}, refreshNameField() {},
+      undo: { registerRename: (seq, r) => log.undo.push([seq, r.from, r.to]) }, clearEditError() {}, refreshNameField() {}, refreshEditActions() {},
       showEditError: (t) => log.errors.push(t), renameCard: { onAnswer: (...a) => { log.card.push(a); return said } },
     }
     return { env, log, crate, ...run(['sendRename', 'renameAnswered'], env) }
@@ -181,21 +181,22 @@ test('Escape outside them closes Behaviour’s or Rename’s card, before it tou
 
 describe('edit-mode: Edit that came on by itself ends by itself', () => {
   function app(over = {}) {
-    const log = { off: [], picked: [] }, shut = () => ({ isOpen: () => false })
+    const log = { off: [], picked: [], said: [] }, shut = () => ({ isOpen: () => false })
     const env = {
       modes: { edit: true }, editAuto: true, selected: null, selectRetry: false, pendingRename: null,
       destinationCard: shut(), addCard: shut(), behaviorCard: shut(), renameCard: shut(), modelForm: shut(), libraryGrid: shut(), teleporterForm: shut(),
-      haloBehavior: () => null, editDispatchBlocked: () => false,
+      haloBehavior: () => null, editDispatchBlocked: () => false, importPanel: { state: { saving: false } }, spentTap: null,
+      haloMessage: { show: (t) => log.said.push(t) },
       selectForEdit: (n) => { log.picked.push(n); env.selected = n }, setEditMode: (on, o) => log.off.push([on, o]), ...over,
     }
-    return { env, log, ...run(['tapAwayHeld', 'tapAway', 'tickAutoEdit'], env) }
+    return { env, log, ...run(['editCardOpen', 'tapAwayHeld', 'tapAway', 'isSpentTap', 'tickAutoEdit'], env) }
   }
   const open = { isOpen: () => true }
   test('EM1: with nothing selected, open or awaited, and what was said stays', () => {
     const a = app(); a.tickAutoEdit(); assert.deepEqual(a.log.off, [[false, { keepMessage: true }]])
   })
   test('EM1: not when asked for, nor while anything holds it', () => {
-    for (const held of [{ editAuto: false }, { modes: { edit: false } }, { selected: {} }, { selectRetry: true }, { pendingRename: {} }, { editDispatchBlocked: () => true },
+    for (const held of [{ editAuto: false }, { modes: { edit: false } }, { selected: {} }, { selectRetry: true }, { pendingRename: {} }, { editDispatchBlocked: () => true }, { importPanel: { state: { saving: true } } },
       { haloBehavior: () => ({ waiting: true }) }, ...['destinationCard', 'addCard', 'behaviorCard', 'renameCard', 'modelForm', 'libraryGrid', 'teleporterForm'].map((k) => ({ [k]: open }))]) {
       const a = app(held); a.tickAutoEdit(); assert.deepEqual(a.log.off, [], Object.keys(held)[0])
     }
@@ -206,6 +207,17 @@ describe('edit-mode: Edit that came on by itself ends by itself', () => {
       const b = app({ selected: {}, ...held }); b.tapAway(); assert.deepEqual(b.log.picked, [])
     }
   })
+  test('EM3: an ignored tap says so when only a wait explains it (Duet’s N-5)', () => {
+    const a = app({ selected: {}, haloBehavior: () => ({ waiting: true }) }); a.tapAway(); assert.equal(a.log.said.length, 1)
+    const b = app({ selected: {}, behaviorCard: open }); b.tapAway(); assert.equal(b.log.said.length, 0)
+    const c = app({ selected: {} }); c.tapAway(); assert.equal(c.log.said.length, 0)
+  })
+  test('EM2: the second click of a double-click is part of the tap that ended Edit (Duet’s S-2)', () => {
+    const at = (t, detail = 1, x = 10) => ({ timeStamp: t, detail, clientX: x, clientY: 10 })
+    for (const [second, spent] of [[at(1400, 2), true], [at(1200), true], [at(1400), false], [at(1700, 2), false], [at(1200, 2, 90), false]]) {
+      const a = app({ selected: {} }); a.tapAway(at(1000)); assert.equal(a.isSpentTap(second), spent, JSON.stringify(second)); assert.equal(a.isSpentTap(second), false, 'once')
+    }
+  })
   test('EM5: outside Edit, only where you may edit, with something to do; the classic page as before', () => {
     const env = { modes: { edit: false }, HALOS_ON: true, canEditNow: () => true, undo: { undoCount: 1, redoCount: 0, inFlight: () => false } }
     const { undoShown } = run(['changeAllowed', 'undoShown'], env)
@@ -213,9 +225,14 @@ describe('edit-mode: Edit that came on by itself ends by itself', () => {
     env.canEditNow = () => true; env.HALOS_ON = false; assert.equal(undoShown(), false)
     env.HALOS_ON = true; env.undo.undoCount = 0; assert.equal(undoShown(), false); env.undo.redoCount = 1; assert.equal(undoShown(), true)
   })
+  test('EM5: a rename’s answer frees Undo and Redo, after its wait is cleared', () => {
+    const seen = []
+    const env = { pendingRename: { seq: 4, direction: 'undo' }, renameCard: null, RENAME_NO_ANSWER: '', showEditError() {}, refreshNameField() {}, refreshEditActions: () => seen.push(env.pendingRename) }
+    run(['renameAnswered'], env).renameAnswered(4, 'accepted'); assert.deepEqual(seen, [null])
+  })
   test('EM6: a sky is chosen without Edit', () => {
     const log = []
-    const env = { modes: { edit: false }, canEditNow: () => true, setEditMode: () => log.push('edit'), skyAsked: false, SKY_AGAIN: Symbol('again'), epSky: { disabled: false }, skyPicker: { refresh() {}, change: (v) => log.push(v) }, showEditError: (t) => log.push(t) }
-    run(['canAddHere', 'addRun'], env).addRun('sky', 'dusk'); assert.deepEqual([log, env.skyAsked], [['dusk'], true])
+    const env = { modes: { edit: false }, canEditNow: () => true, setEditMode: () => log.push('edit'), skyAsked: null, skyTexture: () => log.includes('dusk') ? 'dusk.jpg' : '', SKY_AGAIN: Symbol('again'), epSky: { disabled: false }, skyPicker: { refresh() {}, change: (v) => log.push(v) }, showEditError: (t) => log.push(t) }
+    run(['canAddHere', 'addRun'], env).addRun('sky', 'dusk'); assert.deepEqual([log, env.skyAsked], [['dusk'], 'dusk.jpg'])
   })
 })

@@ -106,7 +106,8 @@ var objectHalo = null
 var handlesHeld = false
 // edit-mode EM1 (PREBRIEF-edit-auto-off.md) — Edit came on by itself (a hold, or something added), so it ends by itself
 var editAuto = false
-var skyAsked = false   // edit-mode EM6 — a sky was chosen here: what the picker says is shown, Edit on or not
+var skyAsked = null    // edit-mode EM6 — the sky chosen here (its texture): what the picker says of it is shown, Edit on or not
+var spentTap = null    // edit-mode EM2 — the tap away that ended Edit: a double-click's second click is part of it
 // R26 — the bolder outlines, drawn from the BoxHelpers' own measure
 var outlineThick = null
 var inspectOutlineThick = null
@@ -966,6 +967,11 @@ function updateHintText() {
     return
   }
 
+  if (modes.edit && editAuto) {
+    hudHintEl.textContent = `Editing one object · Click away to stop · Right-click another to change it · Esc goes up · Drag to look · WASD to move${camSuffix}`
+    return
+  }
+
   if (modes.edit) {
     hudHintEl.textContent = `Edit mode · ${HALOS_ON ? 'Right-click an object to change it · ' : ''}Click to select · Double-click goes into a group · Alt-click selects a part · Esc goes up · Drag to look · WASD to move${camSuffix}`
     return
@@ -1412,6 +1418,8 @@ client.on('som:set', ({ nodeName, path, origin }) => {
     showWorldName(client.som.extras?.atrium?.name)
     // Z4 — a document change from another session, or the server's own update:
     // the select follows the SOM, and a sky failure is reported under it.
+    // edit-mode — someone else's sky now: its failure is theirs to hear (Duet's N-1)
+    if (skyAsked !== null && skyPicker?.waiting == null && skyTexture() !== skyAsked) skyAsked = null
     skyPicker?.sync()
     sky.update(client.som.extras?.atrium?.background, client.worldBaseUrl)
       .then((result) => skyPicker?.onSkyResult(result))
@@ -2766,17 +2774,36 @@ function keepEdit() {
   handlesHeld = false
   syncGizmoEnabled()
   refreshHalos()
+  updateHintText()
 }
 
-/** EM3 — a card is open, or a Save is out: a tap away must not lose it. */
+function editCardOpen() {
+  return !!(destinationCard?.isOpen() || addCard?.isOpen() || behaviorCard?.isOpen() || renameCard?.isOpen())
+}
+
+/**
+ * EM3 — a card is open, or a Save is out: a tap away must not lose it. The importer
+ * saves in stages for its own object, whatever is selected (Duet's S-1).
+ */
 function tapAwayHeld() {
-  return !!(destinationCard?.isOpen() || addCard?.isOpen() || behaviorCard?.isOpen() || renameCard?.isOpen() ||
-    pendingRename || haloBehavior(selected)?.waiting)
+  return !!(editCardOpen() || pendingRename || haloBehavior(selected)?.waiting || importPanel?.state.saving)
 }
 
 /** EM2 — while Edit is on by itself, a tap off the selected object only lets go of it. */
-function tapAway() {
-  if (!tapAwayHeld()) selectForEdit(null)
+function tapAway(e) {
+  spentTap = e ? { t: e.timeStamp, x: e.clientX, y: e.clientY } : null
+  const held = tapAwayHeld()
+  if (!held) selectForEdit(null)
+  // a card on the screen explains itself; a wait doesn't (Duet's N-5)
+  if (!editCardOpen() && (held || editDispatchBlocked())) haloMessage?.show('Waiting for the last change to go through.')
+}
+
+/** Duet's S-2 — the second click of a double-click whose first ended Edit: it runs nothing. */
+function isSpentTap(e) {
+  const first = spentTap
+  spentTap = null
+  if (!first) return false
+  return e.timeStamp - first.t < (e.detail >= 2 ? 600 : 300) && Math.hypot(e.clientX - first.x, e.clientY - first.y) < 30
 }
 
 /** EM1 — once a frame: Edit that came on by itself ends when nothing is selected, open or awaited. */
@@ -2804,7 +2831,8 @@ function endEditSession() {
   hold.clear()
   structure.reset()
   undo.endSession()
-  skyAsked = false
+  skyAsked = null
+  spentTap = null
   refreshHalos()   // EM5 — Undo and Redo go with their history
   destinationCard?.reset()   // object-sections OS-L5
   renameCard?.close()
@@ -3167,6 +3195,7 @@ viewportEl.addEventListener('click', (e) => {
     const down = pressDown
     pressDown = null
     if (!isSelectClick(down, { x: e.clientX, y: e.clientY }, { gestureEnded: !!down?.onHandle })) return
+    if (isSpentTap(e)) return
     const hit = pickBehaviorTarget(e, { locked })
     // AC2/AC6 — ONE rule for every tab: an ordinary click on scenery shows
     // nothing and sends nothing.
@@ -3208,7 +3237,9 @@ viewportEl.addEventListener('click', (e) => {
   const { node, refused } = pickEditTarget(e, { current: selected }) ?? { node: null, refused: null }
   // edit-mode EM2 — Edit that came on by itself is about the one object
   if (editAuto && !(node && selected && topLevelAncestor(node) === topLevelAncestor(selected))) {
-    if (!fromHandle) tapAway()
+    // a part that can't be picked by name says why; the object stays held (Duet's N-7)
+    if (refused) showEditError(refused)
+    else if (!fromHandle) tapAway(e)
     return
   }
   // halos-2 R16 — an Edit-mode click is today's selection: handles and all
@@ -3846,11 +3877,13 @@ function addChoices(id) {
 function addRun(id, choice) {
   if (id === 'sky') {   // edit-mode EM6 — a sky is chosen, not edited: no Edit mode
     if (!canAddHere()) return
-    skyAsked = true
+    skyAsked = skyTexture()
     skyPicker.refresh()
-    if (choice === SKY_AGAIN) skyPicker.retry()
-    else if (epSky.disabled) showEditError('Not possible just now. Try again in a moment.')
-    else skyPicker.change(choice)
+    if (choice === SKY_AGAIN) {
+      if (epSkyStatus) epSkyStatus.textContent = ''   // the same failure again is said again (Duet's N-2)
+      skyPicker.retry()
+    } else if (epSky.disabled) showEditError('Not possible just now. Try again in a moment.')
+    else { skyPicker.change(choice); skyAsked = skyTexture() }
     return
   }
   if (!modes.edit) setEditMode(true, { auto: true })   // halo-small A — as holding an object does (`haloSelect`)
@@ -4066,6 +4099,7 @@ function renameAnswered(seq, status, message = '') {
   const said = renameCard?.onAnswer(seq, status, message)
   if (typed && !said && status !== 'accepted') showEditError(status === 'rejected' ? `Couldn’t rename: ${message}` : RENAME_NO_ANSWER)
   refreshNameField()
+  refreshEditActions()   // edit-mode EM5 — Undo and Redo waited for it too, Edit on or not
 }
 
 // The three.js object is renamed before som:rename fires (G4); attach again.
@@ -5007,7 +5041,7 @@ client.on('edit:unknown',  ({ seq }) => {
 
 // A remote change to the selection, or to a material it shares, can change
 // whether it may be duplicated.
-client.on('som:set', () => { if (modes.edit) refreshEditActions(); refreshModelRow() })
+client.on('som:set', () => { if (modes.edit || undoShown()) refreshEditActions(); refreshModelRow() })
 
 // F9 (scripting-4b-2) — the row re-renders on `som:set` of the leaf (its own
 // echo and a remote write alike). W3 (round 6): under the SAME selection it
@@ -5030,7 +5064,7 @@ client.on('som:set', ({ nodeName, path } = {}) => {
   if (modes.edit && node === selected) refreshEditVectors()
 })
 client.on('som:rename', ({ from, to } = {}) => {
-  if (modes.edit) refreshEditActions()
+  if (modes.edit || undoShown()) refreshEditActions()
   // A rename changes the name an instance is keyed on, so the scene catches up.
   modelBridge.reconcile()
   // Z6 — and the animation layer's entry moves with it.
@@ -5258,6 +5292,7 @@ function toggleFirstPerson() {
 function touchHint() {
   if (nav.mode === 'ORBIT') return 'Drag to orbit · Pinch to zoom'
   const walk = avatar.localNode ? 'Drag to look · Stick to walk' : 'Drag to look'
+  if (modes.edit && editAuto) return `Editing one object · Tap away to stop · Hold another to change it · ${walk}`
   if (modes.edit)    return `Edit mode · ${HALOS_ON ? 'Hold an object to change it · ' : ''}Tap to select · Double-tap goes into a group · ${walk}`
   if (modes.inspect) return `Inspect mode · Tap to select · Double-tap goes into a group · ${walk}`
   return avatar.localNode && client.connected ? `${walk} · 👤 first person` : walk   // N-1: the button is a connected avatar's
@@ -6550,10 +6585,12 @@ function renderSkySelect({ value, options, custom, enabled }) {
   if (waits !== skyWaited) { skyWaited = waits; refreshHalos() }
 }
 
+const skyTexture = () => client.som?.extras?.atrium?.background?.texture ?? ''
+
 function renderSkyStatus(text) {
   if (!epSkyStatus) return
   // object-sections §22 — chosen from the planet's halo, with the panel out of sight
-  if (text && text !== epSkyStatus.textContent && (modes.edit || skyAsked) && haloHiddenPanels?.has(editPanel)) haloMessage?.show(text)
+  if (text && text !== epSkyStatus.textContent && (modes.edit || skyAsked !== null) && haloHiddenPanels?.has(editPanel)) haloMessage?.show(text)
   epSkyStatus.style.display = text ? '' : 'none'
   epSkyStatus.textContent = text ?? ''
 }
@@ -7286,7 +7323,7 @@ if (HALOS_ON) {
     canRename: () => !!epName && !epName.disabled,
     aboutFor: aboutObject,
     onOpenChange: haloOpenChange,
-    onTapAway: () => { if (modes.edit && editAuto) tapAway() },   // edit-mode EM2
+    onTapAway: (e) => { if (modes.edit && editAuto) tapAway(e) },   // edit-mode EM2
     // §13.2 — the object's own shape stays bright; the outline over the dimming
     spotlight: createHaloSpotlight({ THREE, renderer }),
     spotlightOverlays: () => [outlineThick?.lines, inspectOutlineThick?.lines].filter(Boolean),

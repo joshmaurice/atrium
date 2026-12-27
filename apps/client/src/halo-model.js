@@ -155,7 +155,7 @@ export function worldItems(s) {
   // Done) turns it off (the operator at DEV, 2026-12-11). `pressed` shows it.
   if (bool(s?.editAllowed)) {
     const on = bool(s?.editOn) && !bool(s?.editAuto)   // on by itself: a press makes it stay
-    items.push({ id: 'edit', icon: '✏️', kind: 'run', enabled: true, pressed: on, label: 'Edit', title: on ? 'Stop editing' : bool(s?.editOn) ? 'Keep Edit on until Done' : 'Edit this world' })
+    items.push({ id: 'edit', icon: '✏️', kind: 'run', enabled: true, pressed: on, label: bool(s?.editOn) && !on ? 'Keep editing' : 'Edit', title: on ? 'Stop editing' : bool(s?.editOn) ? 'Keep Edit on until Done' : 'Edit this world' })
   } else if (bool(s?.inspectAllowed)) {
     const on = bool(s?.inspectOn)
     items.push({ id: 'edit', icon: '🔍', kind: 'run', enabled: true, pressed: on, label: 'Inspect', title: on ? 'Stop inspecting' : 'Look at and copy what is in this world' })
