@@ -1,7 +1,7 @@
 # Pre-brief: pictures and notes in a world
 
 **Written:** 2026-12-27. **Branch:** `claude/pictures-notes`, from `0e405c6` (the tip of `claude/directory`; DEV, MAIN and PROD run `a9a8943`, COMPLETE).
-**Status: decided on 2026-12-27. Part 1 (pictures) is built (§7) and waits for his try on DEV. Part 2 (notes) isn't started.**
+**Status: decided on 2026-12-27. Part 1 (pictures) is built (§7); he tried `8908570` on DEV on 2026-12-28: "looks good". MAIN and PROD still run `a9a8943`. Part 2 (notes) isn't started.**
 Page and server. No new kind of message, no new storage, no database migration.
 Facts in §3 were read in the code at `0e405c6` (the same code as `a9a8943`), except where it says they were run.
 
@@ -124,3 +124,10 @@ Models share the same 512 MB, and past it an object doesn't show at all. At 2048
 - **The card** says what it takes until something is chosen or typed; the note on other hosts comes with an address.
 - **Checks:** `picture.test.js`, `large-view.test.js`, `open-marks.test.js`, `picture-extras.test.js` (server); `checks/pictures-notes/pn1.py` in three sizes; `mu1.py` and `mu2.py` again. All packages' tests pass.
 - **Not checked:** a real phone (its photo chooser, its camera's photo, Back), Copy to another world in the browser, the rollback in §5, Claude Duet's fresh check.
+
+## 8. Next
+1. **Part 2, notes** (§3.3, §3.5 and N1 to N5 in §4), on this branch.
+   - `open-marks.js` takes a second kind, a page of text. Its `list` in `app.js` names only pictures now, and `openLarge` reads only a picture's file.
+   - A note's words on its card must outlive a phone's graphics restart: see "Found by him on DEV" in §7. `pn1.py` step 5b restarts Chrome's graphics process, to copy.
+   - `edit-undo.js` has one table for changes of a single value (`LEAVES`): a note's words can be a third row.
+2. **Claude Duet's fresh check** of the whole round, then fixes, DEV, MAIN and PROD. He may choose to release pictures first; the SHA is then the one DEV runs.
