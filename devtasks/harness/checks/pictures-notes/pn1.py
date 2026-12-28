@@ -77,6 +77,13 @@ def done_editing(pg):
 def ring(pg, name):
     pg.evaluate("(n) => { window.__objectHalo_.close(); window.__objectHalo_.openOn(atriumClient.som.getNodeByName(n)) }", name); time.sleep(0.5)
 def item(pg, id): (pg.tap if TOUCH else pg.click)(f'.ohalo-item[data-id="{id}"]'); time.sleep(0.5)
+def drawn(pg, name):
+    """Is the icon really on the screen? The share of dark points where it should be: its disc."""
+    m = pg.evaluate(MARK, name)
+    if not m: return 0
+    im = Image.open(io.BytesIO(pg.screenshot())).convert('RGB'); k = im.width / VIEW['viewport']['width']; r = m[0]['px'] * 0.45 * k
+    c = im.crop([int(m[0]['x'] * k - r), int(m[0]['y'] * k - r), int(m[0]['x'] * k), int(m[0]['y'] * k + r)])   # its left half: the picture is behind it
+    return round(sum(max(c.getpixel((x, y))) < 80 for x in range(c.width) for y in range(c.height)) / (c.width * c.height), 2)
 def add(pg, path):
     pg.evaluate('window.__objectHalo_.close()'); before = len(pg.evaluate(PICS)); open_card(pg); choose(pg, path, 'Picture'); c = pg.evaluate(CARD); press(pg, '#model-save-btn')
     pg.wait_for_function(f'({PICS}).length === {before + 1}', timeout=15000); time.sleep(1)
@@ -88,7 +95,7 @@ def face(pg, name):
       const yaw = 2 * Math.atan2(q[1], q[3]); a.translation = [t[0] + 2.2 * Math.sin(yaw), a.translation[1], t[2] + 2.2 * Math.cos(yaw)]; __ep().nav.yaw = yaw; __ep().nav.pitch = 0 }""", name); time.sleep(0.8)
 
 with sync_playwright() as p:
-    br = p.chromium.launch(args=['--use-gl=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'])
+    br = p.chromium.launch(args=['--use-gl=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--enable-gpu-rasterization', '--enable-accelerated-2d-canvas'])   # canvases on the graphics side, as on a phone
     ctx = br.new_context(ignore_https_errors=True, **VIEW)
     sp = ctx.new_page(); sp.goto(A + '/apps/client/local.html?connect=manual')
     sp.evaluate("""async ([u, pw]) => { const j = { method: 'POST', headers: { 'content-type': 'application/json' } }
@@ -123,8 +130,8 @@ with sync_playwright() as p:
 
     # 3. a tap
     done_editing(pg); face(pg, 'IMG_2041'); shot(pg, 'facing')
-    m = pg.evaluate(MARK, 'IMG_2041'); check('a framed-painting icon on it, big enough to see', len(m) == 1 and 18 <= m[0]['px'] <= 36, m)
-    (pg.touchscreen.tap if TOUCH else pg.mouse.click)(m[0]['x'], m[0]['y']); check('a tap on the icon opens it', bool(large(pg))); pg.keyboard.press('Escape'); time.sleep(0.3)
+    m = pg.evaluate(MARK, 'IMG_2041'); check('a framed-painting icon on it, big enough to see', len(m) == 1 and 12 <= m[0]["px"] <= 24, m)
+    check('and it is really drawn', drawn(pg, 'IMG_2041') > 0.08, drawn(pg, 'IMG_2041')); (pg.touchscreen.tap if TOUCH else pg.mouse.click)(m[0]['x'] + m[0]['px'] * 0.3, m[0]['y']); check('a tap on its outer half opens the picture', bool(large(pg))); pg.keyboard.press('Escape'); time.sleep(0.3)
     if not TOUCH:
         TIP = "(() => { const t = document.getElementById('open-mark-tip'); return t.hidden ? null : t.textContent })()"
         pg.mouse.move(m[0]['x'] + 3, m[0]['y'] + 2); time.sleep(0.3); t = pg.evaluate(TIP); shot(pg, 'icon-hover'); pg.mouse.move(200, 500); time.sleep(0.3)
@@ -164,10 +171,18 @@ with sync_playwright() as p:
     check('Duplicate makes a second picture', len(ps) == 2 and ps[1]['opens'] and ps[1]['url'] == ps[0]['url'], ps)
     pg.evaluate("document.getElementById('ep-undo').click()"); time.sleep(0.8); check('and Undo takes it away', len(pg.evaluate(PICS)) == 1)
 
+    # 5b. his report from DEV: every icon gone after a while. Far away and back; then a phone takes its graphics memory back.
+    done_editing(pg); far = "(z) => { const a = __ep().avatar.localNode; a.translation = [a.translation[0], a.translation[1], a.translation[2] + z] }"
+    face(pg, 'IMG_2041'); pg.evaluate(far, 60); time.sleep(0.8); gone = pg.evaluate(MARK, 'IMG_2041'); pg.evaluate(far, -60); time.sleep(0.8)
+    check('far away the icon goes; near again it is back', gone == [] and drawn(pg, 'IMG_2041') > 0.08, (gone, drawn(pg, 'IMG_2041')))
+    try: br.new_browser_cdp_session().send('Browser.crashGpuProcess')
+    except Exception: pass
+    time.sleep(5); check('after the graphics process restarts it is still drawn', drawn(pg, 'IMG_2041') > 0.08, drawn(pg, 'IMG_2041')); shot(pg, 'after-restart')
+
     # 6. others: clear, thin, a colour profile, one of Your files
     add(pg, P['star.png']); done_editing(pg); face(pg, 'star'); shot(pg, 'star'); ring(pg, 'star'); item(pg, 'picture'); item(pg, 'view-large'); v = large(pg); shot(pg, 'star-large')
     px = pg.evaluate(PIXELS, [[0.02, 0.02], [0.5, 0.5]]); check('a clear picture stays clear', v['w'] == 1600 and px[0][3] == 0 and near(px[1], (255, 160, 20, 255)), (v, px)); pg.keyboard.press('Escape'); time.sleep(0.3)
-    add(pg, P['swapped.jpg']); done_editing(pg); face(pg, 'swapped'); time.sleep(0.3); check('(it has an icon at first)', len(pg.evaluate(MARK, 'swapped')) == 1, pg.evaluate(MARK, 'swapped')); tap(pg, 'swapped'); large(pg); px = pg.evaluate(PIXELS, [[0.5, 0.5]])[0]
+    add(pg, P['swapped.jpg']); done_editing(pg); face(pg, 'swapped'); time.sleep(0.3); check('a picture added afterwards has its icon too', drawn(pg, 'swapped') > 0.08, drawn(pg, 'swapped')); tap(pg, 'swapped'); large(pg); px = pg.evaluate(PIXELS, [[0.5, 0.5]])[0]
     check('a colour profile is followed: its red is green', px[1] > 180 and px[0] < 120, px); pg.keyboard.press('Escape'); time.sleep(0.3)
     c = add(pg, P['thin.png']); check('a very thin one is taken', '6000 × 12' in c['status'], c)
     sent.clear(); pg.evaluate('window.__objectHalo_.close()'); open_card(pg); press(pg, '#model-stored-btn'); time.sleep(0.8); shot(pg, 'your-files')

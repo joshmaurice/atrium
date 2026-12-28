@@ -3210,7 +3210,9 @@ viewportEl.addEventListener('click', (e) => {
     pressDown = null
     if (!isSelectClick(down, { x: e.clientX, y: e.clientY }, { gestureEnded: !!down?.onHandle })) return
     if (isSpentTap(e)) return
-    const hit = pickBehaviorTarget(e, { locked })
+    // PN9 — half of an icon is off its picture: a tap there is a tap on the picture, not on
+    // what stands behind
+    const hit = markUnder(e, { locked })?.node ?? pickBehaviorTarget(e, { locked })
     // AC2/AC6 — ONE rule for every tab: an ordinary click on scenery shows
     // nothing and sends nothing.
     const target = activateClickTarget(hit)
@@ -3218,8 +3220,7 @@ viewportEl.addEventListener('click', (e) => {
       // pictures-notes PN1, PN6 — nothing here acts on a tap: a picture opens large, in
       // this page alone, from any distance. The click ends here: the viewport's next
       // listener would take the mouse lock.
-      const opens = pictureOpens(hit) === true ? hit : markUnder(e, { locked })?.node
-      if (opens) { e.stopImmediatePropagation(); openLarge(opens) }
+      if (pictureOpens(hit) === true) { e.stopImmediatePropagation(); openLarge(hit) }
       return
     }
 

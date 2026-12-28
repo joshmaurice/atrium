@@ -114,8 +114,10 @@ Models share the same 512 MB, and past it an object doesn't show at all. At 2048
 - **The browser check (P1) passed in Chrome:** the unused 2048 picture is never decoded, so two sizes in one file it is. Not tried in Safari or Firefox.
 - **Page:** `picture.js` (what a picture is), `picture-file.js` (making the file), `large-view.js`, `open-marks.js` (the icon), and small changes in `model-form.js`, `halo-model.js`,
   `object-halo.js`, `edit-undo.js`, `halo-view.js` (the dimmed icon). **Server:** the rule for `picture` in `send-policy.js`. **Renderer:** `preflightProblem` counts only images a texture names.
-- **The icon** is in the world, inside the picture's top right corner, 20 to 34 px on the screen. None on scenery, on a picture where a tap does something else, or on one that looks smaller than 64 px.
+- **The icon** is in the world, near the top of the picture's right edge, half on it and half off (his word on DEV), 13 to 23 px on the screen (a third smaller than first built, his word on DEV). None on scenery, on a picture where a tap does something else, or on one that looks smaller than 64 px.
   A phone has no hover: there a tap on the icon opens the picture, as a tap on the picture does.
+- **Found by him on DEV:** after a while every icon was gone, in other worlds too, until a reload. A phone had taken its graphics memory back, which clears a canvas for good, and the icon's
+  texture was made from one. Reproduced by restarting Chrome's graphics process; the icon is now kept as numbers (`rowsUp`). **Part 2 draws a note's words on a canvas: the same must hold there.**
 - **A new picture's middle is 0.4 m above the floor plus half its height.** Behind a clear picture the large view is mid grey, so dark and light ones both show.
 - **A world shows 256 models at most,** pictures included (`MODEL_INSTANCE_LIMIT`), whatever memory is left.
 - **Limits:** a file up to 100 MB and 100 million points. A see-through PNG keeps its colours as numbers: its colour profile isn't followed.
