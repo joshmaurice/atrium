@@ -1,0 +1,110 @@
+# Pre-brief: pictures and notes in a world
+
+**Written:** 2026-12-27. **Branch:** `claude/pictures-notes`, from `0e405c6` (the tip of `claude/directory`; DEV, MAIN and PROD run `a9a8943`, COMPLETE).
+**Status: decided on 2026-12-27, but for PN2, which was explained to him again and waits for his word. Nothing built.**
+Page and server. No new kind of message, no new storage, no database migration.
+Facts in §3 were read in the code at `0e405c6` (the same code as `a9a8943`), except where it says they were run.
+
+## 1. What this round is
+- **A picture** from your device stands in the world as a flat object. A tap shows it large, filling most of the screen.
+- **A note** is a card in the world with your words on it, as many as fit. A tap shows all of it, easy to read.
+- **Anyone can open either, at any time,** with the owner away. It happens in the visitor's own page and changes nothing in the world.
+
+He described both on 2026-12-27 (`HANDOFF-pictures-notes.md` §1). A note is typed, or made from a text file (PN4).
+
+## 2. Decisions
+PN1 to PN6 are the handoff's; PN3 changed here, and PN7 and PN8 are new. **He chose** PN1 and PN7 as suggested, and **PN4 is his own.**
+He was shown PN5 and PN6 and didn't change them. PN3 and PN8 are Claude's, in the brief he was sent, and weren't asked about.
+
+| | Question | Answer |
+| --- | --- | --- |
+| PN1 | Which tap wins when a picture or note also does something when tapped? | **What it does.** The large view is then View, in its halo, which visitors can open too. A behaviour that doesn't wait for a tap (spinning, say) doesn't get in the way: the tap opens it large |
+| PN2 | How is a picture made scenery only? | *Suggested, not answered:* a switch in its halo, **Opens large**, on at first. Off, a tap does nothing. The same for a note. He asked what this meant |
+| PN3 | How large is a stored picture? | **Two sizes in one file: 1024 on the long side in the world, 2048 when opened** (§3.1) |
+| PN4 | One card for all files, or a separate one for pictures? | **His:** in Add, Model is renamed **Upload**, and takes 3D files, pictures and text files. **Note** is beside it, for typing. No Picture item. *Claude's:* a text file becomes a note, and a 3D model's web address stays on the Upload card |
+| PN5 | Who can write notes? | Only the owner for now, as with everything else in a world |
+| PN6 | Must you be near to open one? | No |
+| PN7 | When a note is made bigger, does it show **more words** or **bigger letters**? | **More words,** which is how he put it. The card has a letter size as well, Normal or Large, for a sign to be read from a distance |
+| PN8 | How long can a note be? | 10,000 characters, about 1,600 words |
+
+**Taken as settled unless he objects:**
+- A new picture is 1.5 m on its long side, upright, in front of you and facing you. It keeps its shape and is resized with Scale.
+- It shows its own colours whatever the world's light, so a photo isn't dark in a dark world.
+- Its name is the file's, and shows under the large view.
+- A note is plain text with its line breaks. A web address in it is only text, not a link, in this round.
+
+## 3. What the code has now
+### 3.1 Pictures: why two sizes
+A world may use 512 MB of texture memory. What a picture takes depends on its width and height, not its file size (worked out with `estimateTextureBytes`):
+
+| A 3:2 photo, long side | Memory | How many fill a world |
+| --- | --- | --- |
+| 2048 | 14.2 MB | 36 |
+| 1024 | 3.6 MB | 143 |
+
+Models share the same 512 MB, and past it an object doesn't show at all. At 2048 a small museum would run out, though 2048 matters only when a picture is opened.
+
+**Run in Node, not in a browser:** a `.glb` with the 1024 picture on the flat shape, and the 2048 one stored in the file with nothing using it.
+- The server's own check (`glbLayoutOk`) accepts it. It was 696 KB, against 578 KB with the 2048 one alone (a made-up photo; real ones will differ).
+- **The page counts both pictures** toward the 512 MB (`glbImages`, `preflightProblem`). It has to count only those a material uses.
+- **To check in the browser first:** that three.js never decodes the unused one. If it does, fall back to one picture at 1536 (8 MB, 64 to a world).
+
+### 3.2 Pictures: preparing the file
+- **`browserPicture` can't be used as it is.** It leaves colours unconverted, which is right for a model's textures and wrong for a phone photo in a wide colour range.
+  A picture needs a function of its own: apply the turn, convert to sRGB, draw at both sizes, write a JPEG, or a PNG if anything is see-through.
+- **That redraw also leaves behind where the photo was taken.** No picture's own bytes are ever sent, even when it is small enough already.
+- **Smaller textures** must not apply to a picture: the card's box would cut the 2048 one down (run: it does see it as too large).
+- **Kinds:** whatever the browser can open. If it can't (HEIC in most), say so in words. A moving GIF becomes its first frame.
+- **Your files** lists only names and sizes, and Use adds a model. So the file has to say it is a picture as well, or one added again would come back as a plain model.
+
+### 3.3 Where "this is a picture" and a note's words are kept
+- `extras.atrium.picture = { opens }`, beside `model`. `extras.atrium.note = { text, letters, opens }`, on an ordinary flat card.
+- **An `add` accepts keys in `extras.atrium` that it doesn't know, without checking them,** and leaves `atrium` out of the 16 KB limit on extras. So a note has no length limit
+  except the 1 MB message until this round adds a rule. The rule goes in `checkAtriumExtras` (adding) and `authorizeNodeSend` (changing).
+- **Paste drops keys it doesn't know** (`ATRIUM_KEYS`), so both have to be added there, and to `atriumProblem`, which Duplicate and Undo use.
+- **Everyone who enters gets all the notes in the world.** So there is also a limit for a whole world, 1 MB, as behaviours have.
+- **Undo** has a kind for each thing it can take back. Changing a note's words needs one, modelled on a teleporter's destination.
+
+### 3.4 The tap
+- The new branch goes in the viewport's `click`, outside Edit and Inspect, where `activateClickTarget` finds nothing. PN1 also covers a picture in a group that does something when tapped.
+- **On a computer with mouse lock on, the same click also locks the mouse** (a second `click` listener). Opening large must stop that, let go of a lock already held, and aim from the crosshair.
+- **In Edit a tap still selects.** The owner uses View in the halo. A halo opened outside Edit turns Edit on by itself, so View has to end that.
+- **Back on an Android phone** would leave Atrium while a picture is open. Nothing in the page uses the browser's history today, so this is new: Back should close the picture.
+
+### 3.5 Notes
+- **Nothing in Atrium draws text inside a world today.** Each page will draw a note's words onto its card itself. The picture of the words isn't stored or sent.
+- That uses texture memory too, and has to be counted: about 1.3 MB for a card drawn at 512 × 512.
+- Words are written to the page only as text, never as HTML.
+
+## 4. The build
+**Part 1: pictures.** He tries it on DEV before part 2 starts.
+- **P1** The browser check in §3.1, first, since the rest depends on it.
+- **P2** Preparing a picture (§3.2); the card tells a picture from a model by the file itself, and shows the picture before Add.
+- **P3** Model becomes Upload in Add, with a new drawing, and the card's words change from "model" to "file". It says which kinds it takes: in part 1, 3D files and pictures.
+  One button for every kind can't ask the phone for its photos alone, so how easily his phone offers them is to be tried on DEV.
+- **P4** `picture`: the server's rule, Paste, Duplicate, Undo, Your files.
+- **P5** The large view: the tap, View and Opens large in the halo; closed by ✕, a tap outside, Escape or Back. The world goes on behind it, and you don't move.
+- **P6** Dimming the planet while the figure's halo is open, and the other way round (his small fix).
+
+**Part 2: notes.**
+- **N1** `note`: the server's rule and both limits, Paste, Duplicate, Undo.
+- **N2** The Note card: a box to type in, the letter size, how much room is left. Words typed aren't lost by a stray tap or a refused Add.
+- **N3** Drawing the words on the card, ending in "…" when they don't all fit; drawn again when the words or the card's size change.
+- **N4** The large view for a note, scrolling, with text that can be selected. Edit note in the owner's halo.
+- **N5** Upload takes a text file (`.txt`, `.md`) and makes a note of it, named after the file. The words go in the world, not the file store, so nothing is added to Your files.
+  A `.md` shows as it was typed. One over 10,000 characters is refused, saying how long it is; nothing is cut off silently.
+
+**Not in this round:** longer texts, PDF and Word files, links, bold and headings, captions, next and previous, visitors' notes, a picture by its web address, video, chat.
+
+## 5. If it has to be rolled back
+`a9a8943` would show pictures as flat models that don't open, and notes as blank cards; the words stay saved. Read, not run: to try before PROD.
+
+## 6. Tests
+- **Pictures:** a turned photo comes out upright; one with a place in it is sent without it; wide colour; see-through PNG; one smaller than 1024; very long and thin; not a picture at all; HEIC refused in words.
+- **Memory:** only the picture in use is counted; one past the limit says so.
+- **The rules:** each key wrong in turn, a note one character too long, a world past its total, someone who isn't the owner. Client and server read the same file of cases.
+- **The tap:** with and without something it does, in a group, spinning, scenery only, far away, owner away, mouse lock, in Edit, after a drag.
+- **Undo, Copy to another world, Duplicate, Your files, a reload, a second visitor,** for both.
+- **A text file:** empty, too long, not really text, accents and other scripts, Windows line ends.
+- **A note with HTML in it** shows it as typed.
+- **Only he can try:** his phone's photo chooser, a photo from its camera, Back, and the keyboard over the Note card.
