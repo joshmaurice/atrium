@@ -7,8 +7,8 @@
 import { test, describe } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { noteProblem, noteOf, noteWords, sameWords, opensLarge, opensField, cleanText, buildNoteDescriptor, NOTE_SIZE, NOTE_TEXT_MAX } from '../src/note.js'
-import { layOut, fromRight, drawingPlan, wordsBytes, cardFace, createNoteWords, LETTERS_M, WORDS_MAX_POINTS } from '../src/note-words.js'
+import { noteProblem, noteOf, noteWords, sameWords, opensLarge, opensField, cleanText, buildNoteDescriptor, NOTE_SIZE, NOTE_TEXT_MAX, NOTE_LETTERS } from '../src/note.js'
+import { layOut, fromRight, drawingPlan, drawWords, wordsBytes, cardFace, createNoteWords, LETTERS_M, WORDS_MAX_POINTS } from '../src/note-words.js'
 import { isTextFile, readTextFile, TEXT_FILE_BYTES } from '../src/note-file.js'
 import { createNoteCard, roomLeft, DRAFT_BACK } from '../src/note-card.js'
 import { createModelForm } from '../src/model-form.js'
@@ -114,10 +114,48 @@ describe('the words on it', () => {
     assert.ok(big.lines > small.lines * 1.9); assert.ok(sign.lines <= small.lines / 2 + 0.5)
     for (const [p, w] of [[small, 1.5], [big, 1.5]]) assert.ok(Math.abs(p.em / p.width * w - LETTERS_M.normal) < 1e-3)
   })
-  test('a huge card takes no more memory than its limit, and a tiny one still has a line', () => {
+  test('a huge card takes no more memory than its limit, and one with no size has no drawing', () => {
     for (const [w, h] of [[1000, 1000], [30, 0.4], [0.4, 30]]) { const p = drawingPlan(w, h, 'normal'); assert.ok(p.width * p.height <= WORDS_MAX_POINTS * 1.02 && Math.max(p.width, p.height) <= 4096, `${w} × ${h}`) }
-    const tiny = drawingPlan(0.1, 0.05, 'large'); assert.equal(tiny.lines, 1); assert.ok(tiny.line <= tiny.height)
     assert.equal(drawingPlan(0, 1, 'normal'), null); assert.equal(drawingPlan(NaN, 1, 'normal'), null)
+  })
+})
+
+describe('letters too big for the card', () => {
+  /** What is drawn, with every character half as wide as it is high, “…” a whole one. */
+  function drawn(text, [w, h], letters) {
+    const out = [], plan = drawingPlan(w, h, letters)
+    const g = { font: '', fillRect() {}, measureText: (s) => ({ width: parseFloat(g.font) * [...s].reduce((n, c) => n + (c === '…' ? 1 : 0.5), 0) }), fillText(s, x, y) { out.push({ text: s, x, y, em: parseFloat(g.font), wide: g.measureText(s).width, align: g.textAlign }) } }
+    return { plan, whole: drawWords(g, text, plan), out }
+  }
+  const NEW = [NOTE_SIZE[0], NOTE_SIZE[1]]
+  test('every size has a height, each about twice the one before, and the client and the drawing name the same ones', () => {
+    assert.deepEqual(Object.keys(LETTERS_M), [...NOTE_LETTERS])
+    NOTE_LETTERS.reduce((a, b) => { assert.ok(Math.abs(LETTERS_M[b] / LETTERS_M[a] - 2) < 0.01); return b })
+  })
+  test('on a new card: seven lines, three, one, and one', () => assert.deepEqual(NOTE_LETTERS.map((l) => drawingPlan(...NEW, l).lines), [7, 3, 1, 1]))
+  test('the letters are never made smaller to fit', () => {
+    for (const l of NOTE_LETTERS) for (const size of [NEW, [0.3, 0.2], [6, 4]]) { const p = drawingPlan(...size, l); assert.ok(Math.abs(p.em / p.width * size[0] - LETTERS_M[l]) < 2e-3, `${l} on ${size}`) }
+  })
+  test('something always shows, and all of it is on the card; words left out leave “…”', () => {
+    for (const l of NOTE_LETTERS) {
+      for (const size of [NEW, [0.05, 0.03], [0.3, 0.2], [0.2, 3], [3, 0.2], [6, 4], [15, 10]]) {
+        for (const text of ['Hi', 'Welcome to the garden', 'word '.repeat(500), '語'.repeat(50), 'שלום עולם']) {
+          const { plan, whole, out } = drawn(text, size, l), at = `${l} on ${size}: ${text.slice(0, 12)}`
+          assert.ok(out.some((o) => o.text), at)
+          assert.equal(whole, !out.at(-1).text.endsWith('…'), at)
+          for (const o of out) {
+            const left = o.align === 'center' ? o.x - o.wide / 2 : o.align === 'right' ? o.x - o.wide : o.x
+            assert.ok(left >= -1 && left + o.wide <= plan.width + 1, `${at}: wide`)
+            if (o.align !== 'center') assert.ok(o.y - o.em / 2 >= -1 && o.y + o.em / 2 <= plan.height + 1, `${at}: high`)
+          }
+        }
+      }
+    }
+  })
+  test('too small for one line: “…” alone, in the middle; made bigger, the words come', () => {
+    const small = drawn('Hi', [0.75, 0.5], 'giant'); assert.deepEqual([small.plan.lines, small.whole, small.out.map((o) => [o.text, o.x, o.align])], [0, false, [['…', small.plan.width / 2, 'center']]])
+    const big = drawn('Hi', NEW, 'giant'); assert.deepEqual([big.whole, big.out.map((o) => o.text)], [true, ['Hi']])
+    assert.deepEqual(drawn('W', [0.2, 3], 'giant').out.map((o) => o.text), ['…'], 'too narrow for its one letter')
   })
 })
 
@@ -227,11 +265,12 @@ describe('the Note card', () => {
         setAttribute(k, v) { this.attributes[k] = v }, addEventListener: (t, fn) => { listeners[t] = fn }, fire: (t, e = {}) => listeners[t]?.({ preventDefault() {}, stopPropagation() {}, ...e }),
         focus() { doc.activeElement = this }, blur() { doc.activeElement = null }, contains: (x) => Object.values(made).includes(x) }
     }
-    const elements = Object.fromEntries(['card', 'title', 'close', 'says', 'text', 'normal', 'large', 'room', 'error', 'save', 'cancel'].map((k) => [k, element(k)]))
+    const elements = Object.fromEntries(['card', 'title', 'close', 'says', 'text', 'room', 'error', 'save', 'cancel'].map((k) => [k, element(k)]))
+    elements.sizes = Object.fromEntries(NOTE_LETTERS.map((k) => [k, element(k)]))
     const card = createNoteCard({ elements, deps: { showError: (t) => said.push(t) } })
     let seq = 0
     const send = (words, hint) => { sent.push([words, hint]); return ++seq }
-    return { card, els: elements, sent, said, fresh: (more = {}) => card.show({ key: 'new', title: 'New note', send, ...more }), edit: (value, more = {}) => card.show({ key: 'id1', title: 'Edit note', node: {}, value, send, ...more }), type(t) { elements.text.value = t; elements.text.fire('input') }, press: (k) => elements[k].fire('click') }
+    return { card, els: elements, sent, said, fresh: (more = {}) => card.show({ key: 'new', title: 'New note', send, ...more }), edit: (value, more = {}) => card.show({ key: 'id1', title: 'Edit note', node: {}, value, send, ...more }), type(t) { elements.text.value = t; elements.text.fire('input') }, press: (k) => (elements[k] ?? elements.sizes[k]).fire('click') }
   }
   const words = (text, letters = 'normal') => ({ text, letters })
 
@@ -239,7 +278,7 @@ describe('the Note card', () => {
     const p = page(), done = []; p.fresh({ done: (s) => done.push(s) })
     assert.deepEqual([p.els.card.hidden, p.els.save.disabled, p.els.room.textContent], [false, true, '10,000 characters left'])
     p.type('  \n'); assert.equal(p.els.save.disabled, true)
-    p.type('Milk\r\nEggs\n'); p.press('large'); assert.equal(p.els.large.attributes['aria-pressed'], 'true'); assert.equal(p.els.save.disabled, false)
+    p.type('Milk\r\nEggs\n'); p.press('large'); assert.deepEqual(Object.values(p.els.sizes).map((b) => b.attributes['aria-pressed']), ['false', 'true', 'false', 'false']); assert.equal(p.els.save.disabled, false)
     p.els.card.fire('submit'); assert.deepEqual(p.sent, [[words('Milk\nEggs', 'large'), null]])
     p.els.card.fire('submit'); assert.equal(p.sent.length, 1); assert.equal(p.els.text.readOnly, true)
     assert.equal(p.card.onAnswer(1, 'accepted'), true); assert.deepEqual([p.card.isOpen(), done], [false, [1]])

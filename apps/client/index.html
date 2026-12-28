@@ -1040,15 +1040,15 @@
   #note-card textarea:focus { outline: none; border-color: #a78bfa; }
   #note-card textarea:read-only { opacity: 0.6; }
   #note-card .nc-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 10px; margin-top: 8px; }
-  #note-card .nc-letters { display: flex; align-items: center; gap: 6px; }
+  #note-card .nc-letters { display: flex; align-items: center; gap: 6px; width: 100%; }
   #note-card .nc-letters .dc-label { margin: 0 2px 0 0; }
-  #note-card .nc-letters button { padding: 3px 10px; font-size: 12px; }
+  #note-card .nc-letters button { flex: 1 1 auto; padding: 3px 6px; font-size: 12px; }
   #note-card .nc-letters button[aria-pressed="true"] { border-color: #a78bfa; background: #4c1d95; color: #fff; }
   #note-card .nc-room { color: #94a3b8; font-size: 11px; font-variant-numeric: tabular-nums; }
   #note-card .nc-over { color: #f87171; }
   @media (pointer: coarse) {
     #note-card textarea { font-size: 16px; }
-    #note-card .nc-letters button { min-height: 40px; padding: 4px 14px; font-size: 14px; }
+    #note-card .nc-letters button { min-height: 40px; padding: 4px 6px; font-size: 14px; }
   }
   /* object-sections §22 — the New model form and the Library, out of the Edit panel (add-card.js) */
   :is(#add-card, #behavior-card) { width: 300px; }

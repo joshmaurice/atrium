@@ -622,12 +622,13 @@ export function checkPictureOpens(node, value) {
 /** What can be changed afterwards: the note as a whole, or whether a tap shows it large. */
 export const NOTE_LEAF = 'extras.atrium.note'
 export const NOTE_OPENS_LEAF = 'extras.atrium.note.opens'
+export const NOTE_LETTERS = Object.freeze(['normal', 'large', 'huge', 'giant'])
 export const NOTE_TEXT_MAX = 10_000                 // UTF-16 units, as a text box counts them
 export const NOTE_WORLD_BYTES_MAX = 1024 * 1024
 export const NOTE_WORLD_FULL = 'the notes in this world would hold more than 1 MB of words'
 
 export const NOTE_MESSAGES = {
-  'note': 'extras.atrium.note must be exactly { text, letters: "normal" or "large", opens: true or false }',
+  'note': 'extras.atrium.note must be exactly { text, letters: "normal", "large", "huge" or "giant", opens: true or false }',
   'empty': 'a note needs some words',
   'long': `a note may have at most ${NOTE_TEXT_MAX} characters`,
   'characters': 'a note may have no control characters but tabs and line ends',
@@ -637,7 +638,7 @@ export const NOTE_MESSAGES = {
 /** Why `value` can't be an object's `extras.atrium.note`, or null. */
 export function noteProblem(value, onModel = false) {
   if (!isPlainObject(value) || Object.keys(value).length !== 3 || typeof value.text !== 'string' ||
-      (value.letters !== 'normal' && value.letters !== 'large') || typeof value.opens !== 'boolean') return 'note'
+      !NOTE_LETTERS.includes(value.letters) || typeof value.opens !== 'boolean') return 'note'
   if (value.text.length > NOTE_TEXT_MAX) return 'long'
   if (value.text.trim() === '') return 'empty'
   if (/[\u0000-\u0008\u000b-\u001f\u007f]/.test(value.text)) return 'characters'

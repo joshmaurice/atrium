@@ -26,6 +26,7 @@ SHEET = """(n) => { const o = __ep().findNodeObject(n), s = o?.children.find(c =
 def notes(pg, name=None): r = pg.evaluate(NOTES); return next((n for n in r if n['name'] == name), None) if name else r
 def open_note(pg): pg.evaluate('window.__objectHalo_.close()'); press(pg, '#halo-planet'); press(pg, '#halo-arc .halo-item[data-id="add-group"]'); press(pg, '.ohalo-sub .ohalo-sub-item[data-id="add-note"]')
 def write(pg, text): pg.fill('#nc-text', text); time.sleep(0.2)
+def letters(pg, word): press(pg, f'.nc-letters button:text-is("{word}")'); press(pg, '#note-card .primary'); time.sleep(1.6)
 def add_note(pg): n0 = len(notes(pg)); press(pg, '#note-card .primary'); pg.wait_for_function(f'({NOTES}).length === {n0 + 1}', timeout=8000); time.sleep(1.3); return notes(pg)[-1]
 def put(pg, name, x, z=-8): pg.evaluate("([n, at]) => atriumClient.sendField(n, 'translation', at)", [name, [x, notes(pg, name)['at'][1], z]]); time.sleep(0.5)
 def ink(pg, name):
@@ -94,8 +95,19 @@ with sync_playwright() as p:
     pg.evaluate("document.getElementById('ep-undo').click()"); time.sleep(0.8); u = notes(pg, 'Note')['text']
     if u != TEXT: pg.evaluate("document.getElementById('ep-undo').click()"); time.sleep(0.8)
     check('Undo brings the words back', notes(pg, 'Note')['text'] == TEXT, notes(pg, 'Note')['text'][:40]); pg.evaluate("document.getElementById('ep-redo').click()"); time.sleep(0.8); check('and Redo', notes(pg, 'Note')['text'] == LONG); pg.evaluate("document.getElementById('ep-undo').click()"); time.sleep(0.8)
-    ring(pg, 'Note'); item(pg, 'note'); item(pg, 'edit-note'); press(pg, '.nc-letters button:last-child'); press(pg, '#note-card .primary'); time.sleep(1.6); s3 = pg.evaluate(SHEET, 'Note'); done_editing(pg); face(pg, 'Note'); shot(pg, 'large-letters')
+    ring(pg, 'Note'); item(pg, 'note'); item(pg, 'edit-note'); letters(pg, 'Large'); s3 = pg.evaluate(SHEET, 'Note'); done_editing(pg); face(pg, 'Note'); shot(pg, 'large-letters')
     check('Large letters', notes(pg, 'Note')['letters'] == 'large' and s3['ink'] > s['ink'] * 1.5, (s, s3))
+    # the bigger two; and “…” alone where not even a line fits, until the card is enlarged
+    big = {}
+    for word in ['Huge', 'Giant']:
+        ring(pg, 'Note'); item(pg, 'note'); item(pg, 'edit-note'); letters(pg, word); big[word] = pg.evaluate(SHEET, 'Note'); done_editing(pg); face(pg, 'Note'); shot(pg, word.lower())
+        check(f'{word} letters, inside the card', notes(pg, 'Note')['letters'] == word.lower() and big[word]['rows'] >= 1 and big[word]['right'] < 0.97, big[word])
+    at = notes(pg, 'Note')['at']; pg.evaluate("(at) => { atriumClient.sendField('Note', 'translation', at); atriumClient.sendField('Note', 'scale', [0.5, 0.5, 1]) }", [at[0], 2.2, at[2]]); time.sleep(1.8); dots = pg.evaluate(SHEET, 'Note'); face(pg, 'Note'); shot(pg, 'dots')
+    check('too small for a line: “…” shows there are words', dots['rows'] == 1 and dots['ink'] > 200 and dots['right'] < 0.97 and (SIZE == 'landscape' or len(pg.evaluate(MARK, 'Note')) == 1), dots)   # there it looks too small for its icon
+    sp = pg.evaluate(SPOT.replace('p.y += 0.3', 'p.y += 0'), 'Note'); (pg.touchscreen.tap if TOUCH else pg.mouse.click)(sp['x'], sp['y']); time.sleep(0.5); v = pg.evaluate(READ)
+    check('and a tap still reads them', v and v['text'] == TEXT, v); pg.keyboard.press('Escape'); time.sleep(0.3)
+    pg.evaluate("atriumClient.sendField('Note', 'scale', [4, 4, 1])"); time.sleep(1.8); s4 = pg.evaluate(SHEET, 'Note'); shot(pg, 'enlarged'); check('enlarged, the words come', s4['rows'] >= 3 and s4['ink'] > dots['ink'] * 20, s4)
+    pg.evaluate("(at) => { atriumClient.sendField('Note', 'scale', [1.6, 1.6, 1]); atriumClient.sendField('Note', 'translation', at) }", at); time.sleep(1.8); face(pg, 'Note'); ring(pg, 'Note'); item(pg, 'note'); item(pg, 'edit-note'); letters(pg, 'Large'); done_editing(pg)
 
     # 4. Opens large; View; Edit on: a tap selects; Duplicate
     ring(pg, 'Note'); item(pg, 'note'); item(pg, 'opens-large'); time.sleep(0.4); done_editing(pg); tap(pg, 'Note')

@@ -16,6 +16,9 @@ import { isPicture, pictureOpens, PICTURE_OPENS_FIELD } from './picture.js'
 export const NOTE_FIELD = 'extras.atrium.note'
 export const NOTE_OPENS_FIELD = 'extras.atrium.note.opens'
 
+/** The sizes its letters come in; how large each is, `note-words.js` says. */
+export const NOTE_LETTERS = Object.freeze(['normal', 'large', 'huge', 'giant'])
+
 /** The most characters a note has, counted as a text box counts them. */
 export const NOTE_TEXT_MAX = 10_000
 
@@ -24,7 +27,7 @@ const isPlainObject = (v) => typeof v === 'object' && v !== null && !Array.isArr
 /** Why `value` can't be an object's `extras.atrium.note`, or null. */
 export function noteProblem(value, onModel = false) {
   if (!isPlainObject(value) || Object.keys(value).length !== 3 || typeof value.text !== 'string' ||
-      (value.letters !== 'normal' && value.letters !== 'large') || typeof value.opens !== 'boolean') return 'note'
+      !NOTE_LETTERS.includes(value.letters) || typeof value.opens !== 'boolean') return 'note'
   if (value.text.length > NOTE_TEXT_MAX) return 'long'
   if (value.text.trim() === '') return 'empty'
   if (/[\u0000-\u0008\u000b-\u001f\u007f]/.test(value.text)) return 'characters'

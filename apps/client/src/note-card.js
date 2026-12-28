@@ -14,9 +14,16 @@
 
 import { setIfChanged } from './dom-write.js'
 import { placeViewCard, NO_ANSWER } from './destination-card.js'
-import { cleanText, sameWords, NOTE_TEXT_MAX } from './note.js'
+import { cleanText, sameWords, NOTE_TEXT_MAX, NOTE_LETTERS } from './note.js'
 
 const CHANGE_WORDS = { save: 'Save', saving: 'Saving…', refused: 'Couldn’t save', noAnswer: NO_ANSWER }
+/** The sizes' buttons: their names, and what each is for. */
+const LETTERS_SAY = {
+  normal: ['Normal', 'Letters to read from close by'],
+  large: ['Large', 'Letters to read from further away, as on a sign'],
+  huge: ['Huge', 'A few words on a card of the usual size'],
+  giant: ['Giant', 'A letter or two on a card of the usual size: make the card bigger for more'],
+}
 export const DRAFT_BACK = 'These are the words you hadn’t finished with.'
 
 /** How much room is left, in words. */
@@ -44,9 +51,8 @@ export function noteCardElements(parent) {
   const text = el('textarea', { id: 'nc-text', 'aria-label': 'The words on the note', placeholder: 'Type or paste your words here', rows: '6', dir: 'auto', 'aria-describedby': 'nc-room' })
   const row = el('div', { class: 'nc-row' })
   const letters = el('div', { class: 'nc-letters', role: 'group', 'aria-label': 'Size of the letters' })
-  const normal = el('button', { type: 'button', title: 'Letters to read from close by' }, 'Normal')
-  const large = el('button', { type: 'button', title: 'Letters to read from further away, as on a sign' }, 'Large')
-  letters.append(el('span', { class: 'dc-label' }, 'Letters'), normal, large)
+  const sizes = Object.fromEntries(NOTE_LETTERS.map((size) => [size, el('button', { type: 'button', title: LETTERS_SAY[size][1] }, LETTERS_SAY[size][0])]))
+  letters.append(el('span', { class: 'dc-label' }, 'Letters'), ...Object.values(sizes))
   const room = el('div', { id: 'nc-room', class: 'nc-room' })
   row.append(letters, room)
   const error = el('div', { class: 'dc-error', role: 'status' })
@@ -56,7 +62,7 @@ export function noteCardElements(parent) {
   buttons.append(save, cancel)
   card.append(head, says, text, row, error, buttons)
   parent.append(card)
-  return { card, title, close, says, text, normal, large, room, error, save, cancel }
+  return { card, title, close, says, text, sizes, room, error, save, cancel }
 }
 
 /**
@@ -94,7 +100,7 @@ export function createNoteCard({ elements: els, deps }) {
     setIfChanged(els.error, 'textContent', error)
     setIfChanged(els.room, 'textContent', roomLeft(now.text.length))
     els.room.classList.toggle('nc-over', long)
-    for (const [button, size] of [[els.normal, 'normal'], [els.large, 'large']]) {
+    for (const [size, button] of Object.entries(els.sizes)) {
       button.setAttribute('aria-pressed', String(letters === size))
       setIfChanged(button, 'disabled', waiting !== null)
     }
@@ -233,7 +239,7 @@ export function createNoteCard({ elements: els, deps }) {
   els.close.addEventListener('click', () => { if (waiting === null) close() })
   els.cancel.addEventListener('click', () => cancel())
   els.text.addEventListener('input', changed)
-  for (const [button, size] of [[els.normal, 'normal'], [els.large, 'large']]) {
+  for (const [size, button] of Object.entries(els.sizes)) {
     button.addEventListener('click', () => { letters = size; changed() })
   }
   // Keys are the card's while the focus is in it: Delete must not delete the note, nor Ctrl+Z undo a move

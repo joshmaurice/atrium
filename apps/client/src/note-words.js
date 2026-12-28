@@ -6,7 +6,8 @@
  *
  * Each page draws them itself; the picture of them is neither stored nor sent. The letters
  * keep their size in metres, so a bigger card shows more words (PN7). What doesn't fit ends
- * in "…". The words are on a thin sheet just in front of the card, inside the card's own
+ * in "…", and a card too small for any of it shows that alone: there are words, and a bigger
+ * card, or a tap, shows them. The words are on a thin sheet just in front of the card, inside the card's own
  * object: it is moved, hidden and lit up with it, and nothing can pick it.
  *
  * The sheet's points are kept as numbers, not as a canvas (`rowsUp`, open-marks.js): a phone
@@ -19,8 +20,9 @@ import { rowsUp } from './open-marks.js'
  * The height of the letters (their em), in metres. Normal can be read from where you see
  * yourself standing in front of the card, which is about 6 m from the eye.
  */
-export const LETTERS_M = Object.freeze({ normal: 0.09, large: 0.18 })
+export const LETTERS_M = Object.freeze({ normal: 0.09, large: 0.18, huge: 0.36, giant: 0.72 })
 const LINE = 1.3                 // from one line to the next, in ems
+const FIRST = 1.15               // the first needs no room above it
 const MARGIN_M = 0.07
 /** How finely a card is drawn, and the most points it takes. */
 export const WORDS_PX_PER_M = 480
@@ -96,11 +98,11 @@ export function drawingPlan(width, height, letters, finer = 1) {
   const scale = finer * Math.min(WORDS_PX_PER_M, Math.sqrt(WORDS_MAX_POINTS / (width * height)))
   const size = [width, height].map((m) => Math.min(4096, Math.max(1, Math.round(m * scale))))
   const margin = Math.min(MARGIN_M, short * 0.12)
-  // a card too low for one line of them has smaller letters
-  const em = Math.min(LETTERS_M[letters] ?? LETTERS_M.normal, (height - 2 * margin) / LINE)
+  const em = LETTERS_M[letters] ?? LETTERS_M.normal, room = height - 2 * margin
   return {
     width: size[0], height: size[1], margin: margin * scale, em: em * scale, line: em * LINE * scale,
-    lines: Math.max(1, Math.floor((height - 2 * margin) / (em * LINE) + 1e-6)),
+    // 0: not even one line fits, and the letters aren't made smaller for it
+    lines: Math.max(0, 1 + Math.floor((room - em * FIRST) / (em * LINE) + 1e-6)),
   }
 }
 
@@ -111,13 +113,27 @@ export function drawWords(g, text, plan) {
   g.fillStyle = INK
   g.font = `${plan.em}px ${FONT}`
   g.textBaseline = 'middle'
-  const { lines, whole } = layOut(text, { width: plan.width - 2 * plan.margin, lines: plan.lines, measure: (s) => g.measureText(s).width })
+  const width = plan.width - 2 * plan.margin, measure = (s) => g.measureText(s).width
+  const { lines, whole } = layOut(text, { width, lines: plan.lines, measure })
+  if (lines.every((l) => l.text === '…') || lines.some((l) => measure(l.text) > width + 1)) { drawDots(g, plan); return false }
   lines.forEach((line, i) => {
     g.direction = line.rtl ? 'rtl' : 'ltr'
     g.textAlign = line.rtl ? 'right' : 'left'
-    g.fillText(line.text, line.rtl ? plan.width - plan.margin : plan.margin, plan.margin + (i + 0.5) * plan.line)
+    g.fillText(line.text, line.rtl ? plan.width - plan.margin : plan.margin, plan.margin + plan.em * FIRST / 2 + i * plan.line)
   })
   return whole
+}
+
+/** “…” alone, in the middle: as large as the letters, or as the card has room for. */
+function drawDots(g, plan) {
+  const wide = g.measureText('…').width || plan.em
+  const em = Math.min(plan.em, (plan.height - 2 * plan.margin) / FIRST, plan.em * (plan.width - 2 * plan.margin) / wide)
+  g.font = `${em}px ${FONT}`
+  g.direction = 'ltr'
+  g.textAlign = 'center'
+  g.textBaseline = 'alphabetic'   // the dots are on the line, so half their height below the middle
+  const { actualBoundingBoxAscent: up = 0, actualBoundingBoxDescent: down = 0 } = g.measureText('…')
+  g.fillText('…', plan.width / 2, plan.height / 2 + (up - down) / 2)
 }
 
 /** The front of a note's card: the box of its own shape, in its own metres. Null without a shape. */

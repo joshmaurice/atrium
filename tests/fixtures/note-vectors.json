@@ -3,6 +3,8 @@
   "vectors": [
     { "name": "a note", "value": { "text": "Milk\nEggs", "letters": "normal", "opens": true }, "problem": null },
     { "name": "large letters, scenery only", "value": { "text": "WELCOME", "letters": "large", "opens": false }, "problem": null },
+    { "name": "huge letters", "value": { "text": "WELCOME", "letters": "huge", "opens": true }, "problem": null },
+    { "name": "giant letters", "value": { "text": "WELCOME", "letters": "giant", "opens": true }, "problem": null },
     { "name": "accents, other scripts, a tab", "value": { "text": "Ça va?\tשלום 你好 👩‍🚀", "letters": "normal", "opens": true }, "problem": null },
     { "name": "HTML is only text", "value": { "text": "<img src=x onerror=alert(1)>", "letters": "normal", "opens": true }, "problem": null },
     { "name": "as long as may be", "value": { "text": "a", "letters": "normal", "opens": true }, "repeat": 10000, "problem": null },
@@ -18,7 +20,7 @@
     { "name": "no text", "value": { "letters": "normal", "opens": true }, "problem": "note" },
     { "name": "text is a number", "value": { "text": 5, "letters": "normal", "opens": true }, "problem": "note" },
     { "name": "no letters", "value": { "text": "a", "opens": true }, "problem": "note" },
-    { "name": "letters of another size", "value": { "text": "a", "letters": "huge", "opens": true }, "problem": "note" },
+    { "name": "letters of another size", "value": { "text": "a", "letters": "enormous", "opens": true }, "problem": "note" },
     { "name": "letters is a name every object has", "value": { "text": "a", "letters": "constructor", "opens": true }, "problem": "note" },
     { "name": "no opens", "value": { "text": "a", "letters": "normal" }, "problem": "note" },
     { "name": "opens is text", "value": { "text": "a", "letters": "normal", "opens": "true" }, "problem": "note" },
