@@ -1,7 +1,8 @@
 # Pre-brief: a directory of people
 
 **Written:** 2026-12-27. **Branch:** `claude/directory`, from `552c70d` (the tip of `claude/edit-mode`; PROD is `a9a8943`).
-**Status:** the shape is agreed with the operator (2026-12-27, by voice). **Nothing is built.** §2 has what is still his to decide.
+**Status: paused, nothing built.** The operator agreed the shape and liked every suggestion in §2 (2026-12-27, by voice), then chose to pause here and take
+pictures and notes first (`HANDOFF-pictures-notes.md`). Check `a9a8943` is still what runs before building from this.
 Server and page. No change to the protocol (SOP). One database migration, which only adds a column.
 
 ## 1. What was agreed
@@ -14,7 +15,7 @@ Server and page. No change to the protocol (SOP). One database migration, which 
 - **A gear in the directory's ring** opens its settings: the order people are listed in.
 - **Following people is a later round.** A Follow item would go in a person's ring, beside their worlds.
 
-## 2. To decide
+## 2. Decisions: settled as suggested
 
 | | Question | Suggested |
 | --- | --- | --- |
