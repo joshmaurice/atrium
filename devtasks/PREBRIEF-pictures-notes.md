@@ -1,7 +1,7 @@
 # Pre-brief: pictures and notes in a world
 
 **Written:** 2026-12-27. **Branch:** `claude/pictures-notes`, from `0e405c6` (the tip of `claude/directory`; DEV, MAIN and PROD run `a9a8943`, COMPLETE).
-**Status: decided on 2026-12-27. Part 1 (pictures) is built (§7); he tried `8908570` on DEV on 2026-12-28: "looks good". MAIN and PROD still run `a9a8943`. Part 2 (notes) isn't started.**
+**Status: decided on 2026-12-27. Part 1 (pictures) is built (§7); he tried `8908570` on DEV on 2026-12-28: "looks good". Part 2 (notes) is built the same day (§8), not yet on DEV. MAIN and PROD still run `a9a8943`.**
 Page and server. No new kind of message, no new storage, no database migration.
 Facts in §3 were read in the code at `0e405c6` (the same code as `a9a8943`), except where it says they were run.
 
@@ -98,7 +98,8 @@ Models share the same 512 MB, and past it an object doesn't show at all. At 2048
 **Not in this round:** longer texts, PDF and Word files, links, bold and headings, captions, next and previous, visitors' notes, a picture by its web address, video, chat.
 
 ## 5. If it has to be rolled back
-`a9a8943` would show pictures as flat models that don't open, and notes as blank cards; the words stay saved. Read, not run: to try before PROD.
+`a9a8943` would show pictures as flat models that don't open, and notes as blank cards; the words stay saved.
+**Run for a note, the server's half:** `a9a8943` loaded a world with one and saved it again, words and card unchanged. The page's half is read, not run.
 
 ## 6. Tests
 - **Pictures:** a turned photo comes out upright; one with a place in it is sent without it; wide colour; see-through PNG; one smaller than 1024; very long and thin; not a picture at all; HEIC refused in words.
@@ -125,9 +126,23 @@ Models share the same 512 MB, and past it an object doesn't show at all. At 2048
 - **Checks:** `picture.test.js`, `large-view.test.js`, `open-marks.test.js`, `picture-extras.test.js` (server); `checks/pictures-notes/pn1.py` in three sizes; `mu1.py` and `mu2.py` again. All packages' tests pass.
 - **Not checked:** a real phone (its photo chooser, its camera's photo, Back), Copy to another world in the browser, the rollback in §5, Claude Duet's fresh check.
 
-## 8. Next
-1. **Part 2, notes** (§3.3, §3.5 and N1 to N5 in §4), on this branch.
-   - `open-marks.js` takes a second kind, a page of text. Its `list` in `app.js` names only pictures now, and `openLarge` reads only a picture's file.
-   - A note's words on its card must outlive a phone's graphics restart: see "Found by him on DEV" in §7. `pn1.py` step 5b restarts Chrome's graphics process, to copy.
-   - `edit-undo.js` has one table for changes of a single value (`LEAVES`): a note's words can be a third row.
-2. **Claude Duet's fresh check** of the whole round, then fixes, DEV, MAIN and PROD. He may choose to release pictures first; the SHA is then the one DEV runs.
+## 8. Part 2 as built
+- **Page:** `note.js` (what a note is, and its card), `note-words.js` (drawing the words), `note-card.js` (where they are typed), `note-file.js` (a text file), and changes in `large-view.js`,
+  `open-marks.js`, `edit-undo.js` (a third row in `LEAVES`), `halo-model.js`, `object-halo.js`, `model-form.js`, `app.js`. **Server:** the rule and both limits in `send-policy.js`, the total for `add` in `session.js`.
+- **The card** is 1.5 m × 1 m, 2 cm thick, its lower edge 0.7 m above the floor. Letters are 9 cm (Normal) or 18 cm (Large): about 200 characters show at Normal, 45 at Large.
+  First built at 1 m with 5.5 cm letters, which were too small to read from where you see yourself standing.
+- **The words** are on a sheet just in front of the card, inside the card's own object, so they move, hide and light up with it. Drawn at 480 points a metre, 1.8 MB for a new card, 8 MB at most, counted
+  in the world's 512 MB. With little left it is drawn at half that; with none the card is blank and still opens. While a card is being resized the drawing stretches, and is drawn again when it stops.
+- **They outlive a graphics restart** (`rowsUp`, as the icons). The front shows its own colours whatever the light, and takes the card's colour if a behaviour changes it.
+- **Hebrew and Arabic** run from the right, each paragraph for itself. Text without spaces breaks where it must; a joined emoji isn't cut.
+- **Typed words are kept** when the card closes any way but Cancel, or a change is refused, until the page is reloaded. With words unsaved, selecting something else doesn't close the card.
+- **A typed note is called Note, Note 2…** One from a file has the file's name. Rename changes either.
+- **What is sent:** a change of the words or the letters is the whole `extras.atrium.note`; Opens large is `extras.atrium.note.opens`. The words alone can't be written, so they are always checked together.
+- **A text file** may be UTF-8, UTF-16 with its mark, or an older Windows file. It opens on the Note card with its words, to look over before Add. In the classic page there is no Note card, and Upload says so.
+- **Checks:** `note.test.js`, `note-extras.test.js` (server, with a real session), more in `large-view.test.js`; `checks/pictures-notes/nt1.py` in three sizes; `pn1.py`, `mu1.py`, `mu2.py` and `os8.py` again. All packages' tests pass.
+- **Not checked:** a real phone (the keyboard over the Note card, Back, copying words), Safari and Firefox, a world with very many notes, Claude Duet's fresh check.
+
+## 9. Next
+1. **He tries notes on DEV.** To look at on his phone: the keyboard over the Note card, the size of the card and its letters, the ✕ over a long note, holding a finger on the words to copy some.
+2. **Claude Duet's fresh check** of the whole round, pictures and notes, then fixes, MAIN and PROD.
+3. After this round he thinks text chat between two people in the same world is next. The directory round stays paused.

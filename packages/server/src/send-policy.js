@@ -198,6 +198,11 @@ export function checkAtriumExtras(extras) {
     const problem = pictureProblem(atrium.picture, carriesModel({ extras }))
     if (problem) return deny(SEND_INVALID, PICTURE_MESSAGES[problem])
   }
+  // and `atrium.note` the same way; a world's total is the `add` handler's
+  if (Object.hasOwn(atrium, 'note')) {
+    const problem = noteProblem(atrium.note, carriesModel({ extras }))
+    if (problem) return deny(SEND_INVALID, NOTE_MESSAGES[problem])
+  }
   // 4b-1 E3 — `atrium.objectId` is checked when the key is PRESENT: the value
   // must pass E1. UNIQUENESS is the `add` handler's, because it needs the world.
   if (Object.hasOwn(atrium, 'objectId')) {
@@ -605,6 +610,64 @@ export function checkPictureOpens(node, value) {
   if (typeof value !== 'boolean') return deny(SEND_INVALID, 'opens must be true or false')
   return isPlainObject(node?.extras?.atrium?.picture) && carriesModel(node)
     ? allow() : deny(SEND_INVALID, 'the object is not a picture')
+}
+
+// ---------------------------------------------------------------------------
+// pictures-notes, part 2 — `extras.atrium.note`: this card has words on it. Exactly
+// `{ text, letters, opens }`. The client's copy of the rule is `apps/client/src/note.js`;
+// both read `tests/fixtures/note-vectors.json`. Everyone who enters a world gets all of its
+// notes, so there is a limit for the whole world as well, as behaviours have.
+// ---------------------------------------------------------------------------
+
+/** What can be changed afterwards: the note as a whole, or whether a tap shows it large. */
+export const NOTE_LEAF = 'extras.atrium.note'
+export const NOTE_OPENS_LEAF = 'extras.atrium.note.opens'
+export const NOTE_TEXT_MAX = 10_000                 // UTF-16 units, as a text box counts them
+export const NOTE_WORLD_BYTES_MAX = 1024 * 1024
+export const NOTE_WORLD_FULL = 'the notes in this world would hold more than 1 MB of words'
+
+export const NOTE_MESSAGES = {
+  'note': 'extras.atrium.note must be exactly { text, letters: "normal" or "large", opens: true or false }',
+  'empty': 'a note needs some words',
+  'long': `a note may have at most ${NOTE_TEXT_MAX} characters`,
+  'characters': 'a note may have no control characters but tabs and line ends',
+  'model-node': 'a model can’t be a note',
+}
+
+/** Why `value` can't be an object's `extras.atrium.note`, or null. */
+export function noteProblem(value, onModel = false) {
+  if (!isPlainObject(value) || Object.keys(value).length !== 3 || typeof value.text !== 'string' ||
+      (value.letters !== 'normal' && value.letters !== 'large') || typeof value.opens !== 'boolean') return 'note'
+  if (value.text.length > NOTE_TEXT_MAX) return 'long'
+  if (value.text.trim() === '') return 'empty'
+  if (/[\u0000-\u0008\u000b-\u001f\u007f]/.test(value.text)) return 'characters'
+  return onModel ? 'model-node' : null
+}
+
+/** What one note counts for in its world's total: its bytes as saved. */
+export const noteBytes = (note) => (note == null ? 0 : Buffer.byteLength(JSON.stringify(note) ?? '', 'utf8'))
+
+/** The total of the saved notes, `excludeNode`'s aside (as `behaviorBytesIn`). */
+export function noteBytesIn(som, excludeNode = null) {
+  let bytes = 0
+  for (const node of som?.allNodes ?? []) {
+    if (node === excludeNode || som.isExternalNode?.(node)) continue
+    bytes += noteBytes(node?.extras?.atrium?.note)
+  }
+  return bytes
+}
+
+/** `send` of either leaf: only on an object that is a note already. */
+export function checkNoteValue(node, field, value, bytesElsewhere = null) {
+  if (!isPlainObject(node?.extras?.atrium?.note)) return deny(SEND_INVALID, 'the object is not a note')
+  if (field === NOTE_OPENS_LEAF) return typeof value === 'boolean' ? allow() : deny(SEND_INVALID, 'opens must be true or false')
+  const problem = noteProblem(value, carriesModel(node))
+  if (problem) return deny(SEND_INVALID, NOTE_MESSAGES[problem])
+  // judged by its new size, but one that doesn't grow always goes through
+  const size = noteBytes(value)
+  if (typeof bytesElsewhere === 'function' && size > noteBytes(node.extras.atrium.note) &&
+      bytesElsewhere(node) + size > NOTE_WORLD_BYTES_MAX) return deny(SEND_INVALID, NOTE_WORLD_FULL)
+  return allow()
 }
 
 // ---------------------------------------------------------------------------
@@ -1868,7 +1931,7 @@ function isExternallyLoaded(target, externalNames) {
  * @param {object}  [args.currentExtras]   the document's current root extras (A3)
  * @returns {{ok: boolean, code: string|null, message: string|null}}
  */
-export function authorizeSend({ target, nodeName, field, value, avatarNames = null, currentExtras = null, externalNames = null, objectIdInUse = null, behaviorCount = null, behaviorBytes = null } = {}) {
+export function authorizeSend({ target, nodeName, field, value, avatarNames = null, currentExtras = null, externalNames = null, objectIdInUse = null, behaviorCount = null, behaviorBytes = null, noteBytesElsewhere = null } = {}) {
   if (!target) {
     return deny(SEND_NODE_MISSING, `${SEND_NODE_MISSING}: ${nodeName}`)
   }
@@ -1892,7 +1955,7 @@ export function authorizeSend({ target, nodeName, field, value, avatarNames = nu
     // RESOLVED node, not the addressed string, so a name that merely looks
     // like an avatar cannot smuggle a write through.
     const isLiveAvatar = avatarNames !== null && isLiveAvatarName(target.name, avatarNames)
-    return authorizeNodeSend({ node: target, field, value, isLiveAvatar, objectIdInUse, behaviorCount, behaviorBytes })
+    return authorizeNodeSend({ node: target, field, value, isLiveAvatar, objectIdInUse, behaviorCount, behaviorBytes, noteBytesElsewhere })
   }
   if (target instanceof SOMCamera) {
     return authorizeCameraSend({ camera: target, nodeName, field, value })
@@ -1912,7 +1975,7 @@ export function authorizeSend({ target, nodeName, field, value, avatarNames = nu
 // SOMNode
 // ---------------------------------------------------------------------------
 
-function authorizeNodeSend({ node, field, value, isLiveAvatar, objectIdInUse = null, behaviorCount = null, behaviorBytes = null }) {
+function authorizeNodeSend({ node, field, value, isLiveAvatar, objectIdInUse = null, behaviorCount = null, behaviorBytes = null, noteBytesElsewhere = null }) {
   // Live avatars are server-controlled: refuse every send, for everyone,
   // including the world owner, in every world mode.
   if (isLiveAvatar) {
@@ -1982,6 +2045,10 @@ function authorizeNodeSend({ node, field, value, isLiveAvatar, objectIdInUse = n
   // pictures-notes — whether a tap shows this picture large
   if (field === PICTURE_OPENS_LEAF) {
     return checkPictureOpens(node, value)
+  }
+  // and a note's words, its letters, and the same for it
+  if (field === NOTE_LEAF || field === NOTE_OPENS_LEAF) {
+    return checkNoteValue(node, field, value, noteBytesElsewhere)
   }
 
   const materialMatch = MATERIAL_PATH_RE.exec(field)

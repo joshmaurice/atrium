@@ -38,7 +38,7 @@ describe('Behaviour’s card, opened', () => {
       selected, SETTINGS, IMPORT, importPanel, ringWanted: 'x', numberBoxWanted: true,
       haloBehavior: () => ({ waiting }), behaviorCard: { isOpen: () => open, show: (n, view) => log.push(`show ${n.name} ${view}`) },
       behaviorForm: { open: (n) => log.push(`reread ${n.name}`) }, epImportFile: { click: () => log.push('chooser') },
-      clearEditError() {}, destinationCard: { close: () => log.push('others close') }, modelGate: { closeCurrent() {} }, addCard: null, hideHaloPanels() {}, syncNumberBox() {},
+      clearEditError() {}, destinationCard: { close: () => log.push('others close') }, noteCard: null, modelGate: { closeCurrent() {} }, addCard: null, hideHaloPanels() {}, syncNumberBox() {},
     }
     return { env, log, ...run(['openBehaviorCard'], env) }
   }
@@ -115,10 +115,10 @@ describe('the Edit panel', () => {
   })
   test('every card makes way for a ring, and for a corner’s halo (N-3)', () => {
     const shut = [], card = (n) => ({ close: () => shut.push(n) })
-    const env = { destinationCard: card('destination'), behaviorCard: card('behaviour'), renameCard: card('rename'), modelGate: { closeCurrent: () => shut.push('model') }, addCard: { sync: () => shut.push('add') }, hideHaloPanels() {}, haloShowPanels() {} }
+    const env = { destinationCard: card('destination'), noteCard: card('note'), behaviorCard: card('behaviour'), renameCard: card('rename'), modelGate: { closeCurrent: () => shut.push('model') }, addCard: { sync: () => shut.push('add') }, hideHaloPanels() {}, haloShowPanels() {} }
     const { haloOpenChange } = run(['haloOpenChange', 'closeViewCards'], env)
     haloOpenChange(false); assert.deepEqual(shut, []); haloOpenChange(true)
-    assert.deepEqual(shut, ['destination', 'behaviour', 'rename', 'model', 'add'])
+    assert.deepEqual(shut, ['destination', 'note', 'behaviour', 'rename', 'model', 'add'])
     assert.match(code, /onOpen: \(\) => closeViewCards\(\)/)
   })
 })
@@ -184,7 +184,7 @@ describe('edit-mode: Edit that came on by itself ends by itself', () => {
     const log = { off: [], picked: [], said: [] }, shut = () => ({ isOpen: () => false })
     const env = {
       modes: { edit: true }, editAuto: true, selected: null, selectRetry: false, pendingRename: null,
-      destinationCard: shut(), addCard: shut(), behaviorCard: shut(), renameCard: shut(), modelForm: shut(), libraryGrid: shut(), teleporterForm: shut(),
+      destinationCard: shut(), addCard: shut(), noteCard: shut(), behaviorCard: shut(), renameCard: shut(), modelForm: shut(), libraryGrid: shut(), teleporterForm: shut(),
       haloBehavior: () => null, editDispatchBlocked: () => false, importPanel: { state: { saving: false } }, spentTap: null,
       haloMessage: { show: (t) => log.said.push(t) },
       selectForEdit: (n) => { log.picked.push(n); env.selected = n }, setEditMode: (on, o) => log.off.push([on, o]), ...over,
@@ -197,7 +197,7 @@ describe('edit-mode: Edit that came on by itself ends by itself', () => {
   })
   test('EM1: not when asked for, nor while anything holds it', () => {
     for (const held of [{ editAuto: false }, { modes: { edit: false } }, { selected: {} }, { selectRetry: true }, { pendingRename: {} }, { editDispatchBlocked: () => true }, { importPanel: { state: { saving: true } } },
-      { haloBehavior: () => ({ waiting: true }) }, ...['destinationCard', 'addCard', 'behaviorCard', 'renameCard', 'modelForm', 'libraryGrid', 'teleporterForm'].map((k) => ({ [k]: open }))]) {
+      { haloBehavior: () => ({ waiting: true }) }, ...['destinationCard', 'addCard', 'noteCard', 'behaviorCard', 'renameCard', 'modelForm', 'libraryGrid', 'teleporterForm'].map((k) => ({ [k]: open }))]) {
       const a = app(held); a.tickAutoEdit(); assert.deepEqual(a.log.off, [], Object.keys(held)[0])
     }
   })

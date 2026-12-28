@@ -55,7 +55,7 @@ DEV acceptance.
   - `checks/model-upload/mu1.py`, `mu2.py`: a model file from the device; zips,
     smaller models and Your files. On
     `checks/signin-sync/authserver.mjs` with `HOOKS=1` (`PREBRIEF-model-upload.md`).
-  - `checks/pictures-notes/pn1.py`: pictures (`PREBRIEF-pictures-notes.md`), on the same server as `mu1.py`.
+  - `checks/pictures-notes/pn1.py`, `nt1.py`: pictures, and notes (`PREBRIEF-pictures-notes.md`), on the same server as `mu1.py`.
   - `checks/undo-hold/h1.py`: the stuck drag-rule hold after an Undo
     (`PREBRIEF-undo-hold.md` §2.3). It runs on `signin-sync/authserver.mjs`
     with `HOOKS=1`, like `checks/scripting-4d/`.

@@ -18,6 +18,7 @@ import { MODEL_LIMITS, sha256Hex } from '@atrium/client/model-fetch'
 import { browserGltf, readModelFile, uploadedModelUrl, SOURCE_LIMITS, UPLOAD_TEXT } from './model-upload.js'
 import { browserPicture, seeThrough } from './model-shrink.js'
 import { PICTURE_SIDE_M } from './picture.js'
+import { isTextFile, readTextFile } from './note-file.js'
 
 export const WORLD_SIDE = 1024
 export const LARGE_SIDE = 2048
@@ -150,10 +151,11 @@ export async function readPictureFile(file, kind, {
   } finally { opened.close() }
 }
 
-/** Whatever was chosen on the Upload card: the file itself says if it is a picture or a model. */
+/** Whatever was chosen on the Upload card: the file itself says if it is a picture; its name, if it is a text. */
 export async function readUploadFile(file, opts = {}) {
   let start
   try { start = new Uint8Array(await file.slice(0, 16).arrayBuffer()) } catch { return no(UPLOAD_TEXT.unreadable) }
   const kind = sniffPicture(start)
-  return kind ? readPictureFile(file, kind, opts) : readModelFile(file, opts)
+  if (kind) return readPictureFile(file, kind, opts)
+  return isTextFile(file) ? readTextFile(file) : readModelFile(file, opts)
 }

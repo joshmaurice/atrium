@@ -115,7 +115,7 @@ export function homeReason(s) {
  * The ids of the world halo's items for editing: Add's, the sky, and what can't be
  * tapped. One list, for the app (§29): what they do, and what those that are lists hold.
  */
-export const WORLD_EDIT_IDS = new Set(['add-shape', 'add-teleporter', 'add-model', 'add-library', 'add-empty', 'sky', 'unseen'])
+export const WORLD_EDIT_IDS = new Set(['add-shape', 'add-teleporter', 'add-model', 'add-note', 'add-library', 'add-empty', 'sky', 'unseen'])
 
 /**
  * object-sections §22 — Add: what you can put in the world you're editing. A
@@ -134,7 +134,8 @@ export function addItems(a) {
     ...groupItem('add-group', '➕', 'Add', 'Put something new in this world, in front of you', [
       item('add-shape', 'shape', '◆', 'Shape', 'A cube, a sphere, and so on', { choose: true, heading: 'Add a shape' }),
       item('add-teleporter', 'destination', '⚑', 'Teleporter', 'A pad that takes people to another world'),
-      item('add-model', 'upload', '⇧', 'Upload', 'A picture or a 3D model from your device, or a model by its address'),
+      item('add-model', 'upload', '⇧', 'Upload', 'A picture, a 3D model or a text from your device, or a model by its address'),
+      item('add-note', 'note', '▤', 'Note', 'A card with your words on it'),
       ...(bool(a.library) ? [item('add-library', 'library', '▦', 'Library', 'A ready-made model from Atrium’s library')] : []),
       ...(bool(a.groups) ? [item('add-empty', 'grouping', '❖', 'Group', 'Make an empty group, or find one that is already here', { choose: true, heading: 'Empty groups' })] : []),
     ]),
@@ -265,7 +266,7 @@ export function arcLayout(n, { fromGear = false, size = 54, gap = 4 } = {}) {
  * @property {{ label: string, waiting: boolean, problem?: string|null }|null} [destination]
  *                                     a teleporter's: where it goes, in words; whether it can't be
  *                                     changed just now; why it can't be at all (a tap says it)
- * @property {{ opens: boolean, waiting?: boolean }|null} [picture]  it is a picture
+ * @property {{ kind?: 'picture'|'note', opens: boolean, waiting?: boolean }|null} [picture]  it is a picture, or a note
  * @property {boolean} [hasAction]     the object answers a tap (Use)
  * @property {boolean} [showGoNear]    out of reach, or looks small (R19, R24)
  */
@@ -369,23 +370,25 @@ export function destinationItems(d) {
 }
 
 /**
- * pictures-notes PN2, P5 — a picture: View, and whether a tap on it does the same. For
- * someone who can't change it, View alone (OS-L2).
- * @param {{ opens: boolean, waiting?: boolean }|null} p
+ * pictures-notes PN2, P5 — a picture or a note: View, whether a tap on it does the same,
+ * and a note's words. For someone who can't change it, View alone (OS-L2).
+ * @param {{ kind?: 'picture'|'note', opens: boolean, waiting?: boolean }|null} p
  * @param {boolean} canChange
  * @returns {object[]}  no item, the one item, or the group
  */
 export function pictureItems(p, canChange) {
   if (!p) return []
-  const view = { id: 'view-large', icon: '⛶', label: 'View', title: 'See it large', kind: 'run', enabled: true, drawing: 'view-large' }
+  const note = p.kind === 'note'
+  const view = { id: 'view-large', icon: '⛶', label: 'View', title: note ? 'Read all of it' : 'See it large', kind: 'run', enabled: true, drawing: 'view-large' }
   if (!canChange) return [view]
   const on = bool(p.opens)
   return [{
-    ...groupItem('picture', '▣', 'Picture', 'See it large, or choose if a tap on it does', [
+    ...groupItem(note ? 'note' : 'picture', note ? '▤' : '▣', note ? 'Note' : 'Picture', note ? 'Read all of it, change its words, or choose if a tap on it opens it' : 'See it large, or choose if a tap on it does', [
       view,
+      ...(note ? [{ id: 'edit-note', icon: '✎', label: 'Edit note', title: 'Change its words, or the size of its letters', kind: 'sheet', enabled: !bool(p.waiting), drawing: 'edit-note' }] : []),
       { id: 'opens-large', icon: '☝', label: 'Opens large', title: on ? 'On: a tap on it shows it large' : 'Off: a tap on it does nothing', kind: 'run', enabled: !bool(p.waiting), pressed: on, drawing: 'opens-large', stay: true },
     ]),
-    drawing: 'picture', live: true,
+    drawing: note ? 'note' : 'picture', live: true,
   }]
 }
 

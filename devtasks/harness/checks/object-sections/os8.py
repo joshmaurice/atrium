@@ -64,10 +64,10 @@ with sync_playwright() as p:
     shot(pg, 'arc')
     press_item(arc_item(pg, 'add-group')); time.sleep(0.45)
     s = pg.evaluate(SUB)
-    check('Add opens its ring: five items', [i['id'] for i in s] == ['add-shape', 'add-teleporter', 'add-model', 'add-library', 'add-empty'], s)
+    check('Add opens its ring: six items', [i['id'] for i in s] == ['add-shape', 'add-teleporter', 'add-model', 'add-note', 'add-library', 'add-empty'], s)
     check('on the view, apart, clear of its own item', inside_view(s) and apart(s + [dict(pg.evaluate(LIT), w=54)]), s)
     check('every name in full', pg.evaluate("[...document.querySelectorAll('.ohalo-sub .ohalo-sub-item .ohalo-label-text')].every(t => t.scrollWidth <= t.clientWidth)"), pg.evaluate("[...document.querySelectorAll('.ohalo-sub .ohalo-sub-item .ohalo-label-text')].map(t => [t.textContent, t.scrollWidth, t.clientWidth])"))
-    check('every icon a drawing', pg.evaluate("document.querySelectorAll('.ohalo-sub .ohalo-sub-item .ohalo-drawing').length") == 5)
+    check('every icon a drawing', pg.evaluate("document.querySelectorAll('.ohalo-sub .ohalo-sub-item .ohalo-drawing').length") == 6)
     shot(pg, 'add')
     if TOUCH:
         w, h_ = VIEW['viewport']['width'], VIEW['viewport']['height']
@@ -78,7 +78,7 @@ with sync_playwright() as p:
     pg.keyboard.press('Escape'); time.sleep(0.3)
     check('Escape steps back to the arc', pg.evaluate(SUB) == [] and pg.evaluate(ARC) is not None)
     ctx_on(pg, cdp, arc_item(pg, 'add-group'))
-    check('a right-click or a long press opens it too', len(pg.evaluate(SUB)) == 5, pg.evaluate(SUB))
+    check('a right-click or a long press opens it too', len(pg.evaluate(SUB)) == 6, pg.evaluate(SUB))
     check('the arc beneath is out of Tab’s reach, and back after (Duet’s N-1)', pg.evaluate("document.getElementById('halo-arc').inert") is True)
     tap = pg.evaluate("({ x: 8, y: innerHeight / 2 })")
     (pg.touchscreen.tap if TOUCH else pg.mouse.click)(tap['x'], tap['y']); time.sleep(0.3)
@@ -147,9 +147,9 @@ with sync_playwright() as p:
     # left while its answer is out
     open_add(pg); press_item(sub_item(pg, 'add-teleporter')); time.sleep(0.5); pg.select_option('#dc-world', '/')
     pg.evaluate("window.__adds = { mode: 'gate' }"); press_item(card_item(pg, '.primary')); time.sleep(0.2)
-    planet(pg); check('meanwhile Add’s items are dimmed', (press_item(arc_item(pg, 'add-group')), time.sleep(0.4), pg.evaluate("document.querySelectorAll('.ohalo-sub-item[aria-disabled]').length"))[2] == 5)
+    planet(pg); check('meanwhile Add’s items are dimmed', (press_item(arc_item(pg, 'add-group')), time.sleep(0.4), pg.evaluate("document.querySelectorAll('.ohalo-sub-item[aria-disabled]').length"))[2] == 6)
     before = names(pg); pg.evaluate("window.__destinationCard.close()"); pg.evaluate(LETGO); time.sleep(0.6)
-    check('and come back as it is answered, the ring of Add still open', pg.evaluate("document.querySelectorAll('.ohalo-sub-item').length") == 5 and pg.evaluate("document.querySelectorAll('.ohalo-sub-item[aria-disabled]').length") == 0)
+    check('and come back as it is answered, the ring of Add still open', pg.evaluate("document.querySelectorAll('.ohalo-sub-item').length") == 6 and pg.evaluate("document.querySelectorAll('.ohalo-sub-item[aria-disabled]').length") == 0)
     check('the card had gone: it is there, not selected', len(names(pg) - before) == 1 and pg.evaluate(SELN) == pad, (names(pg) - before, pg.evaluate(SELN)))
     pg.keyboard.press('Escape'); pg.keyboard.press('Escape'); time.sleep(0.3)
     # it goes when something else is selected, and with Escape

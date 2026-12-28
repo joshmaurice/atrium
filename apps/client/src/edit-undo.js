@@ -38,7 +38,7 @@ import { collectSubtree } from './edit-structure.js'
 import { moveCounts, treeBoundsProblem, descriptorCounts } from '@atrium/client/add-spec'
 import { behaviorAncestorsChange, regroupCounts, BOUNDS_REASON } from './edit-group.js'
 import { teleporterDestination } from './teleporter-marker.js'
-import { pictureOpens } from './picture.js'
+import { opensLarge, noteWords, sameWords } from './note.js'
 
 /** W8 — at most this many entries per stack. */
 export const MAX_ENTRIES = 100
@@ -74,7 +74,7 @@ export const PART_NOT_ADDRESSABLE = 'One of its parts can’t be restored under 
 export const GROUP_NOT_ADDRESSABLE = 'Its group can’t be found by its name'
 
 /** The changes of one value in an object's `extras.atrium`: each is one send and one Undo step. */
-const isLeaf = (kind) => kind === 'destination' || kind === 'opens'
+const isLeaf = (kind) => kind === 'destination' || kind === 'opens' || kind === 'words'
 
 /** The re-add of a part whose group is gone, or isn't the same node any more (T11). */
 const groupRemoved = (verb, name) => `${verb}: “${name}” its group was removed.`
@@ -250,7 +250,9 @@ function sameChildren(a, b) {
  * @param {(node: object, value: string, direction: string) => (number|null)} [deps.sendDestination]
  *   object-sections OS-L5: send a teleporter's destination; null if nothing was sent
  * @param {(node: object, value: boolean, direction: string) => (number|null)} [deps.sendOpens]
- *   pictures-notes: send whether a tap shows a picture large; null if nothing was sent
+ *   pictures-notes: send whether a tap shows a picture or a note large; null if nothing was sent
+ * @param {(node: object, value: { text: string, letters: string }, direction: string) => (number|null)} [deps.sendWords]
+ *   and a note's words, with the size of its letters
  * @param {(request: object, direction: string) => (number|null)} deps.structural
  *   send a marked `delete` (a remove) or `add` (a re-add) through the structure
  *   tracker; the caller marks the request so its answer comes back here
@@ -280,6 +282,7 @@ export function createEditUndo({
   trees = () => false,
   sendDestination = () => null,
   sendOpens = () => null,
+  sendWords = () => null,
   // grouping GR7 — send a parent change (`client.moveNode`), returning its seq
   // or null; and the next free name for Group's one retry ("already in use").
   move = () => null,
@@ -456,12 +459,16 @@ export function createEditUndo({
   // another session's change arrives first (`destinationSet`): the socket keeps
   // the server's order, so whatever came before our own answer is what we replaced.
 
-  // pictures-notes — a picture's “Opens large” is the same: one leaf, one value.
+  // pictures-notes — a picture's or a note's “Opens large”, and a note's words, are the same:
+  // one send, one value. `same`: for a value that isn't a plain one.
   const LEAVES = {
     // no step back to nothing: "" (another session's) is no destination, and the server refuses null
     destination: { label: 'Destination of', read: teleporterDestination, send: sendDestination, was: (from) => Boolean(from) },
-    opens: { label: 'Opens large for', read: pictureOpens, send: sendOpens, was: (from) => typeof from === 'boolean' },
+    opens: { label: 'Opens large for', read: opensLarge, send: sendOpens, was: (from) => typeof from === 'boolean' },
+    words: { label: 'Words of', read: noteWords, send: sendWords, was: (from) => from !== null, same: sameWords },
   }
+
+  const sameValue = (kind, a, b) => (LEAVES[kind].same ?? Object.is)(a, b)
 
   function registerLeaf(kind, seq, { node, to }) {
     if (seq == null) return
@@ -469,6 +476,7 @@ export function createEditUndo({
   }
   const registerDestination = (seq, change) => registerLeaf('destination', seq, change)
   const registerOpens = (seq, change) => registerLeaf('opens', seq, change)
+  const registerWords = (seq, change) => registerLeaf('words', seq, change)
 
   /** Another session's change of the same leaf (never this tab's own echo). */
   function leafSet(kind, node, value) {
@@ -476,16 +484,17 @@ export function createEditUndo({
   }
   const destinationSet = (node, value) => leafSet('destination', node, value)
   const opensSet = (node, value) => leafSet('opens', node, value)
+  const wordsSet = (node, value) => leafSet('words', node, value)
 
   function leafAccepted(req) {
     const leaf = LEAVES[req.kind]
-    if (!alive(req.node) || !leaf.was(req.from) || req.from === req.to) return true
+    if (!alive(req.node) || !leaf.was(req.from) || sameValue(req.kind, req.from, req.to)) return true
     pushEntry({ kind: req.kind, label: leaf.label, name: req.node.name, handle: handleFor(req.node), from: req.from, to: req.to })
     return true
   }
 
   /**
-   * A destination, or a picture's “Opens large”, is on its way, an owner's or an Undo's: another Undo now would take
+   * A destination, an “Opens large” or a note's words are on their way, an owner's or an Undo's: another Undo now would take
    * back the step before it, and a copy made now would have the old one.
    */
   function destinationPending() {
@@ -1408,7 +1417,7 @@ export function createEditUndo({
     }
 
     if (isLeaf(entry.kind)) {
-      return LEAVES[entry.kind].read(node) === (direction === 'undo' ? entry.to : entry.from)
+      return sameValue(entry.kind, LEAVES[entry.kind].read(node), direction === 'undo' ? entry.to : entry.from)
         ? { ok: true }
         : { ok: false, message: `${verb}: “${name}” was changed elsewhere.` }
     }
@@ -1652,6 +1661,8 @@ export function createEditUndo({
     destinationSet,
     registerOpens,
     opensSet,
+    registerWords,
+    wordsSet,
     destinationPending,
     registerAdd,
     registerDelete,

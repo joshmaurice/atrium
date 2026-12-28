@@ -30,7 +30,7 @@ export const UPLOAD_TEXT = Object.freeze({
   zipDamaged: 'This .zip is damaged, or isn’t finished downloading.',
   zipLocked: 'This .zip has a password, so Atrium can’t open it.',
   zipBig: 'This .zip holds too much to open here.',
-  kind: 'Atrium can’t use this kind of file. For a 3D model, look for a .glb (or “glTF binary”) among its downloads; a .zip with a glTF in it works too. For a picture, use a JPEG or PNG.',
+  kind: 'Atrium can’t use this kind of file. For a 3D model, look for a .glb (or “glTF binary”) among its downloads; a .zip with a glTF in it works too. For a picture, use a JPEG or PNG; for text, a .txt.',
   damaged: 'This .glb is damaged, or isn’t finished downloading.',
   parts: 'This .glb needs other files that aren’t in it, so it can’t be uploaded.',
   unreadable: 'The file couldn’t be read.',

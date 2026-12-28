@@ -16,7 +16,7 @@ import { TransformControls } from 'three/addons/controls/TransformControls.js'
 import { resolveScopedSelection, topLevelAncestor } from '@atrium/interaction'   // selection-parts T13
 import { createEditModes } from './edit-modes.js'
 import { createEditTracker, createBehaviorHold, handleUpdate, sanitizeTransform, TRANSFORM_FIELDS, REMOVED_MESSAGE } from './edit-gesture.js'
-import { CLICK_SLOP_PX, pickEditSelection, isSelectClick, nodeForHitObject, findNodeObject, selectionPath, breadcrumbItems, escapeTarget, DUPLICATE_NAME_MESSAGE } from './edit-selection.js'
+import { CLICK_SLOP_PX, pickEditSelection, isSelectClick, nodeForHitObject, findNodeObject, isNodeObject, selectionPath, breadcrumbItems, escapeTarget, DUPLICATE_NAME_MESSAGE } from './edit-selection.js'
 import { createHandlePress } from './edit-press.js'   // selection-parts T17
 import { createTouchNav, TOUCH_LOOK_SLOP_PX, STICK_RADIUS_PX } from './touch-nav.js'       // touch-nav T2
 import { createBehaviorForm, behaviorRowAction, NONE_LABEL, CUSTOM_LABEL, ENABLE_DECLINED } from './behavior-form.js'
@@ -37,7 +37,7 @@ import { quatToEulerDeg, eulerDegToQuat } from './rotation-degrees.js'
 // reads (`deps.firstFreeName`), and `import-guard.test.js` requires any of a
 // module's exports that appears in app.js to be in its import list (V2).
 import { palettePlacement, paletteName, teleporterName, copyName, modelName, firstFreeName } from './edit-palette.js'
-import { createModelForm, createFormGate, middleTruncate } from './model-form.js'
+import { createModelForm, createFormGate, middleTruncate, modelNameFromFile } from './model-form.js'
 import { uploadModelFile, uploadProblem } from './model-upload.js'
 import { createStoredFiles } from './stored-files.js'
 import { newObjectId } from '@atrium/client/object-id'
@@ -64,7 +64,10 @@ import { withNewObjectId } from './object-identity.js'   // scripting-4b-1 E7
 // scripting-4c AC6 — the pure parts of a click outside Edit mode: the aim, the
 // page's pre-check, the notice texts, and the transient notice element.
 import { behaviorAim, activateNoticeText, activateClickTarget, performActivateClick, createActivateNotice } from './activate-click.js'
-import { isPicture, pictureOpens, largestImage, PICTURE_OPENS_FIELD } from './picture.js'   // pictures-notes
+import { isPicture, largestImage, PICTURE_OPENS_FIELD } from './picture.js'   // pictures-notes
+import { noteOf, noteWords, opensLarge, opensField, buildNoteDescriptor, NOTE_FIELD, NOTE_OPENS_FIELD } from './note.js'
+import { createNoteCard, noteCardElements } from './note-card.js'
+import { createNoteWords, cardFace } from './note-words.js'
 import { readUploadFile, saysPicture } from './picture-file.js'
 import { createLargeView } from './large-view.js'
 import { createOpenMarks, MARK_TEXT } from './open-marks.js'
@@ -1446,7 +1449,8 @@ client.on('som:set', ({ nodeName, path, origin }) => {
     // object-sections OS-L5 — another session's change of a pad's destination is what
     // an Undo of ours, still on its way, must put back
     if (path === DESTINATION_FIELD && origin !== 'own') undo.destinationSet(node, teleporterDestination(node))
-    if (path === PICTURE_OPENS_FIELD && origin !== 'own') undo.opensSet(node, pictureOpens(node))
+    if ((path === PICTURE_OPENS_FIELD || path === NOTE_OPENS_FIELD || path === NOTE_FIELD) && origin !== 'own') undo.opensSet(node, opensLarge(node))
+    if (path === NOTE_FIELD && origin !== 'own') undo.wordsSet(node, noteWords(node))
     if (isTeleporter(node) || path === DESTINATION_FIELD || (TRANSFORM_FIELDS.includes(path) && subtreeSome(node, isTeleporter))) {
       rebuildPads()
     }
@@ -2097,6 +2101,10 @@ document.addEventListener('keydown', (e) => {
       if (!destinationCard.waiting) destinationCard.close()
       return
     }
+    if (noteCard?.isOpen()) {   // pictures-notes — what is typed is kept
+      if (!noteCard.waiting) noteCard.close()
+      return
+    }
     // §35 (Duet's S-1) — the focus is outside them: inside, the key is theirs
     if (behaviorCard?.isOpen()) { behaviorCard.close(); return }
     if (renameCard?.isOpen()) { renameCard.close(); return }
@@ -2330,6 +2338,7 @@ let editNoteSeq     = null   // the edit whose message says it was limited (S-1)
 let haloMessage     = null   // S-2: a refusal, where it can be seen
 let destinationCard = null   // object-sections OS-L5: where a teleporter goes (made at the end, with the halos)
 let addCard = null           // object-sections §22: holds the New model form and the Library
+let noteCard = null          // pictures-notes: a note's words
 let behaviorCard = null      // object-sections §30: holds the Behaviour form and the importer
 let renameCard = null        // object-sections §33: Rename…, from the card of a ring's name
 let editHowSaid = false      // §33: how to begin has been said
@@ -2451,10 +2460,18 @@ const undo = createEditUndo({
       return null
     }
   },
-  // pictures-notes — whether a tap shows a picture large
+  // pictures-notes — whether a tap shows a picture or a note large, and a note's words
   sendOpens: (node, value, direction) => {
     try {
-      return client.sendField(node.name, PICTURE_OPENS_FIELD, value)
+      return client.sendField(node.name, opensField(node), value)
+    } catch (err) {
+      showEditError(`Couldn’t ${direction}: ${err.message}`)
+      return null
+    }
+  },
+  sendWords: (node, words, direction) => {
+    try {
+      return client.sendField(node.name, NOTE_FIELD, { ...noteOf(node), ...words })
     } catch (err) {
       showEditError(`Couldn’t ${direction}: ${err.message}`)
       return null
@@ -2792,7 +2809,7 @@ function keepEdit() {
 }
 
 function editCardOpen() {
-  return !!(destinationCard?.isOpen() || addCard?.isOpen() || behaviorCard?.isOpen() || renameCard?.isOpen())
+  return !!(destinationCard?.isOpen() || addCard?.isOpen() || noteCard?.isOpen() || behaviorCard?.isOpen() || renameCard?.isOpen())
 }
 
 /**
@@ -2849,6 +2866,7 @@ function endEditSession() {
   spentTap = null
   refreshHalos()   // EM5 — Undo and Redo go with their history
   destinationCard?.reset()   // object-sections OS-L5
+  noteCard?.reset()
   renameCard?.close()
   pendingRename = null
   // Z7 — Edit off closes the Model form too (it lives in the Edit panel).
@@ -3217,10 +3235,10 @@ viewportEl.addEventListener('click', (e) => {
     // nothing and sends nothing.
     const target = activateClickTarget(hit)
     if (!target) {
-      // pictures-notes PN1, PN6 — nothing here acts on a tap: a picture opens large, in
+      // pictures-notes PN1, PN6 — nothing here acts on a tap: a picture or a note opens large, in
       // this page alone, from any distance. The click ends here: the viewport's next
       // listener would take the mouse lock.
-      if (pictureOpens(hit) === true) { e.stopImmediatePropagation(); openLarge(hit) }
+      if (opensLarge(hit) === true) { e.stopImmediatePropagation(); openLarge(hit) }
       return
     }
 
@@ -3275,19 +3293,22 @@ viewportEl.addEventListener('click', (e) => {
 })
 
 /**
- * pictures-notes P5 — a picture shown large, from its own file: the loader's address, its
- * limits and its pinned hash, and the largest image in it.
+ * pictures-notes P5, N4 — a note's words, or a picture shown large from its own file: the
+ * loader's address, its limits and its pinned hash, and the largest image in it.
  */
 const largeView = createLargeView({ parent: document.body })
 function openLarge(node) {
   const spec = isPicture(node) ? node.extras.atrium.model : null
-  if (!spec) return
+  const note = noteOf(node)
+  if (!spec && !note) return
   if (document.pointerLockElement) document.exitPointerLock()
   resetTouch()   // a stick still held lets go
   markTip.hidden = true
   const worldBaseUrl = client.worldBaseUrl ?? null
+  const name = shownText(node.extras?.displayName || node.name, 200)
+  if (note) { largeView.open({ name, text: note.text }); return }
   largeView.open({
-    name: shownText(node.extras?.displayName || node.name, 200),
+    name,
     load: async (signal) => {
       // not charged to the world's downloads: it is asked for, one at a time, and mostly in the browser's cache
       const got = await fetchModel({ url: spec.url, sha256: spec.sha256 ?? null, worldBaseUrl, signal })
@@ -3303,11 +3324,31 @@ function openLarge(node) {
 const openMarks = createOpenMarks({
   THREE,
   scene: threeScene,
-  objectFor: (node) => (sceneGroup ? findNodeObject(sceneGroup, node.name) : null),
+  objectFor: shownObject,
   list: () => (client.som?.allNodes ?? [])
-    .filter((node) => pictureOpens(node) === true && !activateClickTarget(node) && !isDuplicatedName(node.name))
-    .filter((node) => { const o = sceneGroup ? findNodeObject(sceneGroup, node.name) : null; return o && !hasInvisibleAncestor(o) })
-    .map((node) => ({ node, kind: 'picture', size: node.extras.atrium.model.bounds ?? [1, 1] })),
+    .filter((node) => opensLarge(node) === true && !activateClickTarget(node) && !isDuplicatedName(node.name) && shownObject(node))
+    .map((node) => (isPicture(node)
+      ? { node, kind: 'picture', size: node.extras.atrium.model.bounds ?? [1, 1] }
+      : { node, kind: 'note', size: cardFace(shownObject(node), isNodeObject)?.size ?? [0, 0] })),
+})
+
+/** An object as it is drawn now; null when it, or a group it is in, is hidden. */
+function shownObject(node) {
+  const o = sceneGroup ? findNodeObject(sceneGroup, node.name) : null
+  return o && !hasInvisibleAncestor(o) ? o : null
+}
+
+/** N3 — the words on the notes, whether or not a tap opens them. */
+const noteDrawings = createNoteWords({
+  THREE,
+  objectFor: shownObject,
+  isNodeObject,
+  budget: () => modelBridge.textureBudget,
+  anisotropy: Math.min(8, renderer.capabilities.getMaxAnisotropy()),   // read from the side too
+  list: () => (client.som?.allNodes ?? []).flatMap((node) => {
+    const words = noteWords(node)
+    return words && !isDuplicatedName(node.name) && shownObject(node) ? [{ node, ...words }] : []
+  }),
 })
 
 /** The icon under the pointer, unless something stands in front of it. */
@@ -4000,6 +4041,7 @@ function addRun(id, choice) {
     case 'add-empty': return addEmptyGroup()
     case 'add-teleporter': return openAddTeleporter()
     case 'add-model': modelForm.open(); addCard?.sync(); return
+    case 'add-note': return openAddNote()
     case 'add-library': if (!libraryGrid.isOpen()) libraryGrid.open(); addCard?.sync(); return
   }
 }
@@ -4050,6 +4092,88 @@ function openAddTeleporter() {
   placeDestinationCard({ viewChanged: true })
 }
 
+/**
+ * pictures-notes N2, N5 — Note…: the card for one that isn't there yet, empty or with the
+ * words of a text file (`{ name, note: { text } }`), which then gives the note its name.
+ */
+function openAddNote(read = null) {
+  if (!noteCard) return
+  modelGate.closeCurrent()
+  addCard?.sync()
+  destinationCard.close()
+  addCardOpened()
+  noteCard.show({
+    key: 'new',
+    title: 'New note',
+    file: read && { text: read.note.text, hint: modelNameFromFile(read.name) },
+    words: { save: 'Add', saving: 'Adding…', refused: 'Couldn’t add it', noAnswer: ADD_NO_ANSWER },
+    send: (words, hint) => {
+      if (!modes.edit || editDispatchBlocked()) return null
+      const name = (hint && modelName(hint, isNameFree)) || modelName('Note', isNameFree)
+      if (!name) throw new Error('no free name for a new note')
+      const descriptor = withNewObjectId(buildNoteDescriptor({ name, ...inFrontOfYou(), ...words }))
+      const seq = client.addNode(descriptor)
+      structure.begin('add', seq, { name, descriptor, card: true })
+      undo.registerAdd(seq, { name, duplicate: false })
+      clearEditError()
+      refreshEditActions()
+      return seq
+    },
+    done: (seq) => { addedFromCard = seq },
+  })
+  tickNoteCard()
+  placeNoteCard({ viewChanged: true })
+}
+
+/** Why a note's words can't be changed just now, in words; null when they can. */
+function noteHeld(node) {
+  if (client.som?.getObjectByName(node.name) !== node) return DUPLICATE_NAME_MESSAGE   // E7: a send names the object
+  return destinationHeld(node) || undo.destinationPending() ? 'Not possible just now. Try again in a moment.' : null
+}
+
+/** N4 — Edit note…: the card, with what it says now; its Save is one write and one Undo step. */
+function openNoteCard(node) {
+  if (!noteCard || !modes.edit || node !== selected || !noteOf(node)) return
+  const held = noteHeld(node)
+  if (held) { showEditError(held); return }
+  clearEditError()
+  numberBoxWanted = false   // one box over the view at a time
+  syncNumberBox()
+  noteCard.show({
+    key: node.extras.atrium.objectId ?? node,
+    title: 'Edit note',
+    node,
+    value: noteWords(node),
+    send: (words) => {
+      if (!modes.edit || noteHeld(node)) return null
+      const seq = client.sendField(node.name, NOTE_FIELD, { ...noteOf(node), ...words })
+      undo.registerWords(seq, { node, to: words })
+      refreshEditActions()
+      return seq
+    },
+  })
+  placeNoteCard({ viewChanged: true })
+}
+
+/**
+ * Once a frame. The card goes with Edit, with its note, and when something else is selected,
+ * but not while there are words in it that aren't saved.
+ */
+function tickNoteCard() {
+  if (!noteCard?.isOpen()) return
+  const { node, adding, unsaved } = noteCard
+  const left = adding ? addCardLeft() : node !== selected
+  const gone = !adding && (!noteOf(node) || client.som?.getNodeByName(node.name) !== node)
+  if (!modes.edit || gone || (left && !unsaved && !noteCard.waiting)) { noteCard.close(); return }
+  noteCard.update({ value: adding ? null : noteWords(node), blocked: adding ? editDispatchBlocked() : noteHeld(node) !== null })
+}
+
+/** The card's place, worked out again; not under someone's typing. */
+function placeNoteCard({ viewChanged = false } = {}) {
+  if (!noteCard?.isOpen() || (noteCard.typing && !viewChanged)) return
+  noteCard.place(noteCard.adding ? { ...boxSurroundings(), object: null } : boxSurroundings())
+}
+
 /** An add card shows: the panel and the number box make way, as for a ring. */
 function addCardOpened() {
   behaviorCard?.close()
@@ -4092,7 +4216,7 @@ function tickAdd() {
   const what = ringDecision(w, {
     now: performance.now(), editing: modes.edit, selected: selected?.name ?? null,
     shown: !!selectedObj && (isBareNode(selected) || !!haloSphere(selectedObj)),   // not a model still on its way
-    busy: halos.isOpen() || objectHalo.isOpen() || addCard.isOpen() || destinationCard.isOpen() || behaviorCard.isOpen() || renameCard.isOpen(),
+    busy: halos.isOpen() || objectHalo.isOpen() || addCard.isOpen() || noteCard.isOpen() || destinationCard.isOpen() || behaviorCard.isOpen() || renameCard.isOpen(),
     typing: !!document.activeElement?.closest?.('input, textarea, select, [contenteditable]:not([contenteditable="false"])'),
     pressing: pressing.size > 0,
   })
@@ -4111,7 +4235,7 @@ function selectAddedWithRing(name) {
 
 /** S-3 — once a frame: when the camera comes to rest after moving, the box (or the card) may be over the object. */
 function tickNumberBox() {
-  if (!numberBox?.open && !destinationCard?.isOpen() && !addCard?.isOpen() && !behaviorCard?.isOpen() && !renameCard?.isOpen()) return
+  if (!numberBox?.open && !destinationCard?.isOpen() && !addCard?.isOpen() && !noteCard?.isOpen() && !behaviorCard?.isOpen() && !renameCard?.isOpen()) return
   const now = stage.camera.matrixWorld.elements, eye = numberBoxEye
   if (!eye.at || now.some((v, i) => Math.abs(v - eye.at[i]) > 1e-4)) {
     numberBoxEye = { at: [...now], still: 0, moved: true }
@@ -4120,6 +4244,7 @@ function tickNumberBox() {
     placeNumberBox()
     placeDestinationCard()
     placeAddCard()
+    placeNoteCard()
     placeBehaviorCard()
     placeRenameCard()
   }
@@ -5113,6 +5238,7 @@ client.on('edit:accepted', ({ seq }) => {
   // F9 — the Behaviour form's own wait.
   behaviorForm?.onAnswer('edit:accepted', { seq })
   destinationCard?.onAnswer(seq, 'accepted')   // object-sections OS-L5
+  noteCard?.onAnswer(seq, 'accepted')
   // G6 — and the importer's panel's own wait.
   if (importPanel?.onAnswer('edit:accepted', { seq })) behaviorForm?.render()
   onStructureAnswer(seq, 'accepted')
@@ -5122,6 +5248,7 @@ client.on('edit:rejected', ({ seq, code, message }) => {
   animationControls?.onRejected(seq, message || code)
   behaviorForm?.onAnswer('edit:rejected', { seq, code, message: message || code })
   destinationCard?.onAnswer(seq, 'rejected', message || code)
+  noteCard?.onAnswer(seq, 'rejected', message || code)
   if (importPanel?.onAnswer('edit:rejected', { seq, code, message: message || code })) behaviorForm?.render()
   onStructureAnswer(seq, 'rejected', message || code)
 })
@@ -5130,6 +5257,7 @@ client.on('edit:unknown',  ({ seq }) => {
   animationControls?.onUnknown(seq)
   behaviorForm?.onAnswer('edit:unknown', { seq })
   destinationCard?.onAnswer(seq, 'unknown')
+  noteCard?.onAnswer(seq, 'unknown')
   if (importPanel?.onAnswer('edit:unknown', { seq })) behaviorForm?.render()
   onStructureAnswer(seq, 'unknown')
 })
@@ -5828,6 +5956,7 @@ function tick(now) {
   // before the stage renders: the proximity pass first, then the one coalesced
   // send opportunity this frame allows.
   runner?.tick()
+  noteDrawings.update()
   openMarks.update(stage.camera, viewportEl.clientHeight)
   stage.tick(dt)
   labels.update()
@@ -5836,6 +5965,7 @@ function tick(now) {
   objectHalo?.afterRender()
   tickNumberBox()
   tickDestinationCard()
+  tickNoteCard()
   tickAdd()
   tickBehaviorCard()
   renameCard?.sync(modes.edit ? selected : null, { blocked: editDispatchBlocked() || !!pendingRename })
@@ -6405,6 +6535,7 @@ modelForm = createModelForm({
     syncStored: (now) => storedFiles.sync(now),
     readFile: (file, opts) => readUploadFile(file, opts),
     showPreview,
+    openNote: HALOS_ON ? (read) => openAddNote(read) : undefined,   // the Note card is the halos'
     uploadFile: (file, opts) => uploadModelFile(file, opts),
     uploadProblem: () => uploadProblem({ worldBaseUrl: client.worldBaseUrl ?? null, pageOrigin: window.location.origin, signedIn: currentUser !== null }),
     worldBaseUrl: () => client.worldBaseUrl ?? null,
@@ -6492,6 +6623,7 @@ epModel.addEventListener('click', () => {
 function beginNewWorld() {
   largeView.close()
   openMarks.clear()
+  noteDrawings.clear()
   objectHalo?.close()   // halos-2 R17 — leaving the world closes the ring (the fresh check's S-3)
   endCheck()
   modelBridge.resetWorld()
@@ -6958,7 +7090,8 @@ function haloObjectState(node, mode) {
   // object-sections OS2 — Go out: offered when Escape would go up a level (a
   // parent whose name another node shares can't be selected, E7)
   const canGoOut = !!node?.parent && !!escapeTarget(node, { isDuplicatedName }).node
-  const picture = isPicture(node) ? { opens: pictureOpens(node), waiting: undo.destinationPending() } : null
+  const opens = opensLarge(node)
+  const picture = opens === null ? null : { kind: isPicture(node) ? 'picture' : 'note', opens, waiting: undo.destinationPending() }
   if (mode === 'inspect') return { mode, name, isGroup, canGoOut, hasAction, picture, canCopy: haloUsable(ipCopy) }
   return {
     mode, name, isGroup, canGoOut, hasAction, picture,
@@ -6993,6 +7126,7 @@ function openBehaviorCard(view = SETTINGS) {
   if (!behaviorCard || !b) return
   clearEditError()
   destinationCard?.close()
+  noteCard?.close()
   modelGate.closeCurrent()
   addCard?.sync()
   ringWanted = null
@@ -7208,17 +7342,18 @@ function haloRun(id, node, point, choice) {
     case 'behavior-add': case 'behavior-settings': return openBehaviorCard()
     case 'behavior-import': return openBehaviorCard(IMPORT)
     case 'destination': return openDestinationCard(node)
+    case 'edit-note': return openNoteCard(node)
     case 'view-large':
       if (modes.edit && editAuto) tapAway(null)   // Edit that a hold turned on ends: looking isn't editing
       return openLarge(node)
     case 'opens-large': {
       // `choice` is what the button showed: if another owner has just changed it, the tap does nothing
-      const now = pictureOpens(node)
+      const now = opensLarge(node)
       if (!modes.edit || node !== selected || now === null || undo.destinationPending()) { showEditError('Not possible just now. Try again in a moment.'); return }
       if (now !== choice) return
       clearEditError()
       try {
-        opensSeq = client.sendField(node.name, PICTURE_OPENS_FIELD, !now)
+        opensSeq = client.sendField(node.name, opensField(node), !now)
         undo.registerOpens(opensSeq, { node, to: !now })
       } catch (err) { showEditError(`Couldn’t change it: ${err.message}`) }
       refreshEditActions()
@@ -7289,6 +7424,7 @@ function haloOpenChange(open, { showPanel = false } = {}) {
 /** OS-L5 — one thing over the view at a time: a ring, or a corner's halo (Duet's N-3), and no card. */
 function closeViewCards() {
   destinationCard?.close()
+  noteCard?.close()
   behaviorCard?.close()
   renameCard?.close()
   modelGate.closeCurrent()   // §22 — the add card with it
@@ -7367,6 +7503,16 @@ if (HALOS_ON) {
     },
   })
   window.__destinationCard = destinationCard   // for the harness checks
+  // pictures-notes — a note's words
+  noteCard = createNoteCard({
+    elements: noteCardElements(viewportEl),
+    deps: {
+      pageScale,
+      focusBack: () => canvas.focus?.({ preventScroll: true }),
+      onResize: () => placeNoteCard({ viewChanged: true }),
+      showError: (text) => showEditError(text),
+    },
+  })
   // object-sections §22 — the New model form and the Library, out of the Edit panel
   addCard = createAddCard({
     elements: addCardElements(viewportEl),
@@ -7377,7 +7523,7 @@ if (HALOS_ON) {
     deps: {
       pageScale,
       focusBack: () => canvas.focus?.({ preventScroll: true }),
-      onOpen: () => { destinationCard.close(); addCardOpened(); placeAddCard({ viewChanged: true }) },
+      onOpen: () => { destinationCard.close(); noteCard.close(); addCardOpened(); placeAddCard({ viewChanged: true }) },
     },
   })
   // its height follows what it says (a checked model, the tiles' pictures)
@@ -7423,6 +7569,7 @@ if (HALOS_ON) {
     placeNumberBox({ viewChanged: true })
     placeDestinationCard({ viewChanged: true })
     placeAddCard({ viewChanged: true })
+    placeNoteCard({ viewChanged: true })
     placeBehaviorCard({ viewChanged: true })
     placeRenameCard({ viewChanged: true })
   }

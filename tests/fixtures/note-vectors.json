@@ -1,0 +1,27 @@
+{
+  "comment": "extras.atrium.note: the server's rule (send-policy.js) and the client's (apps/client/src/note.js) both read these. `repeat`: the text, that many times.",
+  "vectors": [
+    { "name": "a note", "value": { "text": "Milk\nEggs", "letters": "normal", "opens": true }, "problem": null },
+    { "name": "large letters, scenery only", "value": { "text": "WELCOME", "letters": "large", "opens": false }, "problem": null },
+    { "name": "accents, other scripts, a tab", "value": { "text": "Ça va?\tשלום 你好 👩‍🚀", "letters": "normal", "opens": true }, "problem": null },
+    { "name": "HTML is only text", "value": { "text": "<img src=x onerror=alert(1)>", "letters": "normal", "opens": true }, "problem": null },
+    { "name": "as long as may be", "value": { "text": "a", "letters": "normal", "opens": true }, "repeat": 10000, "problem": null },
+    { "name": "one character too long", "value": { "text": "a", "letters": "normal", "opens": true }, "repeat": 10001, "problem": "long" },
+    { "name": "no words", "value": { "text": "", "letters": "normal", "opens": true }, "problem": "empty" },
+    { "name": "only spaces", "value": { "text": " \n\t ", "letters": "normal", "opens": true }, "problem": "empty" },
+    { "name": "a Windows line end", "value": { "text": "a\r\nb", "letters": "normal", "opens": true }, "problem": "characters" },
+    { "name": "a control character", "value": { "text": "a\u0000b", "letters": "normal", "opens": true }, "problem": "characters" },
+    { "name": "on a model", "value": { "text": "a", "letters": "normal", "opens": true }, "onModel": true, "problem": "model-node" },
+    { "name": "null", "value": null, "problem": "note" },
+    { "name": "text alone", "value": "a", "problem": "note" },
+    { "name": "a list", "value": ["a"], "problem": "note" },
+    { "name": "no text", "value": { "letters": "normal", "opens": true }, "problem": "note" },
+    { "name": "text is a number", "value": { "text": 5, "letters": "normal", "opens": true }, "problem": "note" },
+    { "name": "no letters", "value": { "text": "a", "opens": true }, "problem": "note" },
+    { "name": "letters of another size", "value": { "text": "a", "letters": "huge", "opens": true }, "problem": "note" },
+    { "name": "letters is a name every object has", "value": { "text": "a", "letters": "constructor", "opens": true }, "problem": "note" },
+    { "name": "no opens", "value": { "text": "a", "letters": "normal" }, "problem": "note" },
+    { "name": "opens is text", "value": { "text": "a", "letters": "normal", "opens": "true" }, "problem": "note" },
+    { "name": "one key too many", "value": { "text": "a", "letters": "normal", "opens": true, "html": "x" }, "problem": "note" }
+  ]
+}

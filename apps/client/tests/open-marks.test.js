@@ -29,4 +29,4 @@ test('its points are kept bottom row first, whole', () => {
   const top = [1, 2, 3, 4, 5, 6, 7, 8], bottom = [9, 10, 11, 12, 13, 14, 15, 16]
   assert.deepEqual([...rowsUp(new Uint8ClampedArray([...top, ...bottom]), 2)], [...bottom, ...top])
 })
-test('it says what it is and what a click does', () => assert.match(MARK_TEXT.picture, /^Picture: click/))
+test('it says what it is and what a click does', () => { assert.match(MARK_TEXT.picture, /^Picture: click/); assert.match(MARK_TEXT.note, /^Note: click/) })

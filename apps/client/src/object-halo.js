@@ -74,6 +74,8 @@ const DRAWINGS = Object.freeze({
   upload: { rects: [], path: 'M12 15V2.5M12 2.5L7 7.5M12 2.5L17 7.5M3 15V21H21V15' },
   // pictures-notes — a framed picture; View: its corners pulled out; Opens large: a tap on it
   picture: { rects: [{ x: 1.5, y: 4, width: 21, height: 16, rx: 2 }], path: 'M4.5 17L10 10.5L14 15L16.5 12.5L20 17M15.5 8.2H15.6' },
+  note: { rects: [], path: 'M5 2.5H15L19.5 7V21.5H5ZM15 2.5V7H19.5M8 11.5H16M8 14.75H16M8 18H13' },
+  'edit-note': { rects: [], path: 'M4 20L5 15.5L16.5 4L20 7.5L8.5 19ZM13.8 6.7L17.3 10.2M12 21H20' },
   'view-large': { rects: [], path: 'M9 3H3V9M15 3H21V9M9 21H3V15M15 21H21V15' },
   'opens-large': { rects: [{ x: 2, y: 3, width: 20, height: 14, rx: 2 }], path: 'M12 21.5V9.5M12 9.5L8.5 13M12 9.5L15.5 13' },
   library: { rects: [{ x: 2, y: 2.5, width: 8, height: 8, rx: 1.2 }, { x: 14, y: 2.5, width: 8, height: 8, rx: 1.2 }, { x: 2, y: 13.5, width: 8, height: 8, rx: 1.2 }, { x: 14, y: 13.5, width: 8, height: 8, rx: 1.2 }], path: '' },
@@ -108,7 +110,7 @@ const haloItemOf = new WeakMap()
 
 /** Items that open a panel: the halo closes, and the panel is in sight again (Inspect's; the Edit panel has gone, §33). */
 const PANELS = new Set(['about'])
-const CLOSES = new Set([...PANELS, 'behavior-add', 'behavior-settings', 'behavior-import', 'destination', 'move', 'rotate', 'scale', 'near', 'use', 'delete', 'rename', 'view-large'])
+const CLOSES = new Set([...PANELS, 'behavior-add', 'behavior-settings', 'behavior-import', 'destination', 'move', 'rotate', 'scale', 'near', 'use', 'delete', 'rename', 'view-large', 'edit-note'])
 const REDRAWS = new Set(['duplicate', 'copy', 'group', 'ungroup', 'hide', 'show', 'go-in', 'go-out'])
 
 /**

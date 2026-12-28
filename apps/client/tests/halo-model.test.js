@@ -483,13 +483,13 @@ describe('object-sections §22 — Add and Sky, in the planet’s halo', () => {
     assert.deepEqual(ids(worldItems({ ...editing, editOn: false, editAllowed: false, inspectAllowed: true })), ['here', 'edit', 'visibility'], 'whatever else the state says')
     assert.deepEqual(ids(worldItems({ ...editing, sky: null })), ['here', 'edit', 'add-group', 'visibility'], 'no skies to choose from')
   })
-  test('Add is a group of five; the library and empty groups only where they can be used', () => {
+  test('Add is a group of six; the library and empty groups only where they can be used', () => {
     const [add] = addItems(all)
     assert.ok(isGroupItem(add) && add.live)
-    assert.deepEqual(ids(add.items), ['add-shape', 'add-teleporter', 'add-model', 'add-library', 'add-empty'])
-    assert.deepEqual(add.items.map(itemLabel), ['Shape…', 'Teleporter…', 'Upload…', 'Library…', 'Group…'])
+    assert.deepEqual(ids(add.items), ['add-shape', 'add-teleporter', 'add-model', 'add-note', 'add-library', 'add-empty'])
+    assert.deepEqual(add.items.map(itemLabel), ['Shape…', 'Teleporter…', 'Upload…', 'Note…', 'Library…', 'Group…'])
     assert.deepEqual(add.items.filter((i) => i.choose).map((i) => i.id), ['add-shape', 'add-empty'], 'the two lists')
-    assert.deepEqual(ids(addItems({ ...all, library: false, groups: false })[0].items), ['add-shape', 'add-teleporter', 'add-model'])
+    assert.deepEqual(ids(addItems({ ...all, library: false, groups: false })[0].items), ['add-shape', 'add-teleporter', 'add-model', 'add-note'])
     assert.deepEqual(addItems(null), [])
   })
   test('while another change is out they are dimmed, and the halo is told', () => {

@@ -27,7 +27,7 @@ function page() {
   return { view, made, history, freed, doc, element,
     /** The browser takes one step back. */
     popped() { history.depth -= 1; events.popstate({}) },
-    key: (key) => { let stopped = false; events.keydown({ key, preventDefault() {}, stopImmediatePropagation() { stopped = true } }); return stopped } }
+    key: (key) => { let stopped = false; const e = { key, held: false, preventDefault() { e.held = true }, stopImmediatePropagation() { stopped = true } }; events.keydown(e); return key === 'Tab' ? e.held : stopped } }
 }
 const good = { name: 'Dog', load: async () => ({ ok: true, bytes: new Uint8Array(1), mimeType: 'image/jpeg' }) }
 
@@ -75,4 +75,20 @@ test('a failure is said; an answer after it closed changes nothing, and the load
   p.view.close(); assert.ok(signal.aborted)
   answer({ ok: true, bytes: new Uint8Array(1), mimeType: 'image/png' }); await opening
   assert.equal(p.made['large-view-image'].src, undefined); assert.deepEqual(p.freed, [])
+})
+test('a note: its words as text, at once, with the keys on them; ✕ and the words take turns at Tab', async () => {
+  const p = page(), text = '<b>Milk</b>\nEggs'
+  await p.view.open({ name: 'List', text })
+  const { 'large-view': root, 'large-view-text': words, 'large-view-close': x, 'large-view-image': image, 'large-view-said': said } = p.made
+  assert.deepEqual([root.hidden, words.hidden, words.textContent, words.innerHTML, image.hidden, said.textContent], [false, false, text, undefined, true, ''])
+  assert.ok(p.doc.activeElement === words); p.key('Tab'); assert.ok(p.doc.activeElement === x); p.key('Tab'); assert.ok(p.doc.activeElement === words)
+  root.fire('click', { target: words }); assert.ok(p.view.isOpen, 'a tap on the words is not one outside')
+  root.fire('pointerdown', { target: words }); root.fire('click', { target: root }); assert.ok(p.view.isOpen, 'nor is a selection dragged out of them')
+  root.fire('pointerdown', { target: words }); root.fire('click', { target: x }); assert.equal(p.view.isOpen, false)
+  assert.equal(words.textContent, ''); p.popped()
+  await p.view.open(good); assert.equal(words.hidden, true, 'and a picture after it has none')
+})
+test('no key reaches the world while it is open, but the browser still has it', async () => {
+  const p = page(); await p.view.open({ name: 'n', text: 'x' })
+  assert.equal(p.key('Delete'), true); assert.equal(p.key('c'), true); p.view.close(); assert.equal(p.key('Delete'), false)
 })

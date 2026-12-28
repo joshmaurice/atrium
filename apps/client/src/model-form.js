@@ -35,7 +35,7 @@ export const PRIVACY_NOTE = "Visitors' browsers download this file from its host
 export const FILE_NOTE = 'Upload only what you may share. Anyone who has the file’s address can download it.'
 
 /** pictures-notes P3 — before anything is chosen or typed: what the card takes. */
-export const KINDS_NOTE = 'A picture (such as a JPEG or PNG), or a 3D model (a .glb, or a .zip with a glTF in it).'
+export const KINDS_NOTE = 'A picture (such as a JPEG or PNG), a 3D model (a .glb, or a .zip with a glTF in it), or a text file (.txt or .md), which becomes a note.'
 
 /** A file's name without its extension, `Model` if there is none. */
 export function modelNameFromFile(name) {
@@ -149,6 +149,7 @@ export function createFormGate() {
  *   (grouping, the code check's finding 1). Absent: allowed.
  * @param {() => string|null} [args.deps.uploadProblem]  why no file can be uploaded here, or null
  * @param {(file: File, opts: { shrink: boolean }) => Promise<object>} [args.deps.readFile]      `readModelFile`
+ * @param {(read: { name: string, note: { text: string } }) => void} [args.deps.openNote]  a text file's words go to the Note card
  * @param {(image: object|null) => void} [args.deps.showPreview]  a picture's image, before it is added
  * @param {(now: { shown: boolean, busy: boolean }) => void} [args.deps.syncStored]  "Your files" beside it
  * @param {(file: object, opts: object) => Promise<object>} [args.deps.uploadFile]  `uploadModelFile`
@@ -305,6 +306,12 @@ export function createModelForm({ elements, deps = {}, gate = null, name = 'mode
       state.error = read.message
       render()
       return false
+    }
+    if (read.note) {   // pictures-notes N5 — its words are looked over, and added, on the Note card
+      if (!deps.openNote) { state.error = 'A text file can’t be added from here.'; render(); return false }
+      close()
+      deps.openNote(read)
+      return true
     }
     state.file = { ...read, sent: false }
     return check()

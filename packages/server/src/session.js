@@ -19,6 +19,7 @@ import {
   ANIMATION_LEAF, OBJECT_ID_TAKEN, BEHAVIOR_LEAF, BEHAVIOR_NODES_PER_WORLD, behaviorCountIn,
   // scripting-4d G2 — the world behaviour total (Rev 1 S5).
   BEHAVIOR_WORLD_BYTES_MAX, behaviorBytesIn, behaviorLeafBytes,
+  NOTE_WORLD_BYTES_MAX, NOTE_WORLD_FULL, noteBytes, noteBytesIn,
   // scripting-4c AC3 — the server's copies of the shared click rule.
   listensForSelect, withinActivateDistance, withinActivateReach,
   // grouping GR3/GR4 — the parent change's world checks and the bounds.
@@ -1383,6 +1384,7 @@ export function attachSessionHandlers({
                 // same way: the sum over the OTHER saved nodes' leaves, so a
                 // rewrite is judged by its NEW size.
                 behaviorBytes: (node) => behaviorBytesIn(world.som, node),
+                noteBytesElsewhere: (node) => noteBytesIn(world.som, node),   // pictures-notes
               })
             } catch (error) {
               logCheckFailure(session, msg.field, error)
@@ -1711,6 +1713,12 @@ export function attachSessionHandlers({
                     addedBehaviors.reduce((n, b) => n + behaviorLeafBytes(b), 0) > BEHAVIOR_WORLD_BYTES_MAX) {
                 sendError(ws, msg.seq, 'INVALID_VALUE',
                   "this world's behaviours would exceed 1 MiB")
+                break
+              }
+              // pictures-notes — the notes' own total, the same way
+              const addedNotes = members.reduce((n, m) => n + noteBytes(m.extras?.atrium?.note), 0)
+              if (addedNotes > 0 && noteBytesIn(world.som, null) + addedNotes > NOTE_WORLD_BYTES_MAX) {
+                sendError(ws, msg.seq, 'INVALID_VALUE', NOTE_WORLD_FULL)
                 break
               }
             }

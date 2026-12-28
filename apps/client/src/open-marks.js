@@ -3,7 +3,8 @@
 
 /**
  * open-marks.js — the small icon on something that opens large at a tap (the operator,
- * 2026-12-27; devtasks/PREBRIEF-pictures-notes.md PN9): a framed painting on a picture.
+ * 2026-12-27; devtasks/PREBRIEF-pictures-notes.md PN9): a framed painting on a picture,
+ * a page of text on a note.
  * It is in the world, so what stands in front hides it, and in this page only.
  *
  * It keeps a readable size on the screen, near the top of the object's right edge, half on
@@ -27,7 +28,7 @@ export function markPlace(width, height, pxPerMetre) {
 }
 
 /** What each kind says when the mouse is over it. */
-export const MARK_TEXT = Object.freeze({ picture: 'Picture: click to see it large' })
+export const MARK_TEXT = Object.freeze({ picture: 'Picture: click to see it large', note: 'Note: click to read it' })
 
 /** The icons are our own drawings, on a 96 px square. */
 function draw(kind, g) {
@@ -38,6 +39,11 @@ function draw(kind, g) {
     g.fillStyle = '#dbeafe'; g.fillRect(27, 33, 42, 30)
     g.fillStyle = '#f59e0b'; g.beginPath(); g.arc(58, 42, 4.5, 0, 7); g.fill()
     g.fillStyle = '#166534'; g.beginPath(); g.moveTo(27, 63); g.lineTo(41, 44); g.lineTo(50, 55); g.lineTo(56, 49); g.lineTo(69, 63); g.fill()
+  } else if (kind === 'note') {   // a page of text, its corner turned down
+    g.fillStyle = '#fef3c7'; g.beginPath(); g.moveTo(28, 20); g.lineTo(58, 20); g.lineTo(70, 32); g.lineTo(70, 76); g.lineTo(28, 76); g.fill()
+    g.fillStyle = '#d6a84a'; g.beginPath(); g.moveTo(58, 20); g.lineTo(58, 32); g.lineTo(70, 32); g.fill()
+    g.fillStyle = '#334155'
+    for (const [y, to] of [[38, 64], [48, 64], [58, 64], [68, 52]]) g.fillRect(34, y - 2.5, to - 34, 5)
   }
 }
 

@@ -649,6 +649,14 @@
   #large-view[hidden], #large-view > [hidden] { display: none; }
   /* mid grey behind it: a picture with clear parts can be dark or light */
   #large-view-image { min-height: 0; max-width: 100%; max-height: 100%; object-fit: contain; background: #9ca3af; border-radius: 2px; -webkit-touch-callout: default; }
+  /* a note's words, large: paper to read from, scrolling, and the words can be selected */
+  #large-view-text {
+    min-height: 0; width: min(100%, 38em); max-height: 100%; box-sizing: border-box; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y pinch-zoom;
+    padding: 28px clamp(18px, 5vw, 40px); border-radius: 6px; background: #f7edcf; color: #1f2430; font: 18px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", sans-serif;
+    white-space: pre-wrap; overflow-wrap: anywhere; unicode-bidi: plaintext; user-select: text; -webkit-user-select: text; -webkit-touch-callout: default; outline: none; cursor: auto;
+  }
+  @media (max-width: 820px) { #large-view-text { margin-top: 52px; } }   /* no room beside it for ✕ */
+  #large-view-text:focus-visible { box-shadow: 0 0 0 2px #a78bfa; }
   #large-view-name { flex: none; max-width: 90%; color: #cbd5e1; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   #large-view-said { color: #e2e8f0; font-size: 14px; text-align: center; }
   #large-view-said:empty { display: none; }
@@ -996,33 +1004,52 @@
     #number-box .nb-axes button { min-height: 36px; padding: 4px 14px; font-size: 13px; }
   }
   /* object-sections OS-L5 — where a teleporter goes, at an edge of the view (destination-card.js places it) */
-  :is(#destination-card, #add-card, #behavior-card, #rename-card) {
+  :is(#destination-card, #add-card, #behavior-card, #rename-card, #note-card) {
     position: absolute; left: 0; top: 0; z-index: 10; width: 280px; max-width: calc(100% - 8px); box-sizing: border-box;
     transform-origin: top left; padding: 8px 10px 10px; overflow-y: auto; overscroll-behavior: contain;
     background: rgba(10,10,14,0.94); border: 1px solid #7c3aed; border-radius: 12px; color: #e2e8f0; font-size: 12px;
     touch-action: manipulation;
   }
-  :is(#destination-card, #add-card, #behavior-card, #rename-card)[hidden], :is(#destination-card, #add-card, #behavior-card, #rename-card) .dc-now:empty, :is(#destination-card, #add-card, #behavior-card, #rename-card) .dc-error:empty { display: none; }
-  :is(#destination-card, #add-card, #behavior-card, #rename-card) .dc-head { display: flex; align-items: center; justify-content: space-between; margin: -2px -4px 2px 0; }
-  :is(#destination-card, #add-card, #behavior-card, #rename-card) .dc-title { color: #a78bfa; font-weight: 600; font-size: 13px; }
-  :is(#destination-card, #add-card, #behavior-card, #rename-card) .dc-close { width: 28px; height: 28px; padding: 0; border-radius: 50%; background: transparent; border: 1px solid transparent; color: #cbd5e1; font-size: 14px; }
-  :is(#destination-card, #add-card, #behavior-card, #rename-card) .dc-close:hover { border-color: #7c3aed; }
-  :is(#destination-card, #add-card, #behavior-card, #rename-card) .dc-now { color: #cbd5e1; margin-bottom: 6px; overflow-wrap: anywhere; }
-  :is(#destination-card, #add-card, #behavior-card, #rename-card) .dc-label { display: block; color: #94a3b8; font-size: 11px; margin: 6px 0 3px; }
-  :is(#destination-card, #add-card, #behavior-card, #rename-card) select, :is(#destination-card, #add-card, #behavior-card, #rename-card) input:not([type="checkbox"]) {
+  :is(#destination-card, #add-card, #behavior-card, #rename-card, #note-card)[hidden], :is(#destination-card, #add-card, #behavior-card, #rename-card, #note-card) .dc-now:empty, :is(#destination-card, #add-card, #behavior-card, #rename-card, #note-card) .dc-error:empty { display: none; }
+  :is(#destination-card, #add-card, #behavior-card, #rename-card, #note-card) .dc-head { display: flex; align-items: center; justify-content: space-between; margin: -2px -4px 2px 0; }
+  :is(#destination-card, #add-card, #behavior-card, #rename-card, #note-card) .dc-title { color: #a78bfa; font-weight: 600; font-size: 13px; }
+  :is(#destination-card, #add-card, #behavior-card, #rename-card, #note-card) .dc-close { width: 28px; height: 28px; padding: 0; border-radius: 50%; background: transparent; border: 1px solid transparent; color: #cbd5e1; font-size: 14px; }
+  :is(#destination-card, #add-card, #behavior-card, #rename-card, #note-card) .dc-close:hover { border-color: #7c3aed; }
+  :is(#destination-card, #add-card, #behavior-card, #rename-card, #note-card) .dc-now { color: #cbd5e1; margin-bottom: 6px; overflow-wrap: anywhere; }
+  :is(#destination-card, #add-card, #behavior-card, #rename-card, #note-card) .dc-label { display: block; color: #94a3b8; font-size: 11px; margin: 6px 0 3px; }
+  :is(#destination-card, #add-card, #behavior-card, #rename-card, #note-card) select, :is(#destination-card, #add-card, #behavior-card, #rename-card, #note-card) input:not([type="checkbox"]) {
     display: block; width: 100%; box-sizing: border-box; padding: 6px; background: #222; border: 1px solid #444; border-radius: 6px; color: #e2e8f0; font-size: 12px;
   }
-  :is(#destination-card, #add-card, #behavior-card, #rename-card) select:focus, :is(#destination-card, #add-card, #behavior-card, #rename-card) input:focus { outline: none; border-color: #a78bfa; }
-  :is(#destination-card, #add-card, #behavior-card, #rename-card) select:disabled, :is(#destination-card, #add-card, #behavior-card, #rename-card) input:read-only { opacity: 0.6; }
-  :is(#destination-card, #add-card, #behavior-card, #rename-card) .dc-error { color: #f87171; margin-top: 6px; overflow-wrap: anywhere; }
-  :is(#destination-card, #add-card, #behavior-card, #rename-card) .dc-buttons { display: flex; gap: 8px; margin-top: 10px; }
+  :is(#destination-card, #add-card, #behavior-card, #rename-card, #note-card) select:focus, :is(#destination-card, #add-card, #behavior-card, #rename-card, #note-card) input:focus { outline: none; border-color: #a78bfa; }
+  :is(#destination-card, #add-card, #behavior-card, #rename-card, #note-card) select:disabled, :is(#destination-card, #add-card, #behavior-card, #rename-card, #note-card) input:read-only { opacity: 0.6; }
+  :is(#destination-card, #add-card, #behavior-card, #rename-card, #note-card) .dc-error { color: #f87171; margin-top: 6px; overflow-wrap: anywhere; }
+  :is(#destination-card, #add-card, #behavior-card, #rename-card, #note-card) .dc-buttons { display: flex; gap: 8px; margin-top: 10px; }
   @media (pointer: coarse) {
-    :is(#destination-card, #add-card, #behavior-card, #rename-card) select, :is(#destination-card, #add-card, #behavior-card, #rename-card) input:not([type="checkbox"]) { min-height: 40px; font-size: 16px; }
-    :is(#destination-card, #add-card, #behavior-card, #rename-card) .dc-close { width: 40px; height: 40px; margin: -6px -4px -6px 0; }
-    :is(#destination-card, #add-card, #behavior-card, #rename-card) .dc-buttons button { min-height: 40px; padding: 4px 18px; font-size: 14px; }
+    :is(#destination-card, #add-card, #behavior-card, #rename-card, #note-card) select, :is(#destination-card, #add-card, #behavior-card, #rename-card, #note-card) input:not([type="checkbox"]) { min-height: 40px; font-size: 16px; }
+    :is(#destination-card, #add-card, #behavior-card, #rename-card, #note-card) .dc-close { width: 40px; height: 40px; margin: -6px -4px -6px 0; }
+    :is(#destination-card, #add-card, #behavior-card, #rename-card, #note-card) .dc-buttons button { min-height: 40px; padding: 4px 18px; font-size: 14px; }
   }
   #destination-card .dc-note { color: #f0ad4e; margin-top: 6px; }
   #destination-card .dc-note:empty { display: none; }
+  /* pictures-notes N2 — a note's words (note-card.js) */
+  #note-card { width: 340px; }
+  #note-card textarea {
+    display: block; width: 100%; height: clamp(76px, 26vh, 230px); box-sizing: border-box; padding: 8px; resize: none; overscroll-behavior: contain;
+    background: #222; border: 1px solid #444; border-radius: 6px; color: #e2e8f0; font: 14px/1.4 system-ui, sans-serif; touch-action: pan-y;
+  }
+  #note-card textarea:focus { outline: none; border-color: #a78bfa; }
+  #note-card textarea:read-only { opacity: 0.6; }
+  #note-card .nc-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 10px; margin-top: 8px; }
+  #note-card .nc-letters { display: flex; align-items: center; gap: 6px; }
+  #note-card .nc-letters .dc-label { margin: 0 2px 0 0; }
+  #note-card .nc-letters button { padding: 3px 10px; font-size: 12px; }
+  #note-card .nc-letters button[aria-pressed="true"] { border-color: #a78bfa; background: #4c1d95; color: #fff; }
+  #note-card .nc-room { color: #94a3b8; font-size: 11px; font-variant-numeric: tabular-nums; }
+  #note-card .nc-over { color: #f87171; }
+  @media (pointer: coarse) {
+    #note-card textarea { font-size: 16px; }
+    #note-card .nc-letters button { min-height: 40px; padding: 4px 14px; font-size: 14px; }
+  }
   /* object-sections §22 — the New model form and the Library, out of the Edit panel (add-card.js) */
   :is(#add-card, #behavior-card) { width: 300px; }
   :is(#add-card, #behavior-card) .dc-head { position: sticky; top: -8px; z-index: 1; padding-top: 4px; background: rgba(10,10,14,0.98); }
@@ -1294,7 +1321,7 @@
       <div id="model-file-row" style="display:flex;gap:6px;align-items:center;margin-bottom:6px">
         <button id="model-file-btn" type="button" style="flex:none">Choose a file…</button>
         <span id="model-file-name" style="font-size:11px;color:#e2e8f0;overflow-wrap:anywhere;display:none"></span>
-        <input type="file" id="model-file-input" aria-label="A picture or a 3D model" tabindex="-1" style="display:none" />
+        <input type="file" id="model-file-input" aria-label="A picture, a 3D model or a text" tabindex="-1" style="display:none" />
       </div>
       <input id="model-url-input" type="text" placeholder="or a model’s web address" style="width:100%;background:#222;border:1px solid #444;color:#e2e8f0;padding:4px 8px;border-radius:4px;margin-bottom:6px" spellcheck="false" autocomplete="off" />
       <canvas id="model-preview" role="img" aria-label="The picture you chose" style="display:none"></canvas>

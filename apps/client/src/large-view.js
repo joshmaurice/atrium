@@ -7,7 +7,8 @@
  * from anywhere, whether or not the owner is there.
  *
  * It closes with ✕, a tap outside, Escape, or the browser's Back (a phone's own way out:
- * without that, Back would leave Atrium). Text is written with `textContent` only.
+ * without that, Back would leave Atrium). A note's words scroll, and can be selected and
+ * copied; they are written with `textContent` only.
  */
 
 /**
@@ -23,12 +24,13 @@ export function createLargeView({ parent, urls = globalThis.URL, win = globalThi
   root.setAttribute('role', 'dialog')
   root.setAttribute('aria-modal', 'true')
   const image = make('img', 'large-view-image', { hidden: true, draggable: false })
+  const words = make('div', 'large-view-text', { hidden: true, tabIndex: 0, dir: 'auto' })
   const said = make('div', 'large-view-said')
   said.setAttribute('role', 'status')
   const caption = make('div', 'large-view-name')
   const x = make('button', 'large-view-close', { type: 'button', title: 'Close', textContent: '✕' })
   x.setAttribute('aria-label', 'Close')
-  root.append(image, said, caption, x)
+  root.append(image, words, said, caption, x)
   parent.append(root)
 
   let showing = null      // { url, controller } of what is open
@@ -44,6 +46,7 @@ export function createLargeView({ parent, urls = globalThis.URL, win = globalThi
     if (showing.url) urls.revokeObjectURL(showing.url)
     showing = null
     image.removeAttribute('src')
+    words.textContent = ''
     root.hidden = true
     if (before?.isConnected) before.focus?.({ preventScroll: true })
     before = null
@@ -57,19 +60,24 @@ export function createLargeView({ parent, urls = globalThis.URL, win = globalThi
   }
 
   /**
-   * @param {{ name: string, load: (signal: AbortSignal) => Promise<{ ok: true, bytes: Uint8Array, mimeType: string }|{ ok: false, message: string }> }} what
+   * What is shown is `text`, or the picture `load` brings.
+   * @param {{ name: string, text?: string, load?: (signal: AbortSignal) => Promise<{ ok: true, bytes: Uint8Array, mimeType: string }|{ ok: false, message: string }> }} what
    */
-  async function open({ name, load }) {
+  async function open({ name, text = null, load }) {
     if (showing) shut()
     else if (!leaving && !entry) pushEntry()
     const mine = showing = { url: null, controller: new AbortController() }
     before = doc.activeElement
     image.hidden = true
-    said.textContent = 'Loading…'
+    words.hidden = text === null
+    words.textContent = text ?? ''
+    said.textContent = text === null ? 'Loading…' : ''
     caption.textContent = name
     root.setAttribute('aria-label', name)
     root.hidden = false
-    x.focus({ preventScroll: true })
+    ;(text === null ? x : words).focus({ preventScroll: true })   // the words: so that the keys scroll them
+    words.scrollTop = 0
+    if (text !== null) return
     let got
     try { got = await load(mine.controller.signal) } catch { got = { ok: false, message: '' } }
     if (showing !== mine) return
@@ -94,14 +102,22 @@ export function createLargeView({ parent, urls = globalThis.URL, win = globalThi
   win.addEventListener('keydown', (e) => {
     if (!showing) return
     if (e.key === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); close() }
-    else if (e.key === 'Tab') { e.preventDefault(); x.focus({ preventScroll: true }) }   // ✕ is all there is
+    else if (e.key === 'Tab') {   // ✕, and a note's words
+      e.preventDefault()
+      ;(doc.activeElement === x && !words.hidden ? words : x).focus({ preventScroll: true })
+    } else e.stopImmediatePropagation()   // Delete, Ctrl+C and the rest are not the world's; the browser still scrolls and copies
   }, true)
   // What is over the world is this view's alone: the viewport's own handlers would look,
   // select, or take the mouse lock.
   for (const type of ['pointerdown', 'mousedown', 'touchstart', 'wheel', 'contextmenu']) root.addEventListener(type, (e) => e.stopPropagation(), { passive: true })
+  // a selection that began in the words and ended beside them is no tap outside
+  let from = null
+  root.addEventListener('pointerdown', (e) => { from = e.target })
   root.addEventListener('click', (e) => {
     e.stopPropagation()
-    if (e.target !== image && e.target !== caption) close()
+    const within = from === words
+    from = null
+    if (e.target !== image && e.target !== caption && e.target !== words && (!within || e.target === x)) close()
   })
 
   return { open, close, get isOpen() { return showing !== null } }

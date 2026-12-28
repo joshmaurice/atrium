@@ -349,9 +349,9 @@ describe('E7 — the add paths pass through withNewObjectId', () => {
     assert.match(flatten(functionBody('openAddTeleporter')), /withNewObjectId\(buildTeleporterDescriptor\(/)
   })
 
-  test('there are exactly six call sites: the palette, the three deps, and the planet’s two', () => {
+  test('there are exactly seven call sites: the palette, the three deps, and the planet’s three (a note is the third)', () => {
     const calls = code().match(/withNewObjectId\(/g) ?? []
-    assert.equal(calls.length, 6, `expected six call sites, found ${calls.length}`)
+    assert.equal(calls.length, 7, `expected seven call sites, found ${calls.length}`)
   })
 
   test('the palette RETRY does not stamp: it reuses the recorded descriptor', () => {
@@ -430,9 +430,9 @@ describe('AC6 — the click branch, and the ONE connect path', () => {
   test('the branch resolves the target through the ONE rule, and does nothing for scenery', () => {
     const branch = behaviorBranch()
     assert.match(branch, /const target = activateClickTarget\(hit\)/)
-    // pictures-notes PN1 — only where nothing acts on the tap, and only a picture that opens
+    // pictures-notes PN1 — only where nothing acts on the tap, and only a picture or a note that opens
     const none = branch.slice(branch.indexOf('if (!target) {'), branch.indexOf('performActivateClick({'))
-    assert.match(flatten(none), /if \(!target\) \{.* if \(pictureOpens\(hit\) === true\) \{ e\.stopImmediatePropagation\(\); openLarge\(hit\) \} return \}/, 'a picture opens; an ordinary click on scenery does nothing at all')
+    assert.match(flatten(none), /if \(!target\) \{.* if \(opensLarge\(hit\) === true\) \{ e\.stopImmediatePropagation\(\); openLarge\(hit\) \} return \}/, 'a picture opens; an ordinary click on scenery does nothing at all')
     assert.match(flatten(clickSource()), /export function activateClickTarget\(hitNode\) \{ return selectTargetFor\(hitNode\) \}/,
       'and that one rule IS selectTargetFor (AC2)')
   })
