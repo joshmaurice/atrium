@@ -10,7 +10,7 @@
 | DEV, MAIN, PROD | `8139981` | COMPLETE, all healthy |
 | `claude/edit-mode` | `a9a8943` | **not deployed yet:** no Done while Edit is on by itself (2026-12-27; `PREBRIEF-edit-auto-off.md`, EM8) |
 
-Next for `a9a8943`: he deploys it to DEV and tries it, then MAIN and PROD. Nothing else is under way. **Start a new branch from this branch's tip**, not from `main`, or these notes are left behind.
+Next for `a9a8943`: it is on DEV and he says it looks right (2026-12-27); MAIN and PROD are next. Nothing else is under way. **Start a new branch from this branch's tip**, not from `main`, or these notes are left behind.
 On DEV he tried a double-tap on another object, Undo of a rename, and a model upload from his phone, as asked: "Those look right".
 
 ## 2. The next round: ask him, don't start one

@@ -51,3 +51,6 @@ The operator: "when edit mode comes on by itself, it seems there's no need for a
 **Ways out without it:** a tap away, Escape, or the work ending. With an object that fills the view, a tap beside its open ring ends Edit even when it lands on the object. Once the
 ring is closed (after Move, say) a tap on the object keeps it held: look away and tap, or hold it again and tap beside the ring.
 **Tests:** 2,395 pass, 1 skipped. In a browser: `em1.py` (phone, desktop; EM8 added), `em2.py`, `hs1.py`, `h1.py` and `os7.py` (phone). Not tried: a real phone.
+**On DEV, 2026-12-27:** "it looks right", except that the planet said Edit, not "Keep editing". Tried with real taps: while an object's ring is open, a tap on the planet is a tap
+away, so Edit has already ended and "Edit" is true. "Keep editing" is reached only with the ring closed (after Move, say). Claude's steps to try were wrong; the code is unchanged.
+`em1.py`'s `arc()` closes the ring from code first, so it doesn't show this.
