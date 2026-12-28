@@ -632,6 +632,30 @@
   #edit-panel #tp-form input[type="text"] { min-width: 0; }
   #edit-panel #tp-form button { padding: 3px 8px; font-size: 11px; }
   :is(#edit-panel, #add-card) #model-form { margin-bottom: 8px; }
+  #viewport #model-preview { width: auto !important; height: auto !important; touch-action: auto; max-width: 100%; max-height: min(24vh, 150px); border-radius: 4px; margin-bottom: 6px; background: #9ca3af; }
+  /* pictures-notes PN9 — what an icon on something in the world means */
+  #open-mark-tip {
+    position: absolute; z-index: 9; transform: translate(-50%, calc(-100% - 14px)); pointer-events: none; white-space: nowrap;
+    background: rgba(15,23,42,0.94); border: 1px solid #7c3aed; border-radius: 6px; padding: 4px 8px; color: #e2e8f0; font-size: 12px;
+  }
+  #open-mark-tip.below { transform: translate(-50%, 22px); }
+  #open-mark-tip[hidden] { display: none; }
+  /* pictures-notes P5 — a picture shown large, over everything */
+  #large-view {
+    position: fixed; inset: 0; z-index: 100; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px;
+    padding: max(10px, env(safe-area-inset-top)) max(10px, env(safe-area-inset-right)) max(10px, env(safe-area-inset-bottom)) max(10px, env(safe-area-inset-left));
+    box-sizing: border-box; background: rgba(0,0,0,0.88); outline: none; touch-action: pinch-zoom; user-select: none; -webkit-user-select: none;
+  }
+  #large-view[hidden], #large-view > [hidden] { display: none; }
+  /* mid grey behind it: a picture with clear parts can be dark or light */
+  #large-view-image { min-height: 0; max-width: 100%; max-height: 100%; object-fit: contain; background: #9ca3af; border-radius: 2px; -webkit-touch-callout: default; }
+  #large-view-name { flex: none; max-width: 90%; color: #cbd5e1; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #large-view-said { color: #e2e8f0; font-size: 14px; text-align: center; }
+  #large-view-said:empty { display: none; }
+  #large-view-close {
+    position: absolute; top: max(10px, env(safe-area-inset-top)); right: max(10px, env(safe-area-inset-right)); width: 44px; height: 44px; padding: 0; border-radius: 50%;
+    background: rgba(15,23,42,0.85); border: 1px solid #7c3aed; color: #e2e8f0; font-size: 18px; cursor: pointer;
+  }
   #edit-panel #model-form .ep-title { margin-bottom: 6px; }
   #edit-panel #model-form input[type="text"] { min-width: 0; }
   :is(#edit-panel, #add-card) #model-form button { padding: 3px 8px; font-size: 11px; }
@@ -752,6 +776,8 @@
     box-shadow: 0 2px 10px rgba(0,0,0,0.45); touch-action: manipulation;
   }
   .halo-icon:hover:not(:disabled) { background: rgba(30,41,59,0.92); }
+  .halo-icon { transition: opacity 120ms; }
+  .halo-icon.halo-under { opacity: 0.35; }
   .halo-icon.halo-on { border-color: #a78bfa; box-shadow: 0 0 0 3px rgba(167,139,250,0.35); }
   /* HL-L4 (a) — the planet shows the connection, in #statusDot's colours */
   .halo-badge { position: absolute; right: 4px; bottom: 4px; width: 11px; height: 11px; border-radius: 50%; border: 2px solid #0f172a; background: #888; }
@@ -1219,7 +1245,7 @@
       <!-- models-by-url (Z7, P8) — the Model button, last in the Add row. It
            has NO data-kind either: it has its own handler and joins the
            palette's enable rule (`!blocked && modes.edit`). -->
-      <button id="ep-model" title="Add a model from a URL in front of you">Model</button>
+      <button id="ep-model" title="Add a picture or a 3D model in front of you">Upload</button>
       <!-- library-sky (Z2) — the Library button, last in the Add row. Like the
            Teleporter and Model buttons it has NO data-kind: it has its own
            handler and joins the palette's enable rule (`!blocked && modes.edit`).
@@ -1263,14 +1289,15 @@
          row, as the destination form is. Only one of the two is open at a time
          (the form gate in the app). -->
     <div id="model-form" style="display:none">
-      <div class="ep-title" style="margin-bottom:6px">New model</div>
-      <input id="model-url-input" type="text" placeholder="https://host/model.glb or /models/model.glb" style="width:100%;background:#222;border:1px solid #444;color:#e2e8f0;padding:4px 8px;border-radius:4px;margin-bottom:6px" spellcheck="false" autocomplete="off" />
+      <div class="ep-title" style="margin-bottom:6px">Upload</div>
       <!-- model-upload — a file from this device, in the address's place (no `accept`: phones grey out a .glb they don't know) -->
       <div id="model-file-row" style="display:flex;gap:6px;align-items:center;margin-bottom:6px">
         <button id="model-file-btn" type="button" style="flex:none">Choose a file…</button>
         <span id="model-file-name" style="font-size:11px;color:#e2e8f0;overflow-wrap:anywhere;display:none"></span>
-        <input type="file" id="model-file-input" aria-label="Model file" tabindex="-1" style="display:none" />
+        <input type="file" id="model-file-input" aria-label="A picture or a 3D model" tabindex="-1" style="display:none" />
       </div>
+      <input id="model-url-input" type="text" placeholder="or a model’s web address" style="width:100%;background:#222;border:1px solid #444;color:#e2e8f0;padding:4px 8px;border-radius:4px;margin-bottom:6px" spellcheck="false" autocomplete="off" />
+      <canvas id="model-preview" role="img" aria-label="The picture you chose" style="display:none"></canvas>
       <button id="model-stored-btn" type="button" aria-expanded="false" aria-controls="model-stored" style="display:none;margin-bottom:6px">Your files…</button>
       <div id="model-stored" style="display:none"></div>
       <label id="model-shrink-row" style="display:none;font-size:11px;margin-bottom:6px"><input type="checkbox" id="model-shrink-check" checked /> Smaller textures (a world holds more)</label>

@@ -1,0 +1,15 @@
+{
+  "comment": "extras.atrium.picture: the server's rule (send-policy.js) and the client's (apps/client/src/picture.js) both read these.",
+  "vectors": [
+    { "name": "opens large", "value": { "opens": true }, "onModel": true, "problem": null },
+    { "name": "scenery only", "value": { "opens": false }, "onModel": true, "problem": null },
+    { "name": "not on a model", "value": { "opens": true }, "onModel": false, "problem": "model-node" },
+    { "name": "null", "value": null, "onModel": true, "problem": "picture" },
+    { "name": "true", "value": true, "onModel": true, "problem": "picture" },
+    { "name": "a list", "value": [true], "onModel": true, "problem": "picture" },
+    { "name": "empty", "value": {}, "onModel": true, "problem": "picture" },
+    { "name": "opens is text", "value": { "opens": "true" }, "onModel": true, "problem": "picture" },
+    { "name": "opens is null", "value": { "opens": null }, "onModel": true, "problem": "picture" },
+    { "name": "one key too many", "value": { "opens": true, "title": "x" }, "onModel": true, "problem": "picture" }
+  ]
+}

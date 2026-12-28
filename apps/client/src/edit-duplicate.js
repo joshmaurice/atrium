@@ -2,6 +2,7 @@
 // Copyright (c) 2026 Tony Parisi / Metatron Studio. See LICENSE in repo root.
 
 import { modelExtrasProblem, modelReasonText } from '@atrium/client/model-spec'
+import { pictureProblem } from './picture.js'
 import {
   checkAddNode, nodeNameFormOk, SUBTREE_NODES_MAX, SUBTREE_DEPTH_MAX, SUBTREE_PRIMITIVES_MAX,
 } from '@atrium/client/add-spec'
@@ -144,6 +145,7 @@ export function atriumProblem(extras, { credit = true } = {}) {
   }
   const modelProblem = modelExtrasProblem(extras)
   if (modelProblem) return `its model data would be refused (${modelReasonText(modelProblem)})`
+  if (Object.hasOwn(atrium, 'picture') && pictureProblem(atrium.picture, atrium.model != null)) return 'its picture data is malformed'
   // scripting-4b-2 F10 — the behaviour leaf is checked here too, with F1, so a
   // copy (or a restore) of a malformed behaviour is refused with its own text
   // rather than sent and refused by the server.

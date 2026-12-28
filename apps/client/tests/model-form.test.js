@@ -8,7 +8,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
   createModelForm, createFormGate, buildModelDescriptor, modelNameFromUrl,
-  middleTruncate, checkSummary, DEFAULT_MODEL_NAME, PRIVACY_NOTE,
+  middleTruncate, checkSummary, DEFAULT_MODEL_NAME, PRIVACY_NOTE, KINDS_NOTE,
 } from '../src/model-form.js'
 import { modelReasonText } from '@atrium/client/model-spec'
 
@@ -61,12 +61,14 @@ function harness({ checkResult = { ok: true, vertices: 12400, bytes: 3250586, bo
   return { elements, calls, form, gate, bridge }
 }
 
-test('Z7: the Model form is closed at start and shows the privacy note (L12)', () => {
+test('Z7: the Model form is closed at start; it says what it takes, and the privacy note once an address is typed (L12)', () => {
   const h = harness()
   assert.equal(h.form.isOpen(), false)
   assert.equal(h.elements.form.style.display, 'none')
-  assert.equal(h.elements.privacy.textContent, PRIVACY_NOTE)
+  assert.equal(h.elements.privacy.textContent, KINDS_NOTE)
   assert.equal(h.elements.save.disabled, true, 'Save is off before a Check')
+  h.form.open(); h.form.onUrlInput('https://host/a.glb')
+  assert.equal(h.elements.privacy.textContent, PRIVACY_NOTE)
 })
 
 test('Z7: Check → result → Save enabled, with the summary and the bounds kept', async () => {

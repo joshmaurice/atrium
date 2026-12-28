@@ -487,7 +487,7 @@ describe('object-sections §22 — Add and Sky, in the planet’s halo', () => {
     const [add] = addItems(all)
     assert.ok(isGroupItem(add) && add.live)
     assert.deepEqual(ids(add.items), ['add-shape', 'add-teleporter', 'add-model', 'add-library', 'add-empty'])
-    assert.deepEqual(add.items.map(itemLabel), ['Shape…', 'Teleporter…', 'Model…', 'Library…', 'Group…'])
+    assert.deepEqual(add.items.map(itemLabel), ['Shape…', 'Teleporter…', 'Upload…', 'Library…', 'Group…'])
     assert.deepEqual(add.items.filter((i) => i.choose).map((i) => i.id), ['add-shape', 'add-empty'], 'the two lists')
     assert.deepEqual(ids(addItems({ ...all, library: false, groups: false })[0].items), ['add-shape', 'add-teleporter', 'add-model'])
     assert.deepEqual(addItems(null), [])

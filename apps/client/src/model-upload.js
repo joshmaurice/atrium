@@ -30,7 +30,7 @@ export const UPLOAD_TEXT = Object.freeze({
   zipDamaged: 'This .zip is damaged, or isn’t finished downloading.',
   zipLocked: 'This .zip has a password, so Atrium can’t open it.',
   zipBig: 'This .zip holds too much to open here.',
-  kind: 'Atrium can’t use this kind of file. Look for a .glb (or “glTF binary”) among the model’s downloads. A .zip with a glTF in it works too.',
+  kind: 'Atrium can’t use this kind of file. For a 3D model, look for a .glb (or “glTF binary”) among its downloads; a .zip with a glTF in it works too. For a picture, use a JPEG or PNG.',
   damaged: 'This .glb is damaged, or isn’t finished downloading.',
   parts: 'This .glb needs other files that aren’t in it, so it can’t be uploaded.',
   unreadable: 'The file couldn’t be read.',
@@ -107,7 +107,7 @@ async function zipSource(bytes, unpackedBytes, going) {
 class Stopped extends Error {}
 const STOPPED = { ok: false, aborted: true, message: 'cancelled' }
 
-const browserGltf = async () => {
+export const browserGltf = async () => {
   const [core, extensions] = await Promise.all([import('@gltf-transform/core'), import('@gltf-transform/extensions')])
   return { core, extensions }
 }
@@ -238,7 +238,7 @@ export async function uploadModelFile(file, {
       const left = mine.limitBytes - mine.usedBytes
       const listed = mine.files?.some((f) => f.sha256 === file.sha256)   // counted already; only its bytes are missing
       if (!listed && file.bytes.byteLength > left) {
-        return no(`You have ${megabytes(Math.max(0, left))} MB left of your ${megabytes(mine.limitBytes).replace('.0', '')} MB for uploaded models, and this file is ${megabytes(file.bytes.byteLength)} MB.`)
+        return no(`You have ${megabytes(Math.max(0, left))} MB left of your ${megabytes(mine.limitBytes).replace('.0', '')} MB for uploaded files, and this file is ${megabytes(file.bytes.byteLength)} MB.`)
       }
     }
   } catch { /* the upload itself will say */ }

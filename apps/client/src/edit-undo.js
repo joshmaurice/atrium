@@ -38,6 +38,7 @@ import { collectSubtree } from './edit-structure.js'
 import { moveCounts, treeBoundsProblem, descriptorCounts } from '@atrium/client/add-spec'
 import { behaviorAncestorsChange, regroupCounts, BOUNDS_REASON } from './edit-group.js'
 import { teleporterDestination } from './teleporter-marker.js'
+import { pictureOpens } from './picture.js'
 
 /** W8 — at most this many entries per stack. */
 export const MAX_ENTRIES = 100
@@ -71,6 +72,9 @@ export const PART_NOT_ADDRESSABLE = 'One of its parts can’t be restored under 
  * so its re-add would land elsewhere. The capture failing makes Delete ask.
  */
 export const GROUP_NOT_ADDRESSABLE = 'Its group can’t be found by its name'
+
+/** The changes of one value in an object's `extras.atrium`: each is one send and one Undo step. */
+const isLeaf = (kind) => kind === 'destination' || kind === 'opens'
 
 /** The re-add of a part whose group is gone, or isn't the same node any more (T11). */
 const groupRemoved = (verb, name) => `${verb}: “${name}” its group was removed.`
@@ -245,6 +249,8 @@ function sameChildren(a, b) {
  *   send a rename; the caller keeps it on the `pendingRename` path
  * @param {(node: object, value: string, direction: string) => (number|null)} [deps.sendDestination]
  *   object-sections OS-L5: send a teleporter's destination; null if nothing was sent
+ * @param {(node: object, value: boolean, direction: string) => (number|null)} [deps.sendOpens]
+ *   pictures-notes: send whether a tap shows a picture large; null if nothing was sent
  * @param {(request: object, direction: string) => (number|null)} deps.structural
  *   send a marked `delete` (a remove) or `add` (a re-add) through the structure
  *   tracker; the caller marks the request so its answer comes back here
@@ -273,6 +279,7 @@ export function createEditUndo({
   getObjectByName = null,
   trees = () => false,
   sendDestination = () => null,
+  sendOpens = () => null,
   // grouping GR7 — send a parent change (`client.moveNode`), returning its seq
   // or null; and the next free name for Group's one retry ("already in use").
   move = () => null,
@@ -449,30 +456,41 @@ export function createEditUndo({
   // another session's change arrives first (`destinationSet`): the socket keeps
   // the server's order, so whatever came before our own answer is what we replaced.
 
-  function registerDestination(seq, { node, to }) {
-    if (seq == null) return
-    requests.set(seq, { kind: 'destination', seq, node, from: teleporterDestination(node), to })
-  }
-
-  /** Another session's change of a pad's destination (never this tab's own echo). */
-  function destinationSet(node, value) {
-    for (const req of requests.values()) if (req.kind === 'destination' && req.node === node) req.from = value
-  }
-
-  function destinationAccepted(req) {
+  // pictures-notes — a picture's “Opens large” is the same: one leaf, one value.
+  const LEAVES = {
     // no step back to nothing: "" (another session's) is no destination, and the server refuses null
-    if (!alive(req.node) || !req.from || req.from === req.to) return true
-    pushEntry({ kind: 'destination', label: 'Destination of', name: req.node.name, handle: handleFor(req.node), from: req.from, to: req.to })
+    destination: { label: 'Destination of', read: teleporterDestination, send: sendDestination, was: (from) => Boolean(from) },
+    opens: { label: 'Opens large for', read: pictureOpens, send: sendOpens, was: (from) => typeof from === 'boolean' },
+  }
+
+  function registerLeaf(kind, seq, { node, to }) {
+    if (seq == null) return
+    requests.set(seq, { kind, seq, node, from: LEAVES[kind].read(node), to })
+  }
+  const registerDestination = (seq, change) => registerLeaf('destination', seq, change)
+  const registerOpens = (seq, change) => registerLeaf('opens', seq, change)
+
+  /** Another session's change of the same leaf (never this tab's own echo). */
+  function leafSet(kind, node, value) {
+    for (const req of requests.values()) if (req.kind === kind && req.node === node) req.from = value
+  }
+  const destinationSet = (node, value) => leafSet('destination', node, value)
+  const opensSet = (node, value) => leafSet('opens', node, value)
+
+  function leafAccepted(req) {
+    const leaf = LEAVES[req.kind]
+    if (!alive(req.node) || !leaf.was(req.from) || req.from === req.to) return true
+    pushEntry({ kind: req.kind, label: leaf.label, name: req.node.name, handle: handleFor(req.node), from: req.from, to: req.to })
     return true
   }
 
   /**
-   * A destination is on its way, an owner's or an Undo's: another Undo now would take
+   * A destination, or a picture's “Opens large”, is on its way, an owner's or an Undo's: another Undo now would take
    * back the step before it, and a copy made now would have the old one.
    */
   function destinationPending() {
-    if (inFlight?.kind === 'destination') return true
-    for (const req of requests.values()) if (req.kind === 'destination') return true
+    if (isLeaf(inFlight?.kind)) return true
+    for (const req of requests.values()) if (isLeaf(req.kind)) return true
     return false
   }
 
@@ -650,9 +668,9 @@ export function createEditUndo({
       requests.delete(seq)
       return renameAccepted(req)
     }
-    if (req && req.kind === 'destination') {
+    if (req && isLeaf(req.kind)) {
       requests.delete(seq)
-      return destinationAccepted(req)
+      return leafAccepted(req)
     }
     // grouping GR7 — a composite's move
     if (inFlight?.kind === 'composite' && inFlight.bySeq.get(seq)?.type === 'move') {
@@ -675,7 +693,7 @@ export function createEditUndo({
       req.message = text || code
       return renameRejected(req)
     }
-    if (req && req.kind === 'destination') {   // nothing changed; the card says why
+    if (req && isLeaf(req.kind)) {   // nothing changed; the app says why
       requests.delete(seq)
       return true
     }
@@ -1389,8 +1407,8 @@ export function createEditUndo({
       return { ok: true }
     }
 
-    if (entry.kind === 'destination') {
-      return teleporterDestination(node) === (direction === 'undo' ? entry.to : entry.from)
+    if (isLeaf(entry.kind)) {
+      return LEAVES[entry.kind].read(node) === (direction === 'undo' ? entry.to : entry.from)
         ? { ok: true }
         : { ok: false, message: `${verb}: “${name}” was changed elsewhere.` }
     }
@@ -1545,11 +1563,12 @@ export function createEditUndo({
     if (entry.kind === 'transform') { startTransform(entry, direction); return }
     if (entry.kind === 'move' || entry.kind === 'group' || entry.kind === 'ungroup') { startCompositeEntry(entry, direction); return }
 
-    if (entry.kind === 'destination') {
-      const seq = sendDestination(entry.handle.node, direction === 'undo' ? entry.from : entry.to, direction)
+    if (isLeaf(entry.kind)) {
+      const { kind } = entry
+      const seq = LEAVES[kind].send(entry.handle.node, direction === 'undo' ? entry.from : entry.to, direction)
       if (seq == null) return
-      const ref = { field: 'destination', seq, status: 'pending' }
-      inFlight = { direction, entry, kind: 'destination', bySeq: new Map([[seq, { field: 'destination', ref }]]), fields: [ref], accepted: 0, refused: 0 }
+      const ref = { field: kind, seq, status: 'pending' }
+      inFlight = { direction, entry, kind, bySeq: new Map([[seq, { field: kind, ref }]]), fields: [ref], accepted: 0, refused: 0 }
       return
     }
 
@@ -1631,6 +1650,8 @@ export function createEditUndo({
     registerRename,
     registerDestination,
     destinationSet,
+    registerOpens,
+    opensSet,
     destinationPending,
     registerAdd,
     registerDelete,

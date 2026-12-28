@@ -193,6 +193,11 @@ export function checkAtriumExtras(extras) {
     }
     if (!carriesModel({ extras })) return animationDeny('model-node')
   }
+  // pictures-notes — `atrium.picture` is checked when the key is PRESENT
+  if (Object.hasOwn(atrium, 'picture')) {
+    const problem = pictureProblem(atrium.picture, carriesModel({ extras }))
+    if (problem) return deny(SEND_INVALID, PICTURE_MESSAGES[problem])
+  }
   // 4b-1 E3 — `atrium.objectId` is checked when the key is PRESENT: the value
   // must pass E1. UNIQUENESS is the `add` handler's, because it needs the world.
   if (Object.hasOwn(atrium, 'objectId')) {
@@ -573,6 +578,33 @@ export function checkAnimationValue(node, value) {
 function checkModelValue(model) {
   const problem = modelValueProblem(model)
   return problem ? modelDeny(problem) : allow()
+}
+
+// ---------------------------------------------------------------------------
+// pictures-notes — `extras.atrium.picture`: this model is a picture from a file.
+// Exactly `{ opens }`: does a tap show it large? The client's copy of the rule is
+// `apps/client/src/picture.js`; both read `tests/fixtures/picture-vectors.json`.
+// ---------------------------------------------------------------------------
+
+/** The one part of it that can be changed afterwards. */
+export const PICTURE_OPENS_LEAF = 'extras.atrium.picture.opens'
+
+export const PICTURE_MESSAGES = {
+  'picture': 'extras.atrium.picture must be exactly { opens: true or false }',
+  'model-node': 'extras.atrium.picture is only allowed on a model node',
+}
+
+/** Why `value` can't be an object's `extras.atrium.picture`, or null. */
+export function pictureProblem(value, onModel) {
+  if (!isPlainObject(value) || Object.keys(value).length !== 1 || typeof value.opens !== 'boolean') return 'picture'
+  return onModel ? null : 'model-node'
+}
+
+/** `send` of the leaf: only on an object that is a picture already. */
+export function checkPictureOpens(node, value) {
+  if (typeof value !== 'boolean') return deny(SEND_INVALID, 'opens must be true or false')
+  return isPlainObject(node?.extras?.atrium?.picture) && carriesModel(node)
+    ? allow() : deny(SEND_INVALID, 'the object is not a picture')
 }
 
 // ---------------------------------------------------------------------------
@@ -1945,6 +1977,11 @@ function authorizeNodeSend({ node, field, value, isLiveAvatar, objectIdInUse = n
   // then the world's 64-behaviour cap (which counts OTHER nodes).
   if (field === BEHAVIOR_LEAF) {
     return checkBehaviorValue(node, value, behaviorCount, behaviorBytes)
+  }
+
+  // pictures-notes — whether a tap shows this picture large
+  if (field === PICTURE_OPENS_LEAF) {
+    return checkPictureOpens(node, value)
   }
 
   const materialMatch = MATERIAL_PATH_RE.exec(field)

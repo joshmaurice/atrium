@@ -20,6 +20,7 @@
  */
 
 import { modelUrlProblem, modelReasonText, MODEL_URL_MAX } from '@atrium/client/model-spec'
+import { hangPicture } from './picture.js'
 
 /** The default name when the URL has no file name of its own (Z7). */
 export const DEFAULT_MODEL_NAME = 'Model'
@@ -32,6 +33,9 @@ export const PRIVACY_NOTE = "Visitors' browsers download this file from its host
 
 /** model-upload §3.1 — what takes the privacy note's place for a file. */
 export const FILE_NOTE = 'Upload only what you may share. Anyone who has the file’s address can download it.'
+
+/** pictures-notes P3 — before anything is chosen or typed: what the card takes. */
+export const KINDS_NOTE = 'A picture (such as a JPEG or PNG), or a 3D model (a .glb, or a .zip with a glTF in it).'
 
 /** A file's name without its extension, `Model` if there is none. */
 export function modelNameFromFile(name) {
@@ -61,15 +65,16 @@ export function middleTruncate(text, max = URL_DISPLAY_CHARS) {
   return `${value.slice(0, front)}…${value.slice(value.length - back)}`
 }
 
-/** A successful Check's result, as the form holds it. */
-export function checkResult({ vertices = 0, bytes = 0, bounds = null, sha256 = null, kind = 'glb' } = {}) {
-  return { vertices, bytes, bounds, sha256, kind }
+/** A successful Check's result, as the form holds it. `picture`: the file says it is one; `preview`: its image. */
+export function checkResult({ vertices = 0, bytes = 0, bounds = null, sha256 = null, kind = 'glb', picture = false, preview = null } = {}) {
+  return { vertices, bytes, bounds, sha256, kind, picture, preview }
 }
 
-/** “Loaded: 12,400 vertices, 3.1 MB” (L9). */
-export function checkSummary(result, was = null) {
+/** “Loaded: 12,400 vertices, 3.1 MB” (L9); a picture's own size (`size`), if the file is one. */
+export function checkSummary(result, was = null, size = null) {
   const vertices = Number(result?.vertices ?? 0).toLocaleString('en-US')
   const mb = (Number(result?.bytes ?? 0) / (1024 * 1024)).toFixed(1)
+  if (result?.picture) return `Picture${size ? `, ${size.width} × ${size.height}` : ''}. It takes ${mb} MB here`
   const before = was === null ? '' : ` (made smaller from ${(was / (1024 * 1024)).toFixed(1)} MB)`
   return `Loaded: ${vertices} vertices, ${mb} MB${before}`
 }
@@ -78,10 +83,12 @@ export function checkSummary(result, was = null) {
  * Z7 — the descriptor Save sends. Position and yaw come from the palette's
  * placement; the spec carries the URL, the measured `bounds` and, only when the
  * pin box was on for a checked `.glb`, the `sha256` of the bytes that loaded.
+ * A picture is marked as one, opens large at a tap, and hangs above the floor.
  */
-export function buildModelDescriptor({ name, position, rotation, url, bounds, sha256 = null }) {
+export function buildModelDescriptor({ name, position, rotation, url, bounds, sha256 = null, picture = false }) {
   const model = { url, bounds }
   if (sha256) model.sha256 = sha256
+  if (picture) return { name, translation: hangPicture(position, bounds), rotation, extras: { atrium: { model, picture: { opens: true } } } }
   return { name, translation: position, rotation, extras: { atrium: { model } } }
 }
 
@@ -142,6 +149,7 @@ export function createFormGate() {
  *   (grouping, the code check's finding 1). Absent: allowed.
  * @param {() => string|null} [args.deps.uploadProblem]  why no file can be uploaded here, or null
  * @param {(file: File, opts: { shrink: boolean }) => Promise<object>} [args.deps.readFile]      `readModelFile`
+ * @param {(image: object|null) => void} [args.deps.showPreview]  a picture's image, before it is added
  * @param {(now: { shown: boolean, busy: boolean }) => void} [args.deps.syncStored]  "Your files" beside it
  * @param {(file: object, opts: object) => Promise<object>} [args.deps.uploadFile]  `uploadModelFile`
  * @param {object} [args.gate]     `createFormGate()`'s object
@@ -195,7 +203,7 @@ export function createModelForm({ elements, deps = {}, gate = null, name = 'mode
   /** Everything the elements show is decided here, once. */
   function render() {
     show(elements.form, state.open)
-    if (elements.privacy) text(elements.privacy, state.file ? FILE_NOTE : PRIVACY_NOTE)
+    if (elements.privacy) text(elements.privacy, state.file ? FILE_NOTE : state.url.trim() ? PRIVACY_NOTE : KINDS_NOTE)
     show(elements.error, Boolean(state.error))
     text(elements.error, state.error ?? '')
     // Z2 — the box always shows the form's URL. Nothing wrote it before, so a
@@ -213,11 +221,13 @@ export function createModelForm({ elements, deps = {}, gate = null, name = 'mode
 
     const status = state.uploading ? `Uploading… ${Math.floor(state.uploading.fraction * 100)}%`
       : state.checking ? 'Checking…'
-        : state.result ? [checkSummary(state.result, state.file?.was ?? null), state.file?.note].filter(Boolean).join('. ')
+        : state.result ? [checkSummary(state.result, state.file?.was ?? null, state.file?.picture ?? null), state.file?.note].filter(Boolean).join('. ')
           : state.problem ? problemText(state.problem)
             : ''
     show(elements.status, Boolean(status))
     text(elements.status, status)
+
+    deps.showPreview?.(state.result?.preview ?? null)
 
     // The pin box shows only after a `.glb` has checked out (L9/Z7).
     const canPin = Boolean(state.result) && state.result.kind === 'glb' && !state.file   // a file is always pinned
@@ -446,7 +456,7 @@ export function createModelForm({ elements, deps = {}, gate = null, name = 'mode
     }
     const { position, rotation } = deps.placement?.() ?? { position: [0, 0, 0], rotation: [0, 0, 0] }
     const descriptor = buildModelDescriptor({
-      name: named, position, rotation, url: spec.url, bounds: spec.bounds, sha256: spec.sha256,
+      name: named, position, rotation, url: spec.url, bounds: spec.bounds, sha256: spec.sha256, picture: state.result.picture,
     })
 
     let seq

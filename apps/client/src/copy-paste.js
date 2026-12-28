@@ -61,7 +61,7 @@ export function partCopyProblem(node, parentWorld) {
 }
 
 /** K6 step 4 — the `extras.atrium` keys Atrium defines; any other is dropped at Paste. */
-export const ATRIUM_KEYS = Object.freeze(['objectId', 'teleporter', 'model', 'animation', 'behavior', 'origin', 'copiedFrom'])
+export const ATRIUM_KEYS = Object.freeze(['objectId', 'teleporter', 'model', 'animation', 'behavior', 'origin', 'copiedFrom', 'picture'])
 
 /** The SOM's hidden marker (`SOMNode.js`): a paste is always visible. */
 export const HIDDEN_MARKER = '__atrium_visible'

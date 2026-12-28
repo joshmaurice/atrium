@@ -71,6 +71,11 @@ const DRAWINGS = Object.freeze({
   // §22 — Add in the planet's halo: a cube, a model's facets, shelves
   shape: { rects: [], path: 'M12 2L21 7V17L12 22L3 17V7ZM3 7L12 12L21 7M12 12V22' },
   model: { rects: [], path: 'M12 2L20 8L17 21H7L4 8ZM4 8H20M12 2L8.5 8L12 21L15.5 8Z' },
+  upload: { rects: [], path: 'M12 15V2.5M12 2.5L7 7.5M12 2.5L17 7.5M3 15V21H21V15' },
+  // pictures-notes — a framed picture; View: its corners pulled out; Opens large: a tap on it
+  picture: { rects: [{ x: 1.5, y: 4, width: 21, height: 16, rx: 2 }], path: 'M4.5 17L10 10.5L14 15L16.5 12.5L20 17M15.5 8.2H15.6' },
+  'view-large': { rects: [], path: 'M9 3H3V9M15 3H21V9M9 21H3V15M15 21H21V15' },
+  'opens-large': { rects: [{ x: 2, y: 3, width: 20, height: 14, rx: 2 }], path: 'M12 21.5V9.5M12 9.5L8.5 13M12 9.5L15.5 13' },
   library: { rects: [{ x: 2, y: 2.5, width: 8, height: 8, rx: 1.2 }, { x: 14, y: 2.5, width: 8, height: 8, rx: 1.2 }, { x: 2, y: 13.5, width: 8, height: 8, rx: 1.2 }, { x: 14, y: 13.5, width: 8, height: 8, rx: 1.2 }], path: '' },
   remove: { rects: [], path: 'M3.5 6H20.5M9 6V3H15V6M5.5 6L6.7 21H17.3L18.5 6M10 10V17M14 10V17' },
 })
@@ -103,7 +108,7 @@ const haloItemOf = new WeakMap()
 
 /** Items that open a panel: the halo closes, and the panel is in sight again (Inspect's; the Edit panel has gone, §33). */
 const PANELS = new Set(['about'])
-const CLOSES = new Set([...PANELS, 'behavior-add', 'behavior-settings', 'behavior-import', 'destination', 'move', 'rotate', 'scale', 'near', 'use', 'delete', 'rename'])
+const CLOSES = new Set([...PANELS, 'behavior-add', 'behavior-settings', 'behavior-import', 'destination', 'move', 'rotate', 'scale', 'near', 'use', 'delete', 'rename', 'view-large'])
 const REDRAWS = new Set(['duplicate', 'copy', 'group', 'ungroup', 'hide', 'show', 'go-in', 'go-out'])
 
 /**

@@ -134,7 +134,7 @@ export function addItems(a) {
     ...groupItem('add-group', '➕', 'Add', 'Put something new in this world, in front of you', [
       item('add-shape', 'shape', '◆', 'Shape', 'A cube, a sphere, and so on', { choose: true, heading: 'Add a shape' }),
       item('add-teleporter', 'destination', '⚑', 'Teleporter', 'A pad that takes people to another world'),
-      item('add-model', 'model', '⬡', 'Model', 'A 3D model, from a file or by its address'),
+      item('add-model', 'upload', '⇧', 'Upload', 'A picture or a 3D model from your device, or a model by its address'),
       ...(bool(a.library) ? [item('add-library', 'library', '▦', 'Library', 'A ready-made model from Atrium’s library')] : []),
       ...(bool(a.groups) ? [item('add-empty', 'grouping', '❖', 'Group', 'Make an empty group, or find one that is already here', { choose: true, heading: 'Empty groups' })] : []),
     ]),
@@ -265,6 +265,7 @@ export function arcLayout(n, { fromGear = false, size = 54, gap = 4 } = {}) {
  * @property {{ label: string, waiting: boolean, problem?: string|null }|null} [destination]
  *                                     a teleporter's: where it goes, in words; whether it can't be
  *                                     changed just now; why it can't be at all (a tap says it)
+ * @property {{ opens: boolean, waiting?: boolean }|null} [picture]  it is a picture
  * @property {boolean} [hasAction]     the object answers a tap (Use)
  * @property {boolean} [showGoNear]    out of reach, or looks small (R19, R24)
  */
@@ -367,6 +368,27 @@ export function destinationItems(d) {
   return [{ id: 'destination', icon: '⚑', label: 'Goes to', title: d.problem || `Its destination: ${d.label}. Change it`, kind: 'sheet', enabled: !bool(d.waiting), drawing: 'destination' }]
 }
 
+/**
+ * pictures-notes PN2, P5 — a picture: View, and whether a tap on it does the same. For
+ * someone who can't change it, View alone (OS-L2).
+ * @param {{ opens: boolean, waiting?: boolean }|null} p
+ * @param {boolean} canChange
+ * @returns {object[]}  no item, the one item, or the group
+ */
+export function pictureItems(p, canChange) {
+  if (!p) return []
+  const view = { id: 'view-large', icon: '⛶', label: 'View', title: 'See it large', kind: 'run', enabled: true, drawing: 'view-large' }
+  if (!canChange) return [view]
+  const on = bool(p.opens)
+  return [{
+    ...groupItem('picture', '▣', 'Picture', 'See it large, or choose if a tap on it does', [
+      view,
+      { id: 'opens-large', icon: '☝', label: 'Opens large', title: on ? 'On: a tap on it shows it large' : 'Off: a tap on it does nothing', kind: 'run', enabled: !bool(p.waiting), pressed: on, drawing: 'opens-large', stay: true },
+    ]),
+    drawing: 'picture', live: true,
+  }]
+}
+
 /** What a halo draws of its items, as one string: a change means drawing them again. */
 export function itemsKey(items) {
   return JSON.stringify(flatItems(items).map((i) => [i.id, i.title, i.enabled !== false, bool(i.pressed)]))
@@ -412,6 +434,7 @@ export function objectItems(s) {
     ]))
     if (s.visible === true) add('hide', '◌', 'Hide', 'Hide it from everyone')
     if (s.visible === false) add('show', '●', 'Show', 'Show it again')
+    items.push(...pictureItems(s.picture, true))
     items.push(...animationItems(s.animation))
     items.push(...behaviorItems(s.behavior))
     items.push(...destinationItems(s.destination))
@@ -419,6 +442,7 @@ export function objectItems(s) {
     if (bool(s.showGoNear)) add('near', '➜', 'Go near', 'Move yourself close to it')
     if (bool(s.canDelete)) add('delete', '✕', 'Delete', 'Delete it from this world')
   } else if (s?.mode === 'inspect') {
+    items.push(...pictureItems(s.picture, false))
     add('about', 'ⓘ', 'About', 'What it is, who made it, what it does', 'sheet')
     if (bool(s.canCopy)) add('copy', '⎘', 'Copy', 'Copy it, to paste in a world of yours')
     items.push(...groupingItems(goInOut('Look at one of its parts')))

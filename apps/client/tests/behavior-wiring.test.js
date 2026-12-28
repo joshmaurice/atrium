@@ -75,7 +75,7 @@ describe('scripting-4b-2 — the Behaviour section is wired', () => {
     // and hands it, with the runner, to `performActivateClick`. The tests for
     // that call itself are `apps/client/tests/activate-click.test.js`, and
     // `app-wiring.test.js` pins the branch’s call and its order.
-    assert.match(source, /if \(!modes\.edit\) \{[\s\S]{0,2600}?isSelectClick\(down[\s\S]{0,900}?performActivateClick\(\{[\s\S]{0,400}?runner,/)
+    assert.match(source, /if \(!modes\.edit\) \{[\s\S]{0,2600}?isSelectClick\(down[\s\S]{0,1400}?performActivateClick\(\{[\s\S]{0,400}?runner,/)
     assert.match(source, /activateClickTarget\(hit\)/, '4c: the target comes from the one shared rule')
     assert.doesNotMatch(source, /dispatchPointerEvent\([^)]*\)[\s\S]{0,40}runner\?\.select/)
   })

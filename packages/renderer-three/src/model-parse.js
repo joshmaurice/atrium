@@ -343,7 +343,8 @@ export function preflightProblem(json, images = [], limits = MODEL_PARSE_LIMITS)
   if (accessorByteTotal(json) > limits.maxAccessorBytes) return problem('too-much-data')
 
   let textureBytes = 0
-  for (const image of images) {
+  const drawn = drawnImages(json)
+  for (const [index, image] of images.entries()) {
     const header = imageHeader(image.bytes)
     if (!header) return problem('unsupported-image')
     // M5 — a zero width or height is not a usable image, whatever its header
@@ -352,9 +353,25 @@ export function preflightProblem(json, images = [], limits = MODEL_PARSE_LIMITS)
     if (header.width > limits.maxTextureSide || header.height > limits.maxTextureSide) {
       return problem('texture-too-large', `${header.width}×${header.height}`)
     }
-    textureBytes += estimateTextureBytes(header.width, header.height)
+    if (drawn(index)) textureBytes += estimateTextureBytes(header.width, header.height)
   }
   return { reason: null, message: null, textureBytes }
+}
+
+/**
+ * pictures-notes §3.1 — will the image at `index` be drawn? One the file declares and no
+ * texture names is never decoded (GLTFLoader starts from the materials): a picture keeps
+ * its large copy so. It is checked like the others, and takes no texture memory. In a file
+ * with no textures at all, every image counts, as before.
+ */
+function drawnImages(json) {
+  if (!(json?.textures?.length > 0)) return () => true
+  const named = new Set()
+  for (const texture of json.textures) {
+    named.add(texture?.source)
+    for (const extension of Object.values(texture?.extensions ?? {})) named.add(extension?.source)
+  }
+  return (index) => json.images?.[index] === undefined || named.has(index)
 }
 
 function problem(reason, detail) {

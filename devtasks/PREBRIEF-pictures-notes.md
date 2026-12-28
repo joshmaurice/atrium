@@ -1,7 +1,7 @@
 # Pre-brief: pictures and notes in a world
 
 **Written:** 2026-12-27. **Branch:** `claude/pictures-notes`, from `0e405c6` (the tip of `claude/directory`; DEV, MAIN and PROD run `a9a8943`, COMPLETE).
-**Status: decided on 2026-12-27, but for PN2, which was explained to him again and waits for his word. Nothing built.**
+**Status: decided on 2026-12-27. Part 1 (pictures) is built (§7) and waits for his try on DEV. Part 2 (notes) isn't started.**
 Page and server. No new kind of message, no new storage, no database migration.
 Facts in §3 were read in the code at `0e405c6` (the same code as `a9a8943`), except where it says they were run.
 
@@ -19,13 +19,14 @@ He was shown PN5 and PN6 and didn't change them. PN3 and PN8 are Claude's, in th
 | | Question | Answer |
 | --- | --- | --- |
 | PN1 | Which tap wins when a picture or note also does something when tapped? | **What it does.** The large view is then View, in its halo, which visitors can open too. A behaviour that doesn't wait for a tap (spinning, say) doesn't get in the way: the tap opens it large |
-| PN2 | How is a picture made scenery only? | *Suggested, not answered:* a switch in its halo, **Opens large**, on at first. Off, a tap does nothing. The same for a note. He asked what this meant |
+| PN2 | How is a picture made scenery only? | A switch in its halo, **Opens large**, on at first. Off, a tap does nothing. The same for a note. (He asked what this meant, then said yes) |
 | PN3 | How large is a stored picture? | **Two sizes in one file: 1024 on the long side in the world, 2048 when opened** (§3.1) |
 | PN4 | One card for all files, or a separate one for pictures? | **His:** in Add, Model is renamed **Upload**, and takes 3D files, pictures and text files. **Note** is beside it, for typing. No Picture item. *Claude's:* a text file becomes a note, and a 3D model's web address stays on the Upload card |
 | PN5 | Who can write notes? | Only the owner for now, as with everything else in a world |
 | PN6 | Must you be near to open one? | No |
 | PN7 | When a note is made bigger, does it show **more words** or **bigger letters**? | **More words,** which is how he put it. The card has a letter size as well, Normal or Large, for a sign to be read from a distance |
 | PN8 | How long can a note be? | 10,000 characters, about 1,600 words |
+| PN9 | How do you see that something opens? | **His, during the build:** a small icon on the object, a framed painting for a picture and a page of text for a note. With a mouse over it, it says what it means |
 
 **Taken as settled unless he objects:**
 - A new picture is 1.5 m on its long side, upright, in front of you and facing you. It keeps its shape and is resized with Scale.
@@ -89,7 +90,7 @@ Models share the same 512 MB, and past it an object doesn't show at all. At 2048
 **Part 2: notes.**
 - **N1** `note`: the server's rule and both limits, Paste, Duplicate, Undo.
 - **N2** The Note card: a box to type in, the letter size, how much room is left. Words typed aren't lost by a stray tap or a refused Add.
-- **N3** Drawing the words on the card, ending in "…" when they don't all fit; drawn again when the words or the card's size change.
+- **N3** The page icon (PN9): a second kind in `open-marks.js`. Drawing the words on the card, ending in "…" when they don't all fit; drawn again when the words or the card's size change.
 - **N4** The large view for a note, scrolling, with text that can be selected. Edit note in the owner's halo.
 - **N5** Upload takes a text file (`.txt`, `.md`) and makes a note of it, named after the file. The words go in the world, not the file store, so nothing is added to Your files.
   A `.md` shows as it was typed. One over 10,000 characters is refused, saying how long it is; nothing is cut off silently.
@@ -108,3 +109,16 @@ Models share the same 512 MB, and past it an object doesn't show at all. At 2048
 - **A text file:** empty, too long, not really text, accents and other scripts, Windows line ends.
 - **A note with HTML in it** shows it as typed.
 - **Only he can try:** his phone's photo chooser, a photo from its camera, Back, and the keyboard over the Note card.
+
+## 7. Part 1 as built
+- **The browser check (P1) passed in Chrome:** the unused 2048 picture is never decoded, so two sizes in one file it is. Not tried in Safari or Firefox.
+- **Page:** `picture.js` (what a picture is), `picture-file.js` (making the file), `large-view.js`, `open-marks.js` (the icon), and small changes in `model-form.js`, `halo-model.js`,
+  `object-halo.js`, `edit-undo.js`, `halo-view.js` (the dimmed icon). **Server:** the rule for `picture` in `send-policy.js`. **Renderer:** `preflightProblem` counts only images a texture names.
+- **The icon** is in the world, inside the picture's top right corner, 20 to 34 px on the screen. None on scenery, on a picture where a tap does something else, or on one that looks smaller than 64 px.
+  A phone has no hover: there a tap on the icon opens the picture, as a tap on the picture does.
+- **A new picture's middle is 0.4 m above the floor plus half its height.** Behind a clear picture the large view is mid grey, so dark and light ones both show.
+- **A world shows 256 models at most,** pictures included (`MODEL_INSTANCE_LIMIT`), whatever memory is left.
+- **Limits:** a file up to 100 MB and 100 million points. A see-through PNG keeps its colours as numbers: its colour profile isn't followed.
+- **The card** says what it takes until something is chosen or typed; the note on other hosts comes with an address.
+- **Checks:** `picture.test.js`, `large-view.test.js`, `open-marks.test.js`, `picture-extras.test.js` (server); `checks/pictures-notes/pn1.py` in three sizes; `mu1.py` and `mu2.py` again. All packages' tests pass.
+- **Not checked:** a real phone (its photo chooser, its camera's photo, Back), Copy to another world in the browser, the rollback in §5, Claude Duet's fresh check.

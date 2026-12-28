@@ -195,7 +195,7 @@ with sync_playwright() as p:
     # 5. Model…
     open_add(pg); press_item(sub_item(pg, 'add-model')); time.sleep(0.5)
     c = pg.evaluate(ADD)
-    check('Model…: the form in a card', c and c['title'] == 'New model' and c['form'] and c['tiles'] == 0 and c['save'] == 'Add' and c['saveOff'], c)
+    check('Model…: the form in a card', c and c['title'] == 'Upload' and c['form'] and c['tiles'] == 0 and c['save'] == 'Add' and c['saveOff'], c)
     check('on the view, clear of the controls, nothing cut off (Model)', on_view(c) and c['under'] == [] and c['wide'] == 0, c)
     pg.fill('#model-url-input', f'{A}/khronos/Fox.glb'); press_item(pg.locator('#model-check-btn'))
     pg.wait_for_function("() => !document.getElementById('model-save-btn').disabled", timeout=15000); time.sleep(0.3)

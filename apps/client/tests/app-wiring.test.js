@@ -430,7 +430,9 @@ describe('AC6 — the click branch, and the ONE connect path', () => {
   test('the branch resolves the target through the ONE rule, and does nothing for scenery', () => {
     const branch = behaviorBranch()
     assert.match(branch, /const target = activateClickTarget\(hit\)/)
-    assert.match(branch, /if \(!target\) return/, 'an ordinary click on scenery does nothing at all')
+    // pictures-notes PN1 — only where nothing acts on the tap, and only a picture that opens
+    const none = branch.slice(branch.indexOf('if (!target) {'), branch.indexOf('performActivateClick({'))
+    assert.match(flatten(none), /if \(!target\) \{.* const opens = pictureOpens\(hit\) === true \? hit : markUnder\(e, \{ locked \}\)\?\.node if \(opens\) \{ e\.stopImmediatePropagation\(\); openLarge\(opens\) \} return \}/, 'a picture opens; an ordinary click on scenery does nothing at all')
     assert.match(flatten(clickSource()), /export function activateClickTarget\(hitNode\) \{ return selectTargetFor\(hitNode\) \}/,
       'and that one rule IS selectTargetFor (AC2)')
   })

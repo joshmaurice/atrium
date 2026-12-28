@@ -217,7 +217,7 @@ export function createHaloView(deps) {
     open = null; openItem = null; arcKey = ''
     arc.hidden = true; sheet.hidden = true; scrim.hidden = true
     arc.replaceChildren()
-    for (const b of [gearBtn, planetBtn]) { b.setAttribute('aria-expanded', 'false'); b.classList.remove('halo-on') }
+    for (const b of [gearBtn, planetBtn]) { b.setAttribute('aria-expanded', 'false'); b.classList.remove('halo-on', 'halo-under') }
     chips.hidden = false
     notices.hidden = false
     showHints()
@@ -237,6 +237,7 @@ export function createHaloView(deps) {
     const btn = buttonOf(which)
     btn.setAttribute('aria-expanded', 'true')
     btn.classList.add('halo-on')
+    buttonOf(which === 'you' ? 'world' : 'you').classList.add('halo-under')   // as an item's neighbours do while its own halo is open
     scrim.hidden = false
     chips.hidden = true
     notices.hidden = true

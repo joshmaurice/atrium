@@ -4,7 +4,7 @@
 import * as THREE from 'three'
 import { AtriumClient }          from '@atrium/client'
 import { LabelOverlay }          from './LabelOverlay.js'
-import { Stage, PointerInputBridge, initDocumentView, createSkyLoader, buildAvatarDescriptor, buildTeleporterDescriptor, buildPrimitiveDescriptor, setNodeVisible, applyVisibility, visibleHits } from '@atrium/renderer-three'
+import { Stage, PointerInputBridge, initDocumentView, createSkyLoader, buildAvatarDescriptor, buildTeleporterDescriptor, buildPrimitiveDescriptor, setNodeVisible, applyVisibility, visibleHits, hasInvisibleAncestor } from '@atrium/renderer-three'
 import { register, login, logout, me } from './auth.js'
 import { computeWsUrl, guestStartUrl, addressToShare, buildWorldWsUrl, resolveWorldAddress, worldAddressKey, isValidDestination, shouldUseFileBase, sameOriginAsAccount } from './wsUrl.js'
 import { createTeleportTrigger, TELEPORT_TRIGGER_RADIUS, nearSpawn, padNearSpawn } from './teleport-trigger.js'
@@ -38,7 +38,7 @@ import { quatToEulerDeg, eulerDegToQuat } from './rotation-degrees.js'
 // module's exports that appears in app.js to be in its import list (V2).
 import { palettePlacement, paletteName, teleporterName, copyName, modelName, firstFreeName } from './edit-palette.js'
 import { createModelForm, createFormGate, middleTruncate } from './model-form.js'
-import { readModelFile, uploadModelFile, uploadProblem } from './model-upload.js'
+import { uploadModelFile, uploadProblem } from './model-upload.js'
 import { createStoredFiles } from './stored-files.js'
 import { newObjectId } from '@atrium/client/object-id'
 import { createTeleporterForm } from './teleporter-form.js'
@@ -47,7 +47,7 @@ import { loadCatalog, storedUrl, EMPTY_CATALOG } from './library-catalog.js'
 import { createSkyPicker, skyOptionsKey, SKY_NONE, SKY_CUSTOM } from './sky-picker.js'
 import { createDiagnosticListeners } from './model-listeners.js'
 import { fetchModel, fetchImage } from '@atrium/client/model-fetch'
-import { createModelBridge, countVertices, measureBounds, specTemplateKey, MODEL_STATUS, createModelAnimations } from '@atrium/renderer-three'
+import { createModelBridge, countVertices, measureBounds, specTemplateKey, MODEL_STATUS, createModelAnimations, readGlb, glbImages, imageHeader } from '@atrium/renderer-three'
 import { createAnimationControls, MODEL_ANIMATION_FIELD } from './model-animation-panel.js'
 import { prepareDuplicate, duplicateRuleProblem, prepareRestore, DUPLICATE_OFFSET_X, ownNodeProblem, isReferenced } from './edit-duplicate.js'
 import {
@@ -64,6 +64,10 @@ import { withNewObjectId } from './object-identity.js'   // scripting-4b-1 E7
 // scripting-4c AC6 — the pure parts of a click outside Edit mode: the aim, the
 // page's pre-check, the notice texts, and the transient notice element.
 import { behaviorAim, activateNoticeText, activateClickTarget, performActivateClick, createActivateNotice } from './activate-click.js'
+import { isPicture, pictureOpens, largestImage, PICTURE_OPENS_FIELD } from './picture.js'   // pictures-notes
+import { readUploadFile, saysPicture } from './picture-file.js'
+import { createLargeView } from './large-view.js'
+import { createOpenMarks, MARK_TEXT } from './open-marks.js'
 import { withinActivateReach, ACTIVATE_LOOKS_SMALL, boundsSphere, activateReachOf } from '@atrium/behaviors/behavior-spec'   // halos-2 R19, R24
 import { worldBounds } from '@atrium/som'                                     // halos-2 R24
 import { hostStatusText } from './host-status.js'        // scripting-4b-1 E8
@@ -1442,6 +1446,7 @@ client.on('som:set', ({ nodeName, path, origin }) => {
     // object-sections OS-L5 — another session's change of a pad's destination is what
     // an Undo of ours, still on its way, must put back
     if (path === DESTINATION_FIELD && origin !== 'own') undo.destinationSet(node, teleporterDestination(node))
+    if (path === PICTURE_OPENS_FIELD && origin !== 'own') undo.opensSet(node, pictureOpens(node))
     if (isTeleporter(node) || path === DESTINATION_FIELD || (TRANSFORM_FIELDS.includes(path) && subtreeSome(node, isTeleporter))) {
       rebuildPads()
     }
@@ -2446,6 +2451,15 @@ const undo = createEditUndo({
       return null
     }
   },
+  // pictures-notes — whether a tap shows a picture large
+  sendOpens: (node, value, direction) => {
+    try {
+      return client.sendField(node.name, PICTURE_OPENS_FIELD, value)
+    } catch (err) {
+      showEditError(`Couldn’t ${direction}: ${err.message}`)
+      return null
+    }
+  },
   // Y4 — a remove or a re-add through the structure tracker, marked as ours
   structural: (request, direction) => {
     // grouping, the code check's must-fix 1 — the tracker has one slot. A
@@ -3200,7 +3214,14 @@ viewportEl.addEventListener('click', (e) => {
     // AC2/AC6 — ONE rule for every tab: an ordinary click on scenery shows
     // nothing and sends nothing.
     const target = activateClickTarget(hit)
-    if (!target) return
+    if (!target) {
+      // pictures-notes PN1, PN6 — nothing here acts on a tap: a picture opens large, in
+      // this page alone, from any distance. The click ends here: the viewport's next
+      // listener would take the mouse lock.
+      const opens = pictureOpens(hit) === true ? hit : markUnder(e, { locked })?.node
+      if (opens) { e.stopImmediatePropagation(); openLarge(opens) }
+      return
+    }
 
     // The decision and its execution live in `performActivateClick` (tested):
     // this tab IS the host, so it runs the behaviour here (AC-L3 (a) — the same
@@ -3251,6 +3272,77 @@ viewportEl.addEventListener('click', (e) => {
   selectForEdit(node)
   if (refused) showEditError(refused)
 })
+
+/**
+ * pictures-notes P5 — a picture shown large, from its own file: the loader's address, its
+ * limits and its pinned hash, and the largest image in it.
+ */
+const largeView = createLargeView({ parent: document.body })
+function openLarge(node) {
+  const spec = isPicture(node) ? node.extras.atrium.model : null
+  if (!spec) return
+  if (document.pointerLockElement) document.exitPointerLock()
+  resetTouch()   // a stick still held lets go
+  markTip.hidden = true
+  const worldBaseUrl = client.worldBaseUrl ?? null
+  largeView.open({
+    name: shownText(node.extras?.displayName || node.name, 200),
+    load: async (signal) => {
+      // not charged to the world's downloads: it is asked for, one at a time, and mostly in the browser's cache
+      const got = await fetchModel({ url: spec.url, sha256: spec.sha256 ?? null, worldBaseUrl, signal })
+      if (!got.ok) return got
+      const glb = got.kind === 'glb' ? readGlb(got.bytes) : null
+      const image = glb ? largestImage(glbImages(glb.json, glb.bin), imageHeader) : null
+      return image ? { ok: true, ...image } : { ok: false, message: 'its file has no picture in it' }
+    },
+  })
+}
+
+/** PN9 — the icon on what a tap opens large: not on scenery, nor where a tap does something else. */
+const openMarks = createOpenMarks({
+  THREE,
+  scene: threeScene,
+  objectFor: (node) => (sceneGroup ? findNodeObject(sceneGroup, node.name) : null),
+  list: () => (client.som?.allNodes ?? [])
+    .filter((node) => pictureOpens(node) === true && !activateClickTarget(node) && !isDuplicatedName(node.name))
+    .filter((node) => { const o = sceneGroup ? findNodeObject(sceneGroup, node.name) : null; return o && !hasInvisibleAncestor(o) })
+    .map((node) => ({ node, kind: 'picture', size: node.extras.atrium.model.bounds ?? [1, 1] })),
+})
+
+/** The icon under the pointer, unless something stands in front of it. */
+function markUnder(e, { locked = false } = {}) {
+  if (!sceneGroup) return null
+  const { x, y } = behaviorAim({ locked, clientX: e.clientX, clientY: e.clientY, rect: viewportEl.getBoundingClientRect() })
+  const raycaster = new THREE.Raycaster()
+  raycaster.setFromCamera(new THREE.Vector2(x, y), stage.camera)
+  const mark = openMarks.under(raycaster)
+  if (!mark) return null
+  const front = visibleHits(raycaster.intersectObjects(sceneGroup.children, true))[0]
+  return front && front.distance < mark.distance ? null : mark
+}
+
+// A mouse over an icon: what it means. A touch screen has no hover; there the tap itself says it.
+const markTip = Object.assign(document.createElement('div'), { id: 'open-mark-tip', hidden: true })
+viewportEl.append(markTip)
+let markMove = null
+function showMarkTip() {
+  const e = markMove
+  markMove = null
+  const mark = e && e.target === canvas && e.buttons === 0 && !touchSeen && !modes.edit && !modes.inspect && !document.pointerLockElement ? markUnder(e) : null
+  setIfChanged(markTip, 'hidden', !mark)
+  setIfChanged(canvas, 'style.cursor', mark ? 'pointer' : '')
+  if (!mark) return
+  setIfChanged(markTip, 'textContent', MARK_TEXT[mark.kind])
+  const box = viewportEl.getBoundingClientRect()
+  markTip.style.left = `${Math.min(Math.max(e.clientX - box.left, 110), box.width - 110)}px`
+  markTip.style.top = `${e.clientY - box.top}px`
+  markTip.classList.toggle('below', e.clientY - box.top < 60)
+}
+viewportEl.addEventListener('mousemove', (e) => {
+  if (!markMove) requestAnimationFrame(showMarkTip)
+  markMove = e
+})
+viewportEl.addEventListener('mouseleave', () => { markTip.hidden = true })
 
 /**
  * F5 — the SOM node under the cursor, for the host's `select` outside Edit mode.
@@ -4079,7 +4171,9 @@ client.on('edit:accepted', ({ seq, applied, landed }) => {
   renameAnswered(seq, 'accepted')
 })
 
+let opensSeq = null   // pictures-notes: “Opens large”, sent and unanswered
 client.on('edit:rejected', ({ seq, code, message }) => {
+  if (seq === opensSeq) showEditError(`Couldn’t change it: ${message || code}`)
   editTracker.rejected(seq, { code, message })
   if (undo.onRejected(seq, { code, message })) refreshEditActions()
   renameAnswered(seq, 'rejected', message || code)
@@ -5733,6 +5827,7 @@ function tick(now) {
   // before the stage renders: the proximity pass first, then the one coalesced
   // send opportunity this frame allows.
   runner?.tick()
+  openMarks.update(stage.camera, viewportEl.clientHeight)
   stage.tick(dt)
   labels.update()
   tickEditMode()
@@ -6227,6 +6322,27 @@ function holdCheckedTemplate({ url, worldBaseUrl, entry, key }) {
   heldCheck = { key }
 }
 
+/** pictures-notes — does a checked file say it is a picture, and its image for the card. */
+function pictureOf(template) {
+  if (!saysPicture(template.asset)) return {}
+  let preview = null
+  template.scene.traverse((o) => { preview ??= o.material?.map?.image ?? null })
+  return { picture: true, preview }
+}
+
+const modelPreview = document.getElementById('model-preview')
+let previewShown = null
+/** The card's own small picture, drawn when it changes (the form renders often). */
+function showPreview(image) {
+  if (image === previewShown) return
+  previewShown = image
+  modelPreview.style.display = image ? '' : 'none'
+  if (!image) return
+  modelPreview.width = image.width
+  modelPreview.height = image.height
+  modelPreview.getContext('2d').drawImage(image, 0, 0)
+}
+
 /** Z7/L9 — Check: the client's spec rules first (in the form), then the real
  *  loader through the bridge's one load entry point. */
 async function checkModelNow({ url, worldBaseUrl, bytes = null }) {
@@ -6265,6 +6381,7 @@ async function checkModelNow({ url, worldBaseUrl, bytes = null }) {
     bounds,
     sha256: loaded.entry.bytesSha256 ?? null,
     kind: loaded.entry.kind ?? 'glb',
+    ...pictureOf(template),
   }
 }
 
@@ -6285,7 +6402,8 @@ modelForm = createModelForm({
   deps: {
     checkModel: checkModelNow,
     syncStored: (now) => storedFiles.sync(now),
-    readFile: (file, opts) => readModelFile(file, opts),
+    readFile: (file, opts) => readUploadFile(file, opts),
+    showPreview,
     uploadFile: (file, opts) => uploadModelFile(file, opts),
     uploadProblem: () => uploadProblem({ worldBaseUrl: client.worldBaseUrl ?? null, pageOrigin: window.location.origin, signedIn: currentUser !== null }),
     worldBaseUrl: () => client.worldBaseUrl ?? null,
@@ -6371,6 +6489,8 @@ epModel.addEventListener('click', () => {
  * events call the same pair).
  */
 function beginNewWorld() {
+  largeView.close()
+  openMarks.clear()
   objectHalo?.close()   // halos-2 R17 — leaving the world closes the ring (the fresh check's S-3)
   endCheck()
   modelBridge.resetWorld()
@@ -6837,9 +6957,10 @@ function haloObjectState(node, mode) {
   // object-sections OS2 — Go out: offered when Escape would go up a level (a
   // parent whose name another node shares can't be selected, E7)
   const canGoOut = !!node?.parent && !!escapeTarget(node, { isDuplicatedName }).node
-  if (mode === 'inspect') return { mode, name, isGroup, canGoOut, hasAction, canCopy: haloUsable(ipCopy) }
+  const picture = isPicture(node) ? { opens: pictureOpens(node), waiting: undo.destinationPending() } : null
+  if (mode === 'inspect') return { mode, name, isGroup, canGoOut, hasAction, picture, canCopy: haloUsable(ipCopy) }
   return {
-    mode, name, isGroup, canGoOut, hasAction,
+    mode, name, isGroup, canGoOut, hasAction, picture,
     canDuplicate: haloUsable(epDuplicate),
     canCopy: haloUsable(epCopy),
     canDelete: haloUsable(epDelete),
@@ -7086,6 +7207,22 @@ function haloRun(id, node, point, choice) {
     case 'behavior-add': case 'behavior-settings': return openBehaviorCard()
     case 'behavior-import': return openBehaviorCard(IMPORT)
     case 'destination': return openDestinationCard(node)
+    case 'view-large':
+      if (modes.edit && editAuto) tapAway(null)   // Edit that a hold turned on ends: looking isn't editing
+      return openLarge(node)
+    case 'opens-large': {
+      // `choice` is what the button showed: if another owner has just changed it, the tap does nothing
+      const now = pictureOpens(node)
+      if (!modes.edit || node !== selected || now === null || undo.destinationPending()) { showEditError('Not possible just now. Try again in a moment.'); return }
+      if (now !== choice) return
+      clearEditError()
+      try {
+        opensSeq = client.sendField(node.name, PICTURE_OPENS_FIELD, !now)
+        undo.registerOpens(opensSeq, { node, to: !now })
+      } catch (err) { showEditError(`Couldn’t change it: ${err.message}`) }
+      refreshEditActions()
+      return
+    }
     case 'hide': case 'show': {
       if (epVisible && haloUsable(epVisible) && epVisible.checked !== (id === 'show')) epVisible.click()
       return
@@ -7233,7 +7370,7 @@ if (HALOS_ON) {
   addCard = createAddCard({
     elements: addCardElements(viewportEl),
     forms: {
-      model: { title: 'New model', element: modelFormEls.form, isOpen: () => modelForm.isOpen(), close: () => modelForm.close(), busy: () => modelForm.seq !== null },
+      model: { title: 'Upload', element: modelFormEls.form, isOpen: () => modelForm.isOpen(), close: () => modelForm.close(), busy: () => modelForm.seq !== null },
       library: { title: 'Library', element: libraryGridEl, isOpen: () => libraryGrid.isOpen(), close: () => libraryGrid.close() },
     },
     deps: {

@@ -219,7 +219,7 @@ export async function browserPicture(bytes, mimeType, { side = Infinity, jpeg = 
 }
 
 /** Is any alpha below 255? Read in strips, so a 4096 picture isn't held twice over. */
-function seeThrough(bitmap) {
+export function seeThrough(bitmap) {
   const strip = Math.min(256, bitmap.height)
   const context = new OffscreenCanvas(bitmap.width, strip).getContext('2d', { willReadFrequently: true })
   for (let y = 0; y < bitmap.height; y += strip) {
