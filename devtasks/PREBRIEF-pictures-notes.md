@@ -1,7 +1,7 @@
 # Pre-brief: pictures and notes in a world
 
 **Written:** 2026-12-27. **Branch:** `claude/pictures-notes`, from `0e405c6` (the tip of `claude/directory`; DEV, MAIN and PROD run `a9a8943`, COMPLETE).
-**Status: decided on 2026-12-27. Part 1 (pictures) is built (§7); he tried `8908570` on DEV on 2026-12-28: "looks good". Part 2 (notes) is built the same day (§8); he tried `27f3480` on DEV, and asked for larger letters, which are built and not yet on DEV. MAIN and PROD still run `a9a8943`.**
+**Status: decided on 2026-12-27. Part 1 (pictures) is built (§7); he tried `8908570` on DEV on 2026-12-28: "looks good". Part 2 (notes) is built the same day (§8); he tried `27f3480` on DEV and asked for larger letters, then `890d45a` with them: "looks good". Claude Duet's fresh check is next. MAIN and PROD still run `a9a8943`.**
 Page and server. No new kind of message, no new storage, no database migration.
 Facts in §3 were read in the code at `0e405c6` (the same code as `a9a8943`), except where it says they were run.
 
@@ -130,9 +130,9 @@ Models share the same 512 MB, and past it an object doesn't show at all. At 2048
 - **Page:** `note.js` (what a note is, and its card), `note-words.js` (drawing the words), `note-card.js` (where they are typed), `note-file.js` (a text file), and changes in `large-view.js`,
   `open-marks.js`, `edit-undo.js` (a third row in `LEAVES`), `halo-model.js`, `object-halo.js`, `model-form.js`, `app.js`. **Server:** the rule and both limits in `send-policy.js`, the total for `add` in `session.js`.
 - **The card** is 1.5 m × 1 m, 2 cm thick, its lower edge 0.7 m above the floor. Letters are 9 cm (Normal), 18 cm (Large), 36 cm (Huge) or 72 cm (Giant): seven lines, three, one and one on a new card.
+  First built at 1 m with 5.5 cm letters, which were too small to read from where you see yourself standing.
   Huge and Giant came after he tried `27f3480` on DEV (2026-12-28): he wanted "a few larger sizes", and more formatting held off for now.
 - **The letters are never made smaller to fit** (his word, the same day). What doesn't fit ends in "…"; a card too small for even one line shows "…" alone, in the middle, until it is made bigger.
-  First built at 1 m with 5.5 cm letters, which were too small to read from where you see yourself standing.
 - **The words** are on a sheet just in front of the card, inside the card's own object, so they move, hide and light up with it. Drawn at 480 points a metre, 1.8 MB for a new card, 8 MB at most, counted
   in the world's 512 MB. With little left it is drawn at half that; with none the card is blank and still opens. While a card is being resized the drawing stretches, and is drawn again when it stops.
 - **They outlive a graphics restart** (`rowsUp`, as the icons). The front shows its own colours whatever the light, and takes the card's colour if a behaviour changes it.
@@ -145,6 +145,8 @@ Models share the same 512 MB, and past it an object doesn't show at all. At 2048
 - **Not checked:** a real phone (the keyboard over the Note card, Back, copying words), Safari and Firefox, a world with very many notes, Claude Duet's fresh check.
 
 ## 9. Next
-1. **He tries the larger letters on DEV.** Notes themselves he has tried there; he hasn't said they are accepted. Not heard back on, on his phone: the keyboard over the Note card, the size of the card and its letters, the ✕ over a long note, holding a finger on the words to copy some.
-2. **Claude Duet's fresh check** of the whole round, pictures and notes, then fixes, MAIN and PROD.
-3. After this round he thinks text chat between two people in the same world is next. The directory round stays paused.
+1. **Claude Duet's fresh check** of the whole round, pictures and notes: `OUTSIDE-REVIEW-PROMPT-pictures-notes.md`, pinned to `890d45a`. He gives it to Duet and brings the report back, often as a link.
+   Save it as `REVIEW-pictures-notes-duet.md`. Try each finding before fixing it.
+2. **Fixes, DEV again, then MAIN and PROD** with his approval (his commands are in `HANDOFF-object-sections.md`).
+3. **Not heard about, from his phone:** the keyboard over the Note card, Back, holding a finger on a note's words to copy some.
+4. After this round he thinks text chat between two people in the same world is next. The directory round stays paused.
