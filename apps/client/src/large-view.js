@@ -74,7 +74,7 @@ export function createLargeView({ parent, urls = globalThis.URL, win = globalThi
     words.hidden = text === null
     words.textContent = text ?? ''
     said.textContent = text === null ? 'Loading…' : ''
-    caption.textContent = text === null ? name : `A note in this world: ${name}`   // so that its words aren't taken for the page's own
+    caption.textContent = name
     root.setAttribute('aria-label', name)
     root.hidden = false
     ;(text === null ? x : words).focus({ preventScroll: true })   // the words: so that the keys scroll them

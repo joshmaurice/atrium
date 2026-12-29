@@ -1,7 +1,7 @@
 # Pre-brief: pictures and notes in a world
 
 **Written:** 2026-12-27. **Branch:** `claude/pictures-notes`, from `0e405c6` (the tip of `claude/directory`; DEV, MAIN and PROD run `a9a8943`, COMPLETE).
-**Status: decided on 2026-12-27. Part 1 (pictures) is built (§7); he tried `8908570` on DEV on 2026-12-28: "looks good". Part 2 (notes) is built the same day (§8); he tried `27f3480` on DEV and asked for larger letters, then `890d45a` with them: "looks good". Claude Duet checked it the same day; the findings are fixed (`REVIEW-pictures-notes-duet.md`), and that isn't on DEV yet. MAIN and PROD still run `a9a8943`.**
+**Status: decided on 2026-12-27. Part 1 (pictures) is built (§7); he tried `8908570` on DEV on 2026-12-28: "looks good". Part 2 (notes) is built the same day (§8); he tried `27f3480` on DEV and asked for larger letters, then `890d45a` with them: "looks good". Claude Duet checked it the same day; the findings are fixed (`REVIEW-pictures-notes-duet.md`). MAIN and PROD still run `a9a8943`.**
 Page and server. No new kind of message, no new storage, no database migration.
 Facts in §3 were read in the code at `0e405c6` (the same code as `a9a8943`), except where it says they were run.
 
@@ -146,7 +146,8 @@ Models share the same 512 MB, and past it an object doesn't show at all. At 2048
 - **Not checked:** a real phone (the keyboard over the Note card, Back, copying words), Safari and Firefox, a world with very many notes, Claude Duet's fresh check.
 
 ## 9. Next
-1. **He looks at the fixes on DEV** (`REVIEW-pictures-notes-duet.md` says what changed). Little of it shows: "A note in this world" under an open note, and a message when a note goes while you change it.
+1. **He tried the fixes on DEV** (`36f2ca2`, 2026-12-28; `REVIEW-pictures-notes-duet.md` says what changed) and asked for one change: under an open note, "A note from" and the world's owner's
+   username (`client.world.owner.name`, from the server's `hello`), not "A note in this world: Note". Built; a quick look on DEV is left. Without a name, as in a file opened by itself, it says "A note in this world".
 2. **MAIN and PROD** with his approval (his commands are in `HANDOFF-object-sections.md`).
 3. **Not heard about, from his phone:** the keyboard over the Note card, Back, holding a finger on a note's words to copy some.
 4. **Not tried:** Safari and Firefox. A world with thousands of notes draws the words of the first few hundred, as far as its 512 MB go; the rest are bare cards that still open.

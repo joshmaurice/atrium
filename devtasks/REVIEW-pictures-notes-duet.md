@@ -18,7 +18,7 @@ Shortened here. **Tried** says how each was reproduced before it was fixed; `nt2
 | N-5 | A card that pulses in size could be drawn again at each turn | Reasoned | Fixed: the size must hold for two looks |
 | N-6 | A reload with something open left a step in the history | Chromium | Fixed: the step is taken back |
 | N-7 | Mirror writing in a mirrored group | A unit test | Fixed |
-| N-8 | A note could pass for the page's own words | | The large view says "A note in this world" by its name |
+| N-8 | A note could pass for the page's own words | | The large view says whose it is, "A note from" and the owner's username, in place of the note's name (the operator's words; first built as "A note in this world: Note") |
 | N-9 | Ctrl+A took the whole page; the words had no name for a screen reader | Chromium | Fixed. There is still no caret |
 | N-10 | The classic page offered text files, then refused them | | Fixed: it doesn't offer them |
 | N-11 | Junk named `.txt` could become a note | A unit test | Stricter. UTF-16 without its mark is still refused in the same words |

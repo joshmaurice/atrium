@@ -7,7 +7,7 @@
 import { test, describe } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { noteProblem, noteOf, noteWords, sameWords, opensLarge, opensField, cleanText, buildNoteDescriptor, NOTE_SIZE, NOTE_TEXT_MAX, NOTE_LETTERS } from '../src/note.js'
+import { noteProblem, noteOf, noteFrom, noteWords, sameWords, opensLarge, opensField, cleanText, buildNoteDescriptor, NOTE_SIZE, NOTE_TEXT_MAX, NOTE_LETTERS } from '../src/note.js'
 import { layOut, fromRight, drawingPlan, drawWords, wordsBytes, cardFace, createNoteWords, LETTERS_M, WORDS_MAX_POINTS } from '../src/note-words.js'
 import { isTextFile, readTextFile, TEXT_FILE_BYTES } from '../src/note-file.js'
 import { createNoteCard, roomLeft, DRAFT_BACK, DRAFT_MAYBE } from '../src/note-card.js'
@@ -45,6 +45,9 @@ describe('the rule', () => {
     assert.equal(atriumProblem(node(note()).extras), null)
     assert.match(atriumProblem(node(note('')).extras), /note/)
     assert.ok(ATRIUM_KEYS.includes('note'))
+  })
+  test('an open note says whose it is, or only where, when the server gave no name', () => {
+    assert.deepEqual([noteFrom('josh'), noteFrom(undefined), noteFrom('')], ['A note from josh', 'A note in this world', 'A note in this world'])
   })
   test('line ends are one kind, and what a note can’t hold is left out', () => assert.equal(cleanText('a\r\nb\rc\u0000\u001b\td'), 'a\nb\nc\td'))
 })

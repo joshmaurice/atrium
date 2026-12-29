@@ -74,6 +74,7 @@ with sync_playwright() as p:
     if not TOUCH:
         pg.mouse.move(m[0]['x'] + 3, m[0]['y'] + 2); time.sleep(0.3); t = pg.evaluate("document.getElementById('open-mark-tip').textContent"); check('that says what it is', 'click to read' in t, t); pg.mouse.move(200, 500)
     tap(pg, 'Note'); v = pg.evaluate(READ); shot(pg, 'large')
+    check('it says whose it is', v and v['name'] == f'A note from {USER}', v and v['name'])
     check('a tap opens it: all of it, as typed, no HTML', v and v['shown'] and v['text'] == TEXT and v['tags'] == 0 and v['inView'] and v['size'] >= 16 and not v['lock'], v)
     pg.keyboard.press('Escape'); time.sleep(0.3); check('Escape closes it', pg.evaluate(READ) is None)
     tap(pg, 'Note'); url = pg.url; pg.go_back(); time.sleep(0.4); check('so does Back, staying in Atrium', pg.evaluate(READ) is None and pg.url == url and pg.evaluate('atriumClient.connected'))
@@ -147,7 +148,7 @@ with sync_playwright() as p:
     two = tab(ctx); enter(two); pg.evaluate("atriumClient.sendField('Note', 'extras.atrium.note', { text: 'From the other tab', letters: 'large', opens: true })"); time.sleep(1.5)
     check('a change shows in another tab', notes(two, 'Note')['text'] == 'From the other tab' and bool(two.evaluate(SHEET, 'Note'))); errs = pg.errs + two.errs; time.sleep(5); two.close(); pg.close()
     gc = br.new_context(ignore_https_errors=True, **VIEW); g = tab(gc); enter(g); time.sleep(1.5); g.evaluate("(() => { const a = __ep().avatar.localNode; a.translation = [30, a.translation[1], 30] })()"); face(g, 'Note'); tap(g, 'Note'); v = g.evaluate(READ); shot(g, 'guest')
-    check('a guest, with the owner away, reads it', v and v['text'] == 'From the other tab', v); g.keyboard.press('Escape'); time.sleep(0.4)
+    check('a guest, with the owner away, reads it, and whose it is', v and v['text'] == 'From the other tab' and v['name'] == f'A note from {USER}', v); g.keyboard.press('Escape'); time.sleep(0.4)
     ring(g, 'Note'); it = g.evaluate(ITEMS); check('and has View in its halo, not Edit note', 'view-large' in it and 'edit-note' not in it and 'note' not in it, it); g.evaluate('window.__objectHalo_.close()')
     r = g.evaluate("""() => new Promise((res) => { atriumClient.on('edit:rejected', (e) => res(e.code)); setTimeout(() => res('no answer'), 3000); try { atriumClient.sendField('Note', 'extras.atrium.note', { text: 'x', letters: 'normal', opens: true }) } catch (e) { res(e.message) } })""")
     check('a guest can’t change it', r == 'PERMISSION_DENIED', r)

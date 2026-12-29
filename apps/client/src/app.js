@@ -65,7 +65,7 @@ import { withNewObjectId } from './object-identity.js'   // scripting-4b-1 E7
 // page's pre-check, the notice texts, and the transient notice element.
 import { behaviorAim, activateNoticeText, activateClickTarget, performActivateClick, createActivateNotice } from './activate-click.js'
 import { isPicture, largestImage, PICTURE_OPENS_FIELD } from './picture.js'   // pictures-notes
-import { noteOf, noteWords, opensLarge, opensField, buildNoteDescriptor, NOTE_FIELD, NOTE_OPENS_FIELD } from './note.js'
+import { noteOf, noteFrom, noteWords, opensLarge, opensField, buildNoteDescriptor, NOTE_FIELD, NOTE_OPENS_FIELD } from './note.js'
 import { createNoteCard, noteCardElements } from './note-card.js'
 import { createNoteWords, cardFace } from './note-words.js'
 import { indexShown } from './shown-objects.js'
@@ -3306,10 +3306,13 @@ function openLarge(node) {
   resetTouch()   // a stick still held lets go
   markTip.hidden = true
   const worldBaseUrl = client.worldBaseUrl ?? null
-  const name = shownText(node.extras?.displayName || node.name, 200)
-  if (note) { largeView.open({ name, text: note.text }); return }
+  if (note) {
+    const owner = client.connected ? client.world?.owner?.name : null
+    largeView.open({ name: noteFrom(owner && shownText(owner, 100)), text: note.text })
+    return
+  }
   largeView.open({
-    name,
+    name: shownText(node.extras?.displayName || node.name, 200),
     load: async (signal) => {
       // not charged to the world's downloads: it is asked for, one at a time, and mostly in the browser's cache
       const got = await fetchModel({ url: spec.url, sha256: spec.sha256 ?? null, worldBaseUrl, signal })

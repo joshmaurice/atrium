@@ -16,6 +16,12 @@ import { isPicture, pictureOpens, PICTURE_OPENS_FIELD } from './picture.js'
 export const NOTE_FIELD = 'extras.atrium.note'
 export const NOTE_OPENS_FIELD = 'extras.atrium.note.opens'
 
+/**
+ * What stands under an open note, in place of its name: whose words they are, so that they aren't
+ * taken for the page's own. `owner`: the world's owner's username, when the server gave one.
+ */
+export const noteFrom = (owner) => (owner ? `A note from ${owner}` : 'A note in this world')
+
 /** The sizes its letters come in; how large each is, `note-words.js` says. */
 export const NOTE_LETTERS = Object.freeze(['normal', 'large', 'huge', 'giant'])
 
