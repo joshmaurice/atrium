@@ -36,6 +36,7 @@ export const FILE_NOTE = 'Upload only what you may share. Anyone who has the fil
 
 /** pictures-notes P3 — before anything is chosen or typed: what the card takes. */
 export const KINDS_NOTE = 'A picture (such as a JPEG or PNG), a 3D model (a .glb, or a .zip with a glTF in it), or a text file (.txt or .md), which becomes a note.'
+export const KINDS_NOTE_CLASSIC = 'A picture (such as a JPEG or PNG), or a 3D model (a .glb, or a .zip with a glTF in it).'
 
 /** A file's name without its extension, `Model` if there is none. */
 export function modelNameFromFile(name) {
@@ -204,7 +205,7 @@ export function createModelForm({ elements, deps = {}, gate = null, name = 'mode
   /** Everything the elements show is decided here, once. */
   function render() {
     show(elements.form, state.open)
-    if (elements.privacy) text(elements.privacy, state.file ? FILE_NOTE : state.url.trim() ? PRIVACY_NOTE : KINDS_NOTE)
+    if (elements.privacy) text(elements.privacy, state.file ? FILE_NOTE : state.url.trim() ? PRIVACY_NOTE : deps.openNote ? KINDS_NOTE : KINDS_NOTE_CLASSIC)
     show(elements.error, Boolean(state.error))
     text(elements.error, state.error ?? '')
     // Z2 — the box always shows the form's URL. Nothing wrote it before, so a

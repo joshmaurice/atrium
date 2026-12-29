@@ -8,7 +8,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
   createModelForm, createFormGate, buildModelDescriptor, modelNameFromUrl,
-  middleTruncate, checkSummary, DEFAULT_MODEL_NAME, PRIVACY_NOTE, KINDS_NOTE,
+  middleTruncate, checkSummary, DEFAULT_MODEL_NAME, PRIVACY_NOTE, KINDS_NOTE, KINDS_NOTE_CLASSIC,
 } from '../src/model-form.js'
 import { modelReasonText } from '@atrium/client/model-spec'
 
@@ -65,7 +65,8 @@ test('Z7: the Model form is closed at start; it says what it takes, and the priv
   const h = harness()
   assert.equal(h.form.isOpen(), false)
   assert.equal(h.elements.form.style.display, 'none')
-  assert.equal(h.elements.privacy.textContent, KINDS_NOTE)
+  assert.equal(h.elements.privacy.textContent, KINDS_NOTE_CLASSIC, 'with no Note card to send a text to, none is offered')
+  assert.match(KINDS_NOTE, /text file/); assert.doesNotMatch(KINDS_NOTE_CLASSIC, /text/)
   assert.equal(h.elements.save.disabled, true, 'Save is off before a Check')
   h.form.open(); h.form.onUrlInput('https://host/a.glb')
   assert.equal(h.elements.privacy.textContent, PRIVACY_NOTE)

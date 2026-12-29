@@ -920,3 +920,13 @@ test('M5: a .glb’s data: image is measured like any other', () => {
   assert.equal(outcome.reason, null)
   assert.equal(outcome.textureBytes, estimateTextureBytes(1024, 1024))
 })
+
+test('M-1: an image a texture names by "0" or [0] is drawn by GLTFLoader, so it is counted', () => {
+  const two = [{ bytes: pngHeader(1024, 1024) }, { bytes: pngHeader(2048, 2048) }], one = estimateTextureBytes(1024, 1024), both = one + estimateTextureBytes(2048, 2048)
+  const count = (textures) => preflightProblem({ nodes: [], images: [{}, {}], textures }, two).textureBytes
+  assert.equal(count([{ source: 0 }]), one, 'one no texture names isn’t drawn')
+  for (const source of ['0', '1', [0], [[1]], null, 1.5, -1, true, {}]) assert.equal(count([{ source: 0 }, { source }]), both, JSON.stringify(source))
+  assert.equal(count([{ source: 0, extensions: { EXT_texture_webp: { source: '1' } } }]), both)
+  assert.equal(count([{ source: 0, extensions: { EXT_texture_webp: { source: 1 } } }]), both)
+  assert.equal(count([{ source: 0, extensions: { OTHER: {}, ANOTHER: null } }]), one, 'an extension without an image names none')
+})

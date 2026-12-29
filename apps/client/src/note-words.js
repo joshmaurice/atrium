@@ -157,7 +157,7 @@ export function cardFace(object, isNodeObject) {
  * @param {object} deps
  * @param {typeof import('three')} deps.THREE
  * @param {() => { node: object, text: string, letters: string }[]} deps.list   the notes that are shown now
- * @param {(node: object) => import('three').Object3D|null} deps.objectFor
+ * @param {(node: object) => import('three').Object3D|null} deps.objectFor   asked for every note at every look: it must not be a walk
  * @param {(object: object) => boolean} deps.isNodeObject
  * @param {() => { fits: (n: number) => boolean, reserve: (n: number) => boolean, release: (n: number) => void }} deps.budget
  *   the world's texture memory, which models and pictures share
@@ -165,7 +165,7 @@ export function cardFace(object, isNodeObject) {
  * @param {(tag: string) => object} [deps.createElement]
  */
 export function createNoteWords({ THREE, list, objectFor, isNodeObject, budget, anisotropy = 1, createElement = (tag) => document.createElement(tag) }) {
-  const sheets = new Map()   // node → { mesh, key, size, bytes, from }
+  const sheets = new Map()   // node → { mesh, key, size, still, bytes, from }
   const plane = new THREE.PlaneGeometry(1, 1)
   const scale = new THREE.Vector3()
   let canvas = null
@@ -230,16 +230,16 @@ export function createNoteWords({ THREE, list, objectFor, isNodeObject, budget, 
         mesh.raycast = () => {}
         mesh.userData.noteWords = true
         mesh.visible = false
-        sheet = { mesh, key: '', size: null, bytes: 0, from: null }
+        sheet = { mesh, key: '', size: null, still: 2, bytes: 0, from: null }
         sheets.set(node, sheet)
       }
       const { mesh } = sheet
       if (mesh.parent !== object) object.add(mesh)   // the view may have been made again
       object.getWorldScale(scale)
-      const { x, y, z } = object.scale
       const size = [face.size[0] * Math.abs(scale.x), face.size[1] * Math.abs(scale.y)]
-      // turned over by its own Scale, the words would be in mirror writing
-      mesh.scale.set(face.size[0] * (x * z < 0 ? -1 : 1), face.size[1] * (y < 0 ? -1 : 1), 1)
+      // turned over by a Scale, its own or a group's, the words would be in mirror writing
+      const over = object.scale.y < 0, mirrored = scale.x * scale.y * scale.z < 0
+      mesh.scale.set(face.size[0] * (mirrored !== over ? -1 : 1), face.size[1] * (over ? -1 : 1), 1)
       mesh.position.set(face.middle[0], face.middle[1], face.front + 0.002 / Math.max(1e-3, Math.abs(scale.z)))
       const { color, opacity, transparent } = face.mesh.material   // the card's colour, if something changes it
       mesh.material.color.copy(color)
@@ -247,12 +247,14 @@ export function createNoteWords({ THREE, list, objectFor, isNodeObject, budget, 
       if (mesh.material.transparent !== transparent) { mesh.material.transparent = transparent; mesh.material.needsUpdate = true }
 
       const key = `${note.letters}|${size.map((m) => Math.round(m * 500)).join('|')}|${note.text}`
-      const still = sheet.size === null || sheet.size.every((m, i) => Math.abs(m - size[i]) < 1e-3)
+      const same = sheet.size === null || sheet.size.every((m, i) => Math.abs(m - size[i]) < 1e-3)
+      sheet.still = same ? sheet.still + 1 : 0
       sheet.size = size
-      // while its size is changing, what is drawn stretches; a few cards at a time, or the view would stop
-      if (key === sheet.key || !still || drawn >= 3) continue
-      drawn += 1
+      // while its size is changing, what is drawn stretches: the same at two looks running, or one that
+      // grows and shrinks for ever would be drawn again at every turn. A few cards at a time, or the view would stop
+      if (key === sheet.key || sheet.still < 2 || drawn >= 3) continue
       const had = draw(sheet, note, size)
+      if (had) drawn += 1   // one there is no memory for takes no time, and mustn't hold up those behind it
       sheet.key = had ? key : ''
       mesh.visible = sheet.bytes > 0
     }

@@ -333,7 +333,7 @@ export function positionVertexTotal(json) {
  * A5 — every check that runs after all bytes are in and before `GLTFLoader`.
  *
  * @param {object} json          the .gltf JSON, or a .glb's JSON chunk
- * @param {Array<{bytes: Uint8Array}>} [images]  the image bytes, in any order
+ * @param {Array<{bytes: Uint8Array}>} [images]  the image bytes, in the order of `json.images`
  * @param {object} [limits]
  * @returns {{reason: string, message: string, bytes?: number}|null}
  */
@@ -363,13 +363,21 @@ export function preflightProblem(json, images = [], limits = MODEL_PARSE_LIMITS)
  * texture names is never decoded (GLTFLoader starts from the materials): a picture keeps
  * its large copy so. It is checked like the others, and takes no texture memory. In a file
  * with no textures at all, every image counts, as before.
+ *
+ * Every image counts as well when a texture names one by anything but a whole number:
+ * GLTFLoader finds image 0 by "0" and by [0] too, and would draw what wasn't counted.
  */
 function drawnImages(json) {
-  if (!(json?.textures?.length > 0)) return () => true
+  const all = () => true
+  if (!(json?.textures?.length > 0)) return all
   const named = new Set()
   for (const texture of json.textures) {
-    named.add(texture?.source)
-    for (const extension of Object.values(texture?.extensions ?? {})) named.add(extension?.source)
+    for (const from of [texture, ...Object.values(texture?.extensions ?? {})]) {
+      const source = from?.source
+      if (source === undefined) continue
+      if (!Number.isInteger(source) || source < 0) return all
+      named.add(source)
+    }
   }
   return (index) => json.images?.[index] === undefined || named.has(index)
 }

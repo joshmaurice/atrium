@@ -4,7 +4,7 @@
 import * as THREE from 'three'
 import { AtriumClient }          from '@atrium/client'
 import { LabelOverlay }          from './LabelOverlay.js'
-import { Stage, PointerInputBridge, initDocumentView, createSkyLoader, buildAvatarDescriptor, buildTeleporterDescriptor, buildPrimitiveDescriptor, setNodeVisible, applyVisibility, visibleHits, hasInvisibleAncestor } from '@atrium/renderer-three'
+import { Stage, PointerInputBridge, initDocumentView, createSkyLoader, buildAvatarDescriptor, buildTeleporterDescriptor, buildPrimitiveDescriptor, setNodeVisible, applyVisibility, visibleHits } from '@atrium/renderer-three'
 import { register, login, logout, me } from './auth.js'
 import { computeWsUrl, guestStartUrl, addressToShare, buildWorldWsUrl, resolveWorldAddress, worldAddressKey, isValidDestination, shouldUseFileBase, sameOriginAsAccount } from './wsUrl.js'
 import { createTeleportTrigger, TELEPORT_TRIGGER_RADIUS, nearSpawn, padNearSpawn } from './teleport-trigger.js'
@@ -68,6 +68,7 @@ import { isPicture, largestImage, PICTURE_OPENS_FIELD } from './picture.js'   //
 import { noteOf, noteWords, opensLarge, opensField, buildNoteDescriptor, NOTE_FIELD, NOTE_OPENS_FIELD } from './note.js'
 import { createNoteCard, noteCardElements } from './note-card.js'
 import { createNoteWords, cardFace } from './note-words.js'
+import { indexShown } from './shown-objects.js'
 import { readUploadFile, saysPicture } from './picture-file.js'
 import { createLargeView } from './large-view.js'
 import { createOpenMarks, MARK_TEXT } from './open-marks.js'
@@ -3324,30 +3325,37 @@ function openLarge(node) {
 const openMarks = createOpenMarks({
   THREE,
   scene: threeScene,
-  objectFor: shownObject,
-  list: () => (client.som?.allNodes ?? [])
-    .filter((node) => opensLarge(node) === true && !activateClickTarget(node) && !isDuplicatedName(node.name) && shownObject(node))
-    .map((node) => (isPicture(node)
-      ? { node, kind: 'picture', size: node.extras.atrium.model.bounds ?? [1, 1] }
-      : { node, kind: 'note', size: cardFace(shownObject(node), isNodeObject)?.size ?? [0, 0] })),
+  objectFor: (node) => shownNow().shown(node.name),
+  list: () => (client.som?.allNodes ?? []).flatMap((node) => {
+    if (opensLarge(node) !== true || activateClickTarget(node)) return []
+    const { isDuplicated, shown } = shownNow()
+    const object = isDuplicated(node.name) ? null : shown(node.name)
+    if (!object) return []
+    if (!isPicture(node)) return [{ node, kind: 'note', size: cardFace(object, isNodeObject)?.size ?? [0, 0] }]
+    // not over an empty place: one still on its way, or that this world has no room for
+    if (modelBridge.status(node.name)?.status !== MODEL_STATUS.loaded) return []
+    return [{ node, kind: 'picture', size: node.extras.atrium.model.bounds ?? [1, 1] }]
+  }),
 })
 
-/** An object as it is drawn now; null when it, or a group it is in, is hidden. */
-function shownObject(node) {
-  const o = sceneGroup ? findNodeObject(sceneGroup, node.name) : null
-  return o && !hasInvisibleAncestor(o) ? o : null
+/** The world by name, as it is drawn now: walked once for a frame that asks, not once for each note. */
+let shownIndex = null
+function shownNow() {
+  return shownIndex ??= indexShown({
+    names: (client.som?.document?.getRoot().listNodes() ?? []).map((n) => n.getName()), root: sceneGroup, isNodeObject,
+  })
 }
 
 /** N3 — the words on the notes, whether or not a tap opens them. */
 const noteDrawings = createNoteWords({
   THREE,
-  objectFor: shownObject,
+  objectFor: (node) => shownNow().shown(node.name),
   isNodeObject,
   budget: () => modelBridge.textureBudget,
   anisotropy: Math.min(8, renderer.capabilities.getMaxAnisotropy()),   // read from the side too
   list: () => (client.som?.allNodes ?? []).flatMap((node) => {
     const words = noteWords(node)
-    return words && !isDuplicatedName(node.name) && shownObject(node) ? [{ node, ...words }] : []
+    return words && !shownNow().isDuplicated(node.name) && shownNow().shown(node.name) ? [{ node, ...words }] : []
   }),
 })
 
@@ -4117,7 +4125,11 @@ function openAddNote(read = null) {
       undo.registerAdd(seq, { name, duplicate: false })
       clearEditError()
       refreshEditActions()
-      return seq
+      // S-2 — for a connection lost before the answer: is it there after all?
+      const { objectId } = descriptor.extras.atrium, world = client.wsUrl
+      const landed = () => (!client.connected || client.wsUrl !== world || !client.som ? null
+        : client.som.allNodes.some((n) => n.extras?.atrium?.objectId === objectId))
+      return { seq, landed }
     },
     done: (seq) => { addedFromCard = seq },
   })
@@ -4164,7 +4176,11 @@ function tickNoteCard() {
   const { node, adding, unsaved } = noteCard
   const left = adding ? addCardLeft() : node !== selected
   const gone = !adding && (!noteOf(node) || client.som?.getNodeByName(node.name) !== node)
-  if (!modes.edit || gone || (left && !unsaved && !noteCard.waiting)) { noteCard.close(); return }
+  if (modes.edit && gone) {
+    if (noteCard.gone()) showEditError('That note is gone from the world. Your words are kept: open Note in Add to use them.')
+    return
+  }
+  if (!modes.edit || (left && !unsaved && !noteCard.waiting)) { noteCard.close(); return }
   noteCard.update({ value: adding ? null : noteWords(node), blocked: adding ? editDispatchBlocked() : noteHeld(node) !== null })
 }
 
@@ -5466,7 +5482,10 @@ document.addEventListener('keydown', (e) => {
   nav.onKeyDown(e.code)
 })
 
-document.addEventListener('keyup', (e) => { if (e.target === canvas) nav.onKeyUp(e.code) })
+// The outside review's S4, and pictures-notes S-4 — the navigation keys are heard only on the
+// canvas, and a halo or the large view takes the focus: a key held when it opened (W, say)
+// must still be let go. A release of a key that isn't held changes nothing.
+document.addEventListener('keyup', (e) => nav.onKeyUp(e.code))
 
 modeSwitcher.addEventListener('change', (e) => {
   nav.setMode(e.target.value)
@@ -5956,8 +5975,10 @@ function tick(now) {
   // before the stage renders: the proximity pass first, then the one coalesced
   // send opportunity this frame allows.
   runner?.tick()
+  shownIndex = null
   noteDrawings.update()
   openMarks.update(stage.camera, viewportEl.clientHeight)
+  shownIndex = null   // nor is a world that has gone held on to
   stage.tick(dt)
   labels.update()
   tickEditMode()
@@ -6533,7 +6554,7 @@ modelForm = createModelForm({
   deps: {
     checkModel: checkModelNow,
     syncStored: (now) => storedFiles.sync(now),
-    readFile: (file, opts) => readUploadFile(file, opts),
+    readFile: (file, opts) => readUploadFile(file, { ...opts, headerOf: imageHeader }),
     showPreview,
     openNote: HALOS_ON ? (read) => openAddNote(read) : undefined,   // the Note card is the halos'
     uploadFile: (file, opts) => uploadModelFile(file, opts),
@@ -7467,11 +7488,6 @@ if (HALOS_ON) {
   })
   // A list drawn before the view existed put its switch and Delete in the row.
   if (wbWorlds.length) renderWorldList(wbWorlds)
-  // The outside review's S4 — the navigation keys are heard only on the canvas,
-  // and a halo takes the focus: a key held when it opened (W, say) was never
-  // let go. With the halos, a key released anywhere is let go (a release of a
-  // key that isn't held changes nothing). The classic page is unchanged.
-  document.addEventListener('keyup', (e) => { if (e.target !== canvas) nav.onKeyUp(e.code) })
   // object-sections OS-D5, OS-L7 — the number box
   numberBox = createNumberBox({
     parent: viewportEl,

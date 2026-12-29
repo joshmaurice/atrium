@@ -45,13 +45,15 @@ export function hangPicture(position, bounds) {
  * The image to show large, out of a picture's file: the one with the most pixels.
  * @param {{ bytes: Uint8Array|null }[]} images
  * @param {(bytes: Uint8Array) => { format: string, width: number, height: number }|null} headerOf
+ * @param {number} [side]  one with a longer side isn't taken: a file made by hand may declare any size, and
+ *   the world's own limits aren't asked here. This page makes them at most 2048
  * @returns {{ bytes: Uint8Array, mimeType: string, width: number, height: number }|null}
  */
-export function largestImage(images, headerOf) {
+export function largestImage(images, headerOf, side = 4096) {
   let best = null
   for (const { bytes } of images) {
     const header = bytes ? headerOf(bytes) : null
-    if (header && (!best || header.width * header.height > best.width * best.height)) {
+    if (header && Math.max(header.width, header.height) <= side && (!best || header.width * header.height > best.width * best.height)) {
       // the type comes from the bytes: never something else the file calls them
       best = { bytes, mimeType: `image/${header.format}`, width: header.width, height: header.height }
     }

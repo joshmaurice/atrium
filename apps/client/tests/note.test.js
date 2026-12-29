@@ -10,7 +10,9 @@ import { readFileSync } from 'node:fs'
 import { noteProblem, noteOf, noteWords, sameWords, opensLarge, opensField, cleanText, buildNoteDescriptor, NOTE_SIZE, NOTE_TEXT_MAX, NOTE_LETTERS } from '../src/note.js'
 import { layOut, fromRight, drawingPlan, drawWords, wordsBytes, cardFace, createNoteWords, LETTERS_M, WORDS_MAX_POINTS } from '../src/note-words.js'
 import { isTextFile, readTextFile, TEXT_FILE_BYTES } from '../src/note-file.js'
-import { createNoteCard, roomLeft, DRAFT_BACK } from '../src/note-card.js'
+import { createNoteCard, roomLeft, DRAFT_BACK, DRAFT_MAYBE } from '../src/note-card.js'
+import { indexShown } from '../src/shown-objects.js'
+import { isNodeObject, findNodeObject } from '../src/edit-selection.js'
 import { createModelForm } from '../src/model-form.js'
 import { readUploadFile } from '../src/picture-file.js'
 import { pictureItems, objectItems, isGroupItem } from '../src/halo-model.js'
@@ -189,7 +191,7 @@ describe('the sheet the words are on', () => {
   })
   test('while it is being resized what is there stretches; when that stops it is drawn once more', () => {
     const a = app(), n = a.put('Milk'); a.look()
-    n.o.scale.x = 1.5; assert.deepEqual(a.look(), []); n.o.scale.x = 2; assert.deepEqual(a.look(), []); assert.deepEqual(a.look(), ['Milk']); assert.deepEqual(a.look(), [])
+    n.o.scale.x = 1.5; assert.deepEqual(a.look(), []); n.o.scale.x = 2; assert.deepEqual(a.look(), []); assert.deepEqual(a.look(), []); assert.deepEqual(a.look(), ['Milk']); assert.deepEqual(a.look(), [])
   })
   test('its memory is counted once, and given back', () => {
     const a = app({ bytes: 1e8 }), n = a.put('Milk'); a.look()
@@ -203,6 +205,16 @@ describe('the sheet the words are on', () => {
     assert.ok(a.words.bytesFor(n.n) > 0 && a.words.bytesFor(n.n) < whole / 2)
     const b = app({ bytes: 100 }), m = b.put('Milk'); b.look(); assert.equal(m.sheet().visible, false)
     b.budget.left = 1e8; b.look(); assert.equal(m.sheet().visible, true)
+  })
+  test('a card that grows and shrinks for ever isn’t drawn again at each turn', () => {
+    const a = app(), n = a.put('Milk'); a.look()
+    for (const x of [1.2, 1.4, 1.4, 1.2, 1, 1, 1.2, 1.4, 1.4, 1.2]) { n.o.scale.x = x; assert.deepEqual(a.look(), [], `at ${x}`) }
+  })
+  test('S-1: cards there is no memory for don’t hold up those behind them', () => {
+    const a = app({ bytes: 1.5 * 2 ** 20 }), big = [0, 1, 2].map(() => { const n = a.put('Big'); n.o.scale.x = 4.5; n.o.scale.y = 4.3; return n })
+    const small = [0, 1, 2, 3, 4].map(() => { const n = a.put('x'); n.o.scale.x = 0.2; n.o.scale.y = 0.2; return n })
+    for (let i = 0; i < 3; i++) a.look()
+    assert.deepEqual([big.map((n) => n.sheet().visible), small.map((n) => n.sheet().visible)], [[false, false, false], [true, true, true, true, true]])
   })
   test('many at once are drawn over several looks', () => {
     const a = app(); for (let i = 0; i < 7; i++) a.put(`n${i}`)
@@ -219,6 +231,9 @@ describe('the sheet the words are on', () => {
   })
   test('turned over by its scale, the words aren’t in mirror writing', () => {
     const a = app(), n = a.put('Milk'); n.o.scale.x = -1; a.look(); assert.equal(n.sheet().scale.x, -1); assert.equal(n.sheet().scale.y, 0.7)
+    // by a group it is in: its own Scale says nothing, its scale in the world does
+    const b = app(), m = b.put('Milk'); m.o.getWorldScale = (v) => v.set(-1, 1, 1); b.look(); assert.equal(m.sheet().scale.x, -1)
+    const c = app(), k = c.put('Milk'); k.o.scale.y = -1; c.look(); assert.deepEqual([k.sheet().scale.x, k.sheet().scale.y], [1, -0.7])
   })
 })
 
@@ -239,6 +254,10 @@ describe('a text file', () => {
     assert.equal((await read(new Uint8Array([0xff, 0xfe, 0x48, 0, 0x69, 0]))).note.text, 'Hi')
     assert.equal((await read(new Uint8Array([0xfe, 0xff, 0, 0x48, 0, 0x69]))).note.text, 'Hi')
     assert.equal((await read(new Uint8Array([0x63, 0x61, 0x66, 0xe9]))).note.text, 'café')
+  })
+  test('N-11: a file of something else named .txt isn’t taken for an old Windows one', async () => {
+    const junk = Uint8Array.from({ length: 400 }, (_, i) => 128 + (i * 37) % 128); assert.match((await read(junk)).message, /isn’t plain text/)
+    assert.match((await read(new Uint8Array([0x61, 0xe9, 0x0b, 0x62]))).message, /isn’t plain text/)
   })
   test('empty, too long, or not really text: refused in words, nothing cut off', async () => {
     for (const empty of ['', ' \r\n ']) assert.match((await read(empty)).message, /no words/)
@@ -324,9 +343,52 @@ describe('the Note card', () => {
     p.fresh({ file: { text: 'From a file', hint: 'list' } }); assert.equal(p.els.text.value, 'From a file'); p.card.save(); assert.deepEqual(p.sent[0], [words('From a file'), 'list']); p.card.onAnswer(1, 'accepted')
     p.fresh(); assert.equal(p.els.text.value, 'Mine')
   })
+  test('N-4: a file’s words not finished with come back too, after those typed before; another file doesn’t take their place', () => {
+    const p = page(); p.fresh(); p.type('Mine'); p.card.close()
+    p.fresh({ file: { text: 'One', hint: 'one' } }); p.type('One, changed'); p.card.close(); p.fresh({ file: { text: 'Two', hint: 'two' } }); p.card.close()
+    const back = []; for (let i = 0; i < 4; i++) { p.fresh(); back.push(p.els.text.value); p.press('cancel') }
+    assert.deepEqual(back, ['Mine', 'One, changed', 'Two', ''])
+  })
+  test('S-2: the connection goes with Add on its way: not offered again if it did arrive, said if it can’t be known', () => {
+    for (const [there, text, says] of [[true, '', ''], [false, 'Milk', DRAFT_BACK], [null, 'Milk', DRAFT_MAYBE]]) {
+      for (const first of ['answer unknown, then reset', 'reset alone', 'closed before']) {
+        const p = page(); p.fresh({ send: () => ({ seq: 1, landed: () => there }) }); p.type('Milk'); assert.equal(p.card.save(), 1)
+        if (first === 'closed before') p.card.close()
+        if (first.startsWith('answer')) p.card.onAnswer(1, 'unknown')
+        p.card.reset(); p.fresh(); assert.deepEqual([p.els.text.value, p.els.says.textContent], [text, says], `${there}, ${first}`)
+        p.type('Milk and more'); p.card.close(); p.fresh(); assert.equal(p.els.text.value, 'Milk and more', 'other words are never taken for those')
+      }
+    }
+  })
+  test('a change to a note that did arrive isn’t offered again', () => {
+    const p = page(); p.edit(words('Milk')); p.type('Eggs'); p.card.save(); p.card.reset(); p.edit(words('Eggs')); assert.deepEqual([p.els.says.textContent, p.card.unsaved], ['', false])
+  })
+  test('N-3: its note has gone: unsaved words become a new note’s; with none, there is nothing to say', () => {
+    const p = page(); p.edit(words('Milk')); assert.equal(p.card.gone(), false); assert.equal(p.card.isOpen(), false)
+    p.edit(words('Milk')); p.type('Milk, eggs'); assert.equal(p.card.gone(), true); p.fresh(); assert.equal(p.els.text.value, 'Milk, eggs')
+  })
   test('while another edit is out Save waits; Ctrl+Enter saves, Enter is a new line', () => {
     const p = page(); p.fresh(); p.type('a'); p.card.update({ value: null, blocked: true }); assert.equal(p.els.save.disabled, true); p.card.update({ value: null, blocked: false })
     p.els.card.fire('keydown', { key: 'Enter' }); assert.equal(p.sent.length, 0); p.els.card.fire('keydown', { key: 'Enter', ctrlKey: true }); assert.equal(p.sent.length, 1)
+  })
+})
+
+describe('the world looked up by name', () => {
+  const obj = (name, more = {}, children = []) => { const o = { type: 'Object3D', name, visible: true, children, ...more }; for (const c of children) c.parent = o; return o }
+  test('the same object as findNodeObject finds, none when hidden or under something hidden, names held twice known', () => {
+    const mesh = obj('A', { type: 'Mesh' }), a = obj('A', {}, [mesh]), inside = obj('B'), hidden = obj('G', { visible: false }, [inside]), second = obj('A')
+    const root = obj('', { type: 'Group' }, [obj('x', { type: 'Group' }, [mesh, a]), hidden, second, obj('C')])
+    const index = indexShown({ names: ['A', 'B', 'C', 'A', 'G'], root, isNodeObject })
+    for (const name of ['A', 'C', 'none']) assert.ok(index.shown(name) === findNodeObject(root, name), name)
+    assert.deepEqual([index.shown('B'), index.shown('G'), index.isDuplicated('A'), index.isDuplicated('C'), index.isDuplicated('none')], [null, null, true, false, false])
+    assert.equal(indexShown({ names: [], root: null, isNodeObject }).shown('A'), null)
+    root.parent = obj('scene', { visible: false }); assert.equal(indexShown({ names: [], root, isNodeObject }).shown('C'), null)
+  })
+  test('M-2: a world with as many notes as its limit allows is looked through once, in little time', () => {
+    const many = 23_800, names = Array.from({ length: many }, (_, i) => `Note ${i}`), root = obj('', { type: 'Group' }, names.map((n) => obj(n)))
+    const t = performance.now(), index = indexShown({ names, root, isNodeObject }); let found = 0
+    for (const n of names) if (!index.isDuplicated(n) && index.shown(n)) found += 1
+    assert.equal(found, many); assert.ok(performance.now() - t < 500, `${performance.now() - t} ms`)
   })
 })
 

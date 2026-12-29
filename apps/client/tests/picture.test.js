@@ -182,3 +182,17 @@ describe('Undo of Opens large', () => {
     a.undo.run('undo'); assert.match(a.messages.at(-1), /changed elsewhere/)
   })
 })
+
+test('S-6: an image larger than the page would draw isn’t opened large; a smaller one in the same file is', () => {
+  const images = [{ bytes: [9000, 10] }, { bytes: [2048, 1365] }, { bytes: [1024, 683] }], header = ([width, height]) => ({ format: 'png', width, height })
+  assert.equal(largestImage(images, header).width, 2048); assert.equal(largestImage(images.slice(0, 1), header), null)
+})
+test('S-3: a photo too large to open is refused by what it says of itself, before it is opened', async () => {
+  let opened = 0
+  const drawing = { open: async () => { opened += 1; return { width: 10, height: 10, close() {} } }, draw: async () => { throw new Error('stop') } }
+  const file = new File([new Uint8Array(100)], 'big.jpg')
+  const no = await readPictureFile(file, 'jpeg', { drawing, headerOf: () => ({ width: 12000, height: 9000 }) })
+  assert.deepEqual([no.ok, opened], [false, 0]); assert.match(no.message, /12000 × 9000, too large/)
+  for (const headerOf of [() => null, () => { throw new Error('odd') }, () => ({ width: 10, height: 10 })]) await readPictureFile(file, 'jpeg', { drawing, headerOf })
+  assert.equal(opened, 3, 'one that says nothing, or a size that fits, is opened')
+})

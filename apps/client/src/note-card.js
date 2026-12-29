@@ -25,6 +25,7 @@ const LETTERS_SAY = {
   giant: ['Giant', 'A letter or two on a card of the usual size: make the card bigger for more'],
 }
 export const DRAFT_BACK = 'These are the words you hadn’t finished with.'
+export const DRAFT_MAYBE = 'These may have been added before the connection was lost. Look for the note first.'
 
 /** How much room is left, in words. */
 export function roomLeft(length) {
@@ -83,7 +84,10 @@ export function createNoteCard({ elements: els, deps }) {
   let error = ''
   let says = ''
   let spot = null
-  /** Words not finished with: key → { text, letters, hint }. */
+  /**
+   * Words not finished with: key → { text, letters, hint, landed? }. `landed`: they went out and
+   * no answer came; it says whether the world has them (null: can't tell).
+   */
   const drafts = new Map()
   /** Every write still out: the card may have closed meanwhile. */
   const out = new Map()
@@ -111,8 +115,23 @@ export function createNoteCard({ elements: els, deps }) {
 
   function keep() {
     if (!open) return
-    if (unsaved()) drafts.set(open.key, { ...typed(), hint: open.hint })
+    const now = typed(), was = drafts.get(open.key)
+    if (unsaved()) drafts.set(open.key, { ...now, hint: open.hint, landed: was && sameWords(now, was) ? was.landed : null })
     else drafts.delete(open.key)
+  }
+
+  /** The keys of the new notes not finished with, oldest first: `new`, `new#2`, … */
+  const slots = (key) => [...drafts.keys()].filter((k) => k === key || (typeof k === 'string' && k.startsWith(`${key}#`)))
+  function freeSlot(key) {
+    let n = 1
+    while (drafts.has(n === 1 ? key : `${key}#${n}`)) n += 1
+    return n === 1 ? key : `${key}#${n}`
+  }
+
+  /** No answer will come for this write: its words, if they are kept, say so when they are back. */
+  function unanswered(was) {
+    const draft = drafts.get(was.key)
+    if (draft && was.landed && sameWords({ text: draft.text, letters: draft.letters }, was.sent)) draft.landed = was.landed
   }
 
   /**
@@ -123,20 +142,26 @@ export function createNoteCard({ elements: els, deps }) {
    * @param {{ text: string, letters: string }|null} [o.value]  what it says now
    * @param {{ text: string, hint: string }|null} [o.file]      words from a file, for a new one, and its name
    * @param {(words: { text: string, letters: string }, hint: string|null) => (number|null)} o.send
-   *   the write's seq, or null when it can't go out now; may throw
+   *   the write's seq, or null when it can't go out now; may throw. `{ seq, landed }` for a new
+   *   note: `landed()` says later whether the world has it (null: can't tell)
    * @param {{ save: string, saving: string, refused: string, noAnswer: string }} [o.words]
    * @param {(seq: number) => void} [o.done]  the server took it, with the card still open
    */
   function show({ key, title, node = null, value = null, file = null, send, words = CHANGE_WORDS, done }) {
     if (open) close()
-    // a file's words are a new note's; words typed for another are not lost to them
-    const at = file && drafts.has(key) ? `${key}, from a file` : key
+    // what did arrive, though the connection went before the answer came, isn't offered again
+    for (const k of slots(key)) {
+      const { text, letters: size, landed } = drafts.get(k)
+      if (landed?.() === true || sameWords({ text, letters: size }, value)) drafts.delete(k)
+    }
+    // a file's words are a new note's; words typed for another are not lost to them, nor they to those
+    const at = file ? freeSlot(key) : slots(key)[0] ?? key
     const draft = file ? null : drafts.get(at) ?? null
     open = { key: at, node, value, send, words, done, hint: file?.hint ?? draft?.hint ?? null }
     waiting = null
     blocked = false
     error = ''
-    says = draft ? DRAFT_BACK : ''
+    says = !draft ? '' : draft.landed && draft.landed() === null ? DRAFT_MAYBE : DRAFT_BACK
     els.title.textContent = title
     els.text.value = file?.text ?? draft?.text ?? value?.text ?? ''
     letters = draft?.letters ?? value?.letters ?? 'normal'
@@ -183,14 +208,15 @@ export function createNoteCard({ elements: els, deps }) {
   function save() {
     if (!open || els.save.disabled) return null
     const words = typed()
-    let seq
-    try { seq = open.send(words, open.hint) } catch (err) {
+    let sent
+    try { sent = open.send(words, open.hint) } catch (err) {
       setError(`${open.words.refused}: ${err?.message ?? err}`)
       return null
     }
+    const seq = sent?.seq ?? sent
     if (seq == null) { setError('Not possible just now. Try again in a moment.'); return null }
     waiting = seq
-    out.set(seq, { key: open.key, sent: words, words: open.words })
+    out.set(seq, { key: open.key, sent: words, words: open.words, landed: sent?.landed ?? null })
     setError('')
     deps.onChange?.()
     return seq
@@ -201,6 +227,7 @@ export function createNoteCard({ elements: els, deps }) {
     const was = out.get(seq)
     if (!was) return false
     out.delete(seq)
+    if (status === 'unknown') unanswered(was)
     const here = waiting === seq
     if (here) waiting = null
     const text = status === 'rejected' ? `${was.words.refused}: ${message || 'refused'}` : was.words.noAnswer
@@ -261,7 +288,22 @@ export function createNoteCard({ elements: els, deps }) {
     get typing() { return !!open && els.card.ownerDocument?.activeElement === els.text },
     hasDraft: (key) => drafts.has(key),
     /** The connection ended: no answer will come. What was typed is kept. */
-    reset() { out.clear(); close() },
+    reset() {
+      close()
+      for (const was of out.values()) unanswered(was)
+      out.clear()
+    },
+    /** Its note has gone from the world. True when there were words in it: they are a new note's now. */
+    gone() {
+      if (!open) return false
+      const { key } = open
+      close()
+      const draft = drafts.get(key)
+      if (!draft) return false
+      drafts.delete(key)
+      drafts.set(freeSlot('new'), { ...draft, landed: null })
+      return true
+    },
     place(around) { if (open) spot = placeViewCard(els.card, { ...around, spot, pageScale: deps.pageScale }) },
   }
 }

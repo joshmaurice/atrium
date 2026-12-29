@@ -52,9 +52,9 @@ export function fitted(width, height, side) {
 
 /** The browser's part: open a file, and draw it at a size. */
 export const browserDrawing = {
-  /** Turned as the file says (the default of `createImageBitmap`). Throws if it can't be opened. */
+  /** Turned as the file says: some browsers must be asked to, and some don't know the word. Throws if it can't be opened. */
   open: async (file) => {
-    const bitmap = await createImageBitmap(file)
+    const bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' }).catch(() => createImageBitmap(file))
     return { bitmap, width: bitmap.width, height: bitmap.height, close: () => bitmap.close() }
   },
   /** One size of it, as bytes: a JPEG, or a PNG when something in it is see-through. */
@@ -112,18 +112,29 @@ export async function makePictureGlb({ world, large, width, height, gltf }) {
 /** Does this loaded file say it is a picture? (`asset`: the glTF's own) */
 export const saysPicture = (asset) => asset?.extras?.atrium?.picture === true
 
+const tooLarge = ({ width, height }) => no(`This picture is ${width} × ${height}, too large to open here. Make it smaller first.`)
+
+/** The width and height a PNG, JPEG or WebP gives near its beginning; null when it isn't found there. */
+async function sizeSaid(file, headerOf) {
+  try { return headerOf(new Uint8Array(await file.slice(0, 1024 * 1024).arrayBuffer())) } catch { return null }
+}
+
 /**
  * Read a chosen image and make it the .glb that would be uploaded.
+ * `headerOf`: the renderer's `imageHeader`, which the page passes in.
  * @returns the same as `readModelFile`, with `picture: { width, height }` when it is one
  */
 export async function readPictureFile(file, kind, {
-  signal = null, limitBytes = MODEL_LIMITS.modelBytes, sourceLimits = SOURCE_LIMITS, loadGltf = browserGltf, drawing = browserDrawing,
+  signal = null, limitBytes = MODEL_LIMITS.modelBytes, sourceLimits = SOURCE_LIMITS, loadGltf = browserGltf, drawing = browserDrawing, headerOf = null,
 } = {}) {
   const name = String(file.name ?? '')
   if (file.size > sourceLimits.fileBytes) {
     const mb = (bytes) => (bytes / (1024 * 1024)).toFixed(1).replace(/\.0$/, '')
     return no(`This picture is ${mb(file.size)} MB. The most Atrium can open is ${mb(sourceLimits.fileBytes)} MB.`)
   }
+  // what the file says of its size, before it is opened: that alone takes 4 bytes a point, and can end a phone's page
+  const said = headerOf ? await sizeSaid(file, headerOf) : null
+  if (said && said.width * said.height > MAX_PIXELS) return tooLarge(said)
   let opened
   try { opened = await drawing.open(file) } catch {
     return no(kind === 'heic'
@@ -132,7 +143,7 @@ export async function readPictureFile(file, kind, {
   }
   try {
     const { width, height } = opened
-    if (width * height > MAX_PIXELS) return no(`This picture is ${width} × ${height}, too large to open here. Make it smaller first.`)
+    if (width * height > MAX_PIXELS) return tooLarge(opened)
     if (signal?.aborted) return STOPPED
     const smaller = fitted(width, height, WORLD_SIDE), larger = fitted(width, height, LARGE_SIDE)
     const world = await drawing.draw(opened, smaller, { file, kind, quality: 0.88 })

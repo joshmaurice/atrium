@@ -1,7 +1,7 @@
 # Pre-brief: pictures and notes in a world
 
 **Written:** 2026-12-27. **Branch:** `claude/pictures-notes`, from `0e405c6` (the tip of `claude/directory`; DEV, MAIN and PROD run `a9a8943`, COMPLETE).
-**Status: decided on 2026-12-27. Part 1 (pictures) is built (§7); he tried `8908570` on DEV on 2026-12-28: "looks good". Part 2 (notes) is built the same day (§8); he tried `27f3480` on DEV and asked for larger letters, then `890d45a` with them: "looks good". Claude Duet's fresh check is next. MAIN and PROD still run `a9a8943`.**
+**Status: decided on 2026-12-27. Part 1 (pictures) is built (§7); he tried `8908570` on DEV on 2026-12-28: "looks good". Part 2 (notes) is built the same day (§8); he tried `27f3480` on DEV and asked for larger letters, then `890d45a` with them: "looks good". Claude Duet checked it the same day; the findings are fixed (`REVIEW-pictures-notes-duet.md`), and that isn't on DEV yet. MAIN and PROD still run `a9a8943`.**
 Page and server. No new kind of message, no new storage, no database migration.
 Facts in §3 were read in the code at `0e405c6` (the same code as `a9a8943`), except where it says they were run.
 
@@ -99,6 +99,7 @@ Models share the same 512 MB, and past it an object doesn't show at all. At 2048
 
 ## 5. If it has to be rolled back
 `a9a8943` would show pictures as flat models that don't open, and notes as blank cards; the words stay saved.
+**And fewer pictures:** it counts both sizes of each, so about 25 phone photos fill a world, not 128. Past that they don't show at all until this version is back (Duet's S-5).
 **Run for a note, the server's half:** `a9a8943` loaded a world with one and saved it again, words and card unchanged. The page's half is read, not run.
 
 ## 6. Tests
@@ -145,8 +146,8 @@ Models share the same 512 MB, and past it an object doesn't show at all. At 2048
 - **Not checked:** a real phone (the keyboard over the Note card, Back, copying words), Safari and Firefox, a world with very many notes, Claude Duet's fresh check.
 
 ## 9. Next
-1. **Claude Duet's fresh check** of the whole round, pictures and notes: `OUTSIDE-REVIEW-PROMPT-pictures-notes.md`, pinned to `890d45a`. He gives it to Duet and brings the report back, often as a link.
-   Save it as `REVIEW-pictures-notes-duet.md`. Try each finding before fixing it.
-2. **Fixes, DEV again, then MAIN and PROD** with his approval (his commands are in `HANDOFF-object-sections.md`).
+1. **He looks at the fixes on DEV** (`REVIEW-pictures-notes-duet.md` says what changed). Little of it shows: "A note in this world" under an open note, and a message when a note goes while you change it.
+2. **MAIN and PROD** with his approval (his commands are in `HANDOFF-object-sections.md`).
 3. **Not heard about, from his phone:** the keyboard over the Note card, Back, holding a finger on a note's words to copy some.
-4. After this round he thinks text chat between two people in the same world is next. The directory round stays paused.
+4. **Not tried:** Safari and Firefox. A world with thousands of notes draws the words of the first few hundred, as far as its 512 MB go; the rest are bare cards that still open.
+5. After this round he thinks text chat between two people in the same world is next. The directory round stays paused.

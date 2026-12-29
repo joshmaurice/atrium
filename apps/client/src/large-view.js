@@ -25,6 +25,8 @@ export function createLargeView({ parent, urls = globalThis.URL, win = globalThi
   root.setAttribute('aria-modal', 'true')
   const image = make('img', 'large-view-image', { hidden: true, draggable: false })
   const words = make('div', 'large-view-text', { hidden: true, tabIndex: 0, dir: 'auto' })
+  words.setAttribute('role', 'document')
+  words.setAttribute('aria-label', 'The words of the note')
   const said = make('div', 'large-view-said')
   said.setAttribute('role', 'status')
   const caption = make('div', 'large-view-name')
@@ -72,7 +74,7 @@ export function createLargeView({ parent, urls = globalThis.URL, win = globalThi
     words.hidden = text === null
     words.textContent = text ?? ''
     said.textContent = text === null ? 'Loading…' : ''
-    caption.textContent = name
+    caption.textContent = text === null ? name : `A note in this world: ${name}`   // so that its words aren't taken for the page's own
     root.setAttribute('aria-label', name)
     root.hidden = false
     ;(text === null ? x : words).focus({ preventScroll: true })   // the words: so that the keys scroll them
@@ -89,6 +91,9 @@ export function createLargeView({ parent, urls = globalThis.URL, win = globalThi
     image.src = mine.url
   }
 
+  // the page was loaded again with something open: that step goes, or the next Back would seem to do nothing
+  if (win.history.state?.atriumLargeView) { leaving = true; win.history.back() }
+
   win.addEventListener('popstate', () => {
     if (leaving) {   // our own step back has arrived
       leaving = false
@@ -101,7 +106,11 @@ export function createLargeView({ parent, urls = globalThis.URL, win = globalThi
   // before anything else on the page hears it: this is on top
   win.addEventListener('keydown', (e) => {
     if (!showing) return
-    if (e.key === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); close() }
+    if (e.key?.toLowerCase() === 'a' && (e.ctrlKey || e.metaKey) && !words.hidden) {   // the note, not the page
+      e.preventDefault()
+      e.stopImmediatePropagation()
+      win.getSelection?.()?.selectAllChildren(words)
+    } else if (e.key === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); close() }
     else if (e.key === 'Tab') {   // ✕, and a note's words
       e.preventDefault()
       ;(doc.activeElement === x && !words.hidden ? words : x).focus({ preventScroll: true })

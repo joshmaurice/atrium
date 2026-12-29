@@ -88,6 +88,12 @@ test('a note: its words as text, at once, with the keys on them; ✕ and the wor
   assert.equal(words.textContent, ''); p.popped()
   await p.view.open(good); assert.equal(words.hidden, true, 'and a picture after it has none')
 })
+test('N-6: a reload with something open leaves a step in the history; the page takes it back', async () => {
+  let back = 0; const on = {}
+  const win = { history: { state: { atriumLargeView: true }, back: () => { back += 1 }, pushState() { win.pushed = (win.pushed ?? 0) + 1 } }, addEventListener: (t, fn) => { on[t] = fn } }
+  const p = page(), parent = { ownerDocument: p.doc, append() {} }
+  const view = createLargeView({ parent, win, urls: {} }); assert.equal(back, 1); on.popstate(); await view.open({ name: 'n', text: 'x' }); assert.equal(win.pushed, 1)
+})
 test('no key reaches the world while it is open, but the browser still has it', async () => {
   const p = page(); await p.view.open({ name: 'n', text: 'x' })
   assert.equal(p.key('Delete'), true); assert.equal(p.key('c'), true); p.view.close(); assert.equal(p.key('Delete'), false)

@@ -28,6 +28,7 @@ export function decodeText(bytes) {
   try { text = new TextDecoder(wide ?? 'utf-8', { fatal: true }).decode(bytes) } catch {
     if (wide) return null
     text = new TextDecoder('windows-1252').decode(bytes)
+    if (/[\u0000-\u0008\u000b\u000e-\u001f\u007f\u0081\u008d\u008f\u0090\u009d]/.test(text)) return null   // nothing older writes these: not text
   }
   // a file of something else is full of these; a form feed or an Escape is only left out
   return /[\u0000-\u0006\u000e-\u001a]/.test(text) ? null : text
